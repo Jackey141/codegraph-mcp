@@ -1,0 +1,141 @@
+package com.codegraph.install;
+
+import com.codegraph.indexer.ProjectIndexer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** P0-6 doctor 自检测试：健康仓库通过、缺库报错、落后/未接入给 warn。 */
+class DoctorTest {
+
+    private static final Path FIXTURE = Path.of("fixtures", "shop").toAbsolutePath().normalize();
+
+    @TempDir
+    Path tmp;
+
+    @Test
+    void healthyInstalledRepoPassesAllChecks() throws Exception {
+        Path repo = tmp.resolve("repo");
+        copyDir(FIXTURE, repo, ".codegraph");
+        Path db = repo.resolve(".codegraph").resolve("graph.db");
+        new ProjectIndexer().index(repo, db, true);
+
+        Installer.Options o = new Installer.Options();
+        o.repo = repo;
+        o.javaExe = "C:/fake/jdk/bin/java.exe";
+        o.jar = "C:/fake/target/codegraph-mcp.jar";
+        o.writeRules = true;
+        new Installer().install(o);
+
+        Map<String, Object> res = new Doctor().check(repo, db);
+        assertEquals(Boolean.TRUE, res.get("ok"), res.toString());
+        assertEquals(0, ((Number) map(res.get("summary")).get("error")).intValue(), res.toString());
+        assertEquals("ok", check(res, "java").get("level"));
+        assertEquals("ok", check(res, "db").get("level"));
+        assertEquals("ok", check(res, "graph").get("level"));
+        assertEquals("ok", check(res, "freshness").get("level"));
+        assertEquals("ok", check(res, "indexLock").get("level"));
+        assertEquals("ok", check(res, "journalMode").get("level"));
+        assertEquals("ok", check(res, "mcpConfig").get("level"));
+        assertEquals("ok", check(res, "rules").get("level"));
+        assertTrue(String.valueOf(check(res, "mcpConfig").get("message")).contains(".mcp.json"),
+                String.valueOf(check(res, "mcpConfig").get("message")));
+        assertTrue(String.valueOf(check(res, "rules").get("message")).contains("AGENTS.md"),
+                String.valueOf(check(res, "rules").get("message")));
+        assertNotNull(check(res, "graph").get("details"));
+    }
+
+    @Test
+    void missingDbIsReportedAsErrorNotException() {
+        Path repo = tmp.resolve("empty");
+        Path db = repo.resolve(".codegraph").resolve("graph.db");
+        Map<String, Object> res = new Doctor().check(repo, db);
+        assertEquals(Boolean.FALSE, res.get("ok"));
+        assertEquals("error", check(res, "db").get("level"));
+        assertTrue(check(res, "db").get("details") == null, "缺库时不应继续图谱检查");
+        assertEquals(1, ((Number) map(res.get("summary")).get("error")).intValue(), res.toString());
+        assertTrue(String.valueOf(res.get("hint")).contains("error"), String.valueOf(res.get("hint")));
+    }
+
+    @Test
+    void staleRepoAndMissingClientConfigProduceWarnings() throws Exception {
+        Path repo = tmp.resolve("stale");
+        copyDir(FIXTURE, repo, ".codegraph");
+        Path db = repo.resolve(".codegraph").resolve("graph.db");
+        new ProjectIndexer().index(repo, db, true);
+
+        Path controller = repo.resolve("src/main/java/com/acme/shop/web/OrderController.java");
+        String src = Files.readString(controller, StandardCharsets.UTF_8);
+        Files.writeString(controller, src.replace("return service.placeOrder(customerId, amount);",
+                "service.find(\"warmup\");\n        return service.placeOrder(customerId, amount);"), StandardCharsets.UTF_8);
+
+        Map<String, Object> res = new Doctor().check(repo, db);
+        assertEquals(Boolean.TRUE, res.get("ok"), "只有 warn 时 ok 仍应为 true: " + res);
+        assertEquals("warn", check(res, "freshness").get("level"));
+        assertEquals("warn", check(res, "mcpConfig").get("level"));
+        assertEquals("warn", check(res, "rules").get("level"));
+        assertTrue(String.valueOf(check(res, "freshness").get("message")).contains("sync"),
+                String.valueOf(check(res, "freshness").get("message")));
+        assertTrue(String.valueOf(check(res, "rules").get("message")).contains("--write-rules"),
+                String.valueOf(check(res, "rules").get("message")));
+        assertFalse(res.get("checks") == null);
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object o) {
+        return (Map<String, Object>) o;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> check(Map<String, Object> res, String name) {
+        for (Object c : (List<Object>) res.get("checks")) {
+            Map<String, Object> m = (Map<String, Object>) c;
+            if (name.equals(m.get("name"))) {
+                return m;
+            }
+        }
+        throw new AssertionError("缺少检查项: " + name + " in " + res.get("checks"));
+    }
+
+    private static void copyDir(Path from, Path to, String... skipNames) throws IOException {
+        Set<String> skip = Set.of(skipNames);
+        try (Stream<Path> walk = Files.walk(from)) {
+            for (Path p : walk.toList()) {
+                Path rel = from.relativize(p);
+                boolean skipped = false;
+                for (int i = 0; i < rel.getNameCount(); i++) {
+                    if (skip.contains(rel.getName(i).toString())) {
+                        skipped = true;
+                        break;
+                    }
+                }
+                if (skipped) {
+                    continue;
+                }
+                Path target = to.resolve(rel.toString());
+                if (Files.isDirectory(p)) {
+                    Files.createDirectories(target);
+                } else {
+                    Files.createDirectories(target.getParent());
+                    Files.copy(p, target, StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+        }
+    }
+}

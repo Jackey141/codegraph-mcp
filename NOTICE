@@ -1,0 +1,66 @@
+codegraph-mcp
+Copyright 2026 The codegraph-mcp Authors
+
+This product is licensed under the Apache License, Version 2.0.
+See the LICENSE file in the project root for the full license text.
+
+Third-party dependencies bundled in the shaded jar (target/codegraph-mcp.jar):
+
+  Apache License 2.0 (or dual-licensed with Apache-2.0):
+  - com.github.javaparser:javaparser-core — Apache License 2.0 / LGPL (dual)
+  - com.github.javaparser:javaparser-symbol-solver-core — Apache License 2.0 / LGPL (dual)
+  - org.xerial:sqlite-jdbc — Apache License 2.0
+  - com.google.guava:guava, failureaccess, listenablefuture — Apache License 2.0
+  - com.google.errorprone:error_prone_annotations — Apache License 2.0
+  - com.google.j2objc:j2objc-annotations — Apache License 2.0
+  - com.fasterxml.jackson.core:jackson-annotations — Apache License 2.0
+  - tools.jackson.core:jackson-core, jackson-databind — Apache License 2.0
+  - tools.jackson.dataformat:jackson-dataformat-yaml — Apache License 2.0
+  - com.ethlo.time:itu — Apache License 2.0
+  - com.networknt:json-schema-validator — Apache License 2.0
+  - org.snakeyaml:snakeyaml-engine — Apache License 2.0
+
+  MIT License:
+  - io.modelcontextprotocol.sdk:mcp, mcp-core, mcp-json-jackson3 — MIT License
+  - org.slf4j:slf4j-api, org.slf4j:slf4j-simple — MIT License
+
+  Multi-licensed (MPL 1.1 / LGPL 2.1 / Apache 2.0):
+  - org.javassist:javassist — MPL 1.1 / LGPL 2.1 / Apache License 2.0 (transitive via javaparser-symbol-solver-core)
+
+  Eclipse Public License 2.0 (EPL-2.0) — used only by the optional JDT resolver (--resolver jdt):
+  - org.eclipse.jdt:org.eclipse.jdt.core 3.40.0
+  - org.eclipse.jdt:ecj 3.40.0
+  - org.eclipse.platform:org.eclipse.core.resources 3.22.0
+  - org.eclipse.platform:org.eclipse.core.runtime 3.32.0
+  - org.eclipse.platform:org.eclipse.core.filesystem 1.11.100
+  - org.eclipse.platform:org.eclipse.text 3.14.200
+  - org.eclipse.platform:org.eclipse.core.commands 3.12.200
+  - org.eclipse.platform:org.eclipse.core.contenttype 3.9.600
+  - org.eclipse.platform:org.eclipse.core.expressions 3.9.400
+  - org.eclipse.platform:org.eclipse.core.jobs 3.15.400
+  - org.eclipse.platform:org.eclipse.equinox.app 1.7.200
+  - org.eclipse.platform:org.eclipse.equinox.common 3.19.200
+  - org.eclipse.platform:org.eclipse.equinox.preferences 3.11.200
+  - org.eclipse.platform:org.eclipse.equinox.registry 3.12.200
+  - org.eclipse.platform:org.eclipse.osgi 3.22.0
+  (transitive via org.eclipse.jdt.core; source of the EPL-2.0 license text:
+   https://www.eclipse.org/legal/epl-2.0/)
+
+  Eclipse Distribution License 1.0 (EDL-1.0, BSD-3-Clause):
+  - org.osgi:org.osgi.service.prefs 1.1.2
+  - org.osgi:org.osgi.annotation 8.0.1
+  (transitive via org.eclipse.jdt.core)
+
+  Dual-licensed LGPL-2.1-or-later / Apache-2.0:
+  - net.java.dev.jna:jna 5.15.0
+  - net.java.dev.jna:jna-platform 5.15.0
+  (transitive via org.eclipse.core.resources / org.eclipse.core.filesystem)
+
+Note: license texts of the bundled jars are also available inside the jar under
+META-INF/ (e.g. META-INF/LICENSE, META-INF/NOTICE, about.html) as shipped by their authors.
+The JDT resolver (--resolver jdt) is optional: other resolver modes (fast/auto/solver)
+do not load the Eclipse JDT classes at runtime, though the jars are bundled in the shaded jar.
+
+Development-time verification tools (NOT bundled and NOT redistributed with this product):
+  - com.sourcegraph:scip-java_2.13 0.12.3 (Apache License 2.0) was downloaded locally only to
+    generate real index.scip / SemanticDB test fixtures for the optional --resolver scip mode.

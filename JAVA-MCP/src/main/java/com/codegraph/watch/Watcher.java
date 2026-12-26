@@ -1,0 +1,75 @@
+package com.codegraph.watch;
+
+import com.codegraph.graph.Database;
+import com.codegraph.graph.FreshnessManager;
+import com.codegraph.graph.GraphStore;
+
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.function.Consumer;
+
+/**
+ * P1-4 可选的 watch 模式：按固定间隔轮询仓库改动（复用 {@link FreshnessManager} 的 mtime+size 差异检测与
+ * 增量索引），有变更就同步并回调监听器。适合开发时后台保持图谱新鲜；生产查询链路仍由 MCP 的查询前
+ * 轻量 catch-up 保障（不依赖 watch 进程）。
+ */
+public final class Watcher {
+
+    private final Path dbPath;
+    private final long intervalMs;
+    private volatile boolean stopped;
+
+    public Watcher(Path dbPath, long intervalMs) {
+        this.dbPath = dbPath.toAbsolutePath().normalize();
+        this.intervalMs = Math.max(20L, intervalMs);
+    }
+
+    /** 单次轮询：执行一次强制 catch-up（无改动时 synced=false, reason=up-to-date）。 */
+    public Map<String, Object> pollOnce() {
+        try (Database d = Database.open(dbPath)) {
+            GraphStore store = new GraphStore(d);
+            FreshnessManager fm = new FreshnessManager(store, dbPath);
+            Map<String, Object> r = new LinkedHashMap<>(fm.catchUp(true));
+            r.put("at", java.time.OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString());
+            return r;
+        } catch (RuntimeException e) {
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("synced", false);
+            r.put("reason", "poll-failed: " + e.getMessage());
+            return r;
+        }
+    }
+
+    /**
+     * 轮询循环。
+     *
+     * @param maxPolls 最多轮询次数；<=0 表示一直运行直到 {@link #stop()} 或线程被中断
+     * @param onSync   每次「确实同步了变更」时回调（参数为 catchUp 结果）；可为 null
+     * @return 实际轮询次数
+     */
+    public int run(int maxPolls, Consumer<Map<String, Object>> onSync) {
+        int polls = 0;
+        while (!stopped && (maxPolls <= 0 || polls < maxPolls)) {
+            polls++;
+            Map<String, Object> r = pollOnce();
+            if (Boolean.TRUE.equals(r.get("synced")) && onSync != null) {
+                onSync.accept(r);
+            }
+            if (maxPolls > 0 && polls >= maxPolls) {
+                break;
+            }
+            try {
+                Thread.sleep(intervalMs);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return polls;
+    }
+
+    public void stop() {
+        stopped = true;
+    }
+}

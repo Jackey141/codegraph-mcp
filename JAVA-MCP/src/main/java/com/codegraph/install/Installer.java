@@ -1,0 +1,527 @@
+package com.codegraph.install;
+
+import com.codegraph.util.Json;
+import com.codegraph.util.MiniJson;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.jar.Manifest;
+
+/**
+ * P0-6：MCP 客户端接入套件（install / uninstall）。
+ *
+ * <p>安全口径：只写「仓库内」的配置文件（默认 {@code <repo>/.mcp.json}），绝不修改用户全局个人目录
+ * （{@code ~/.claude*}、{@code ~/.cursor}、{@code %APPDATA%} 等）。{@code --client} 只是选择仓库内
+ * 哪一种客户端路径：project/claude-code → {@code .mcp.json}，cursor → {@code .cursor/mcp.json}，
+ * vscode → {@code .vscode/mcp.json}。
+ *
+ * <p>幂等合并：读取现有 JSON（{@link MiniJson}），只增删 {@code mcpServers.codegraph}（vscode 为
+ * {@code servers.codegraph}），保留其余字段与其它 server；若已存在且内容不同，默认不覆盖（action=conflict），
+ * 需显式 {@code --force}。
+ *
+ * <p>规则文件：{@code --write-rules} 把 classpath 中 {@code rules/codegraph-rules.md} 的
+ * {@code <!-- codegraph:start -->...<!-- codegraph:end -->} 围栏段写入 {@code AGENTS.md}/{@code CLAUDE.md}，
+ * 重复执行只替换围栏段；{@code --uninstall} 移除围栏段。
+ */
+public final class Installer {
+
+    public static final String SERVER_NAME = "codegraph";
+    public static final String START_MARK = "<!-- codegraph:start -->";
+    public static final String END_MARK = "<!-- codegraph:end -->";
+    private static final String RULES_RESOURCE = "/rules/codegraph-rules.md";
+
+    /** 支持的接入目标（全部位于仓库内，不触碰全局目录）。 */
+    public enum Client {
+        PROJECT("project", ".mcp.json", "mcpServers", false),
+        CLAUDE_CODE("claude-code", ".mcp.json", "mcpServers", false),
+        CURSOR("cursor", ".cursor/mcp.json", "mcpServers", false),
+        VSCODE("vscode", ".vscode/mcp.json", "servers", true);
+
+        public final String id;
+        public final String relPath;
+        public final String serversKey;
+        public final boolean typedEntry;
+
+        Client(String id, String relPath, String serversKey, boolean typedEntry) {
+            this.id = id;
+            this.relPath = relPath;
+            this.serversKey = serversKey;
+            this.typedEntry = typedEntry;
+        }
+
+        public static Client parse(String s) {
+            String v = s == null ? "" : s.trim().toLowerCase();
+            if (v.isEmpty()) {
+                return PROJECT;
+            }
+            for (Client c : values()) {
+                if (c.id.equals(v)) {
+                    return c;
+                }
+            }
+            throw new IllegalArgumentException("不支持的 --client: " + s
+                    + "（可选: project, claude-code, cursor, vscode；均写入仓库内配置，不修改全局个人目录）");
+        }
+    }
+
+    /** 安装参数（由 CLI 填充）。 */
+    public static final class Options {
+        public Path repo;
+        public Client client = Client.PROJECT;
+        public String db = "";
+        public String javaExe = "";
+        public String jar = "";
+        public boolean writeRules;
+        public String rulesFile = "";
+        public boolean dryRun;
+        public boolean uninstall;
+        public boolean force;
+    }
+
+    public Map<String, Object> install(Options o) {
+        Path repo = (o.repo == null ? Paths.get("").toAbsolutePath() : o.repo).toAbsolutePath().normalize();
+        if (!Files.isDirectory(repo)) {
+            throw new IllegalArgumentException("仓库目录不存在: " + repo);
+        }
+        Client client = o.client == null ? Client.PROJECT : o.client;
+        Path configFile = repo.resolve(client.relPath).normalize();
+        ensureInside(repo, configFile, "客户端配置");
+
+        Path dbPath = resolveDb(repo, o.db);
+        String displayDb = display(dbPath);
+        Path jarPath = resolveJar(o.jar);
+        String javaExe = resolveJava(o.javaExe);
+        Map<String, Object> desired = desiredEntry(client, javaExe, display(jarPath), displayDb);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", true);
+        out.put("client", client.id);
+        out.put("repo", display(repo));
+        out.put("configFile", display(configFile));
+        out.put("serversKey", client.serversKey);
+        out.put("serverName", SERVER_NAME);
+        out.put("db", displayDb);
+        out.put("dbExists", Files.isRegularFile(dbPath));
+        out.put("dryRun", o.dryRun);
+
+        // ---------- 读取现有配置 ----------
+        Map<String, Object> root = readExisting(configFile);
+
+        if (o.uninstall) {
+            return uninstall(o, repo, client, configFile, root, out);
+        }
+
+        // ---------- 计划写入的 server 条目 ----------
+        Map<String, Object> servers = childMap(root, client.serversKey);
+        Object existing = servers.get(SERVER_NAME);
+        String action;
+        boolean written = false;
+        boolean conflict = false;
+        if (existing == null) {
+            action = "created";
+        } else if (existing.equals(desired)) {
+            action = "unchanged";
+        } else if (o.force) {
+            action = "updated";
+        } else {
+            action = "conflict";
+            conflict = true;
+        }
+
+        out.put("action", action);
+        out.put("desiredEntry", desired);
+        if (conflict) {
+            out.put("ok", false);
+            out.put("conflict", true);
+            out.put("written", false);
+            out.put("existingEntry", existing);
+            out.put("rules", Json.obj("action", "skipped", "written", false));
+            out.put("hint", "现有 codegraph 配置与生成结果不同，未覆盖。确认后用 --force 覆盖，或先 --uninstall 再安装。");
+            return out;
+        }
+
+        if (!action.equals("unchanged")) {
+            servers.put(SERVER_NAME, desired);
+            root.put(client.serversKey, servers);
+            if (!o.dryRun) {
+                writeConfig(configFile, root, repo);
+                written = true;
+            }
+            out.put("written", written);
+        } else {
+            out.put("written", false);
+        }
+
+        // ---------- 规则文件 ----------
+        Map<String, Object> rules = new LinkedHashMap<>();
+        if (o.writeRules) {
+            Path target = resolveRulesTarget(repo, o.rulesFile);
+            rules.put("target", display(target));
+            if (o.dryRun) {
+                String current = readText(target);
+                String next = mergeFence(current, rulesTemplate(), target);
+                boolean changed = !next.equals(current == null ? "" : current);
+                rules.put("action", changed ? (current == null ? "created" : "written") : "unchanged");
+                rules.put("written", false);
+            } else {
+                String current = readText(target);
+                String next = mergeFence(current, rulesTemplate(), target);
+                if (next.equals(current == null ? "" : current)) {
+                    rules.put("action", "unchanged");
+                    rules.put("written", false);
+                } else {
+                    writeText(target, next);
+                    rules.put("action", current == null ? "created" : "written");
+                    rules.put("written", true);
+                }
+            }
+        } else {
+            rules.put("action", "skipped");
+            rules.put("written", false);
+        }
+        out.put("rules", rules);
+
+        String hint;
+        if (action.equals("unchanged") && !Boolean.TRUE.equals(rules.get("written"))) {
+            hint = "配置已是最新，无需修改。";
+        } else if (Boolean.TRUE.equals(out.get("dbExists"))) {
+            hint = "重启 MCP 客户端生效；若客户端询问是否信任项目配置，请确认。";
+        } else {
+            hint = "尚未建立图谱：请先执行 codegraph index " + display(repo) + " --db " + displayDb;
+        }
+        out.put("hint", hint);
+        return out;
+    }
+
+    private Map<String, Object> uninstall(Options o, Path repo, Client client, Path configFile,
+                                          Map<String, Object> root, Map<String, Object> out) {
+        Map<String, Object> servers = childMap(root, client.serversKey);
+        boolean hadEntry = servers.remove(SERVER_NAME) != null;
+        boolean fileDeleted = false;
+        boolean written = false;
+        String action = hadEntry ? "removed" : "not-found";
+        if (hadEntry) {
+            root.put(client.serversKey, servers);
+            if (!o.dryRun) {
+                // 如果整个文件只剩空的 servers 容器，直接删除该文件（还原为未安装状态）
+                if (root.size() == 1 && servers.isEmpty()) {
+                    try {
+                        Files.deleteIfExists(configFile);
+                        fileDeleted = true;
+                    } catch (IOException e) {
+                        throw new IllegalStateException("删除配置文件失败: " + configFile + " (" + e.getMessage() + ")", e);
+                    }
+                } else {
+                    writeConfig(configFile, root, repo);
+                }
+                written = true;
+            }
+        }
+        out.put("action", action);
+        out.put("written", written);
+        out.put("fileDeleted", fileDeleted);
+
+        // 移除规则围栏（对仓库里所有可能写入过的规则文件都尝试一遍）
+        List<Map<String, Object>> removedRules = new ArrayList<>();
+        for (Path rf : candidateRuleFiles(repo, o.rulesFile, false)) {
+            if (!Files.isRegularFile(rf)) {
+                continue;
+            }
+            String current = readText(rf);
+            if (current == null || current.indexOf(START_MARK) < 0) {
+                continue;
+            }
+            String next = removeFence(current, rf);
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("target", display(rf));
+            if (o.dryRun) {
+                r.put("action", next == null ? "would-remove-file" : "would-remove");
+                r.put("written", false);
+            } else if (next == null || next.isBlank()) {
+                try {
+                    Files.deleteIfExists(rf);
+                } catch (IOException e) {
+                    throw new IllegalStateException("删除规则文件失败: " + rf + " (" + e.getMessage() + ")", e);
+                }
+                r.put("action", "removed-file");
+                r.put("written", true);
+            } else {
+                try {
+                    Files.writeString(rf, next, StandardCharsets.UTF_8);
+                } catch (IOException e) {
+                    throw new IllegalStateException("写入规则文件失败: " + rf + " (" + e.getMessage() + ")", e);
+                }
+                r.put("action", "removed");
+                r.put("written", true);
+            }
+            removedRules.add(r);
+        }
+        out.put("rules", removedRules);
+        out.put("hint", hadEntry
+                ? "已移除项目内 codegraph 配置，重启 MCP 客户端生效。尚未索引的图谱库未删除。"
+                : "未发现已安装的 codegraph 配置（无需卸载）。");
+        return out;
+    }
+
+    // ------------------------------------------------------------------ 规则围栏
+
+    /** 合并规则围栏：block 已含起止标记；current 为 null 表示文件不存在。返回应写入的完整文本（不含追加换行策略以外的改动）。 */
+    static String mergeFence(String current, String block, Path file) {
+        String normalizedBlock = block.strip();
+        if (current == null || current.isEmpty()) {
+            return normalizedBlock + "\n";
+        }
+        int a = current.indexOf(START_MARK);
+        int b = current.indexOf(END_MARK);
+        if (a >= 0 && b > a) {
+            return current.substring(0, a) + normalizedBlock + current.substring(b + END_MARK.length());
+        }
+        if (a >= 0 || b >= 0) {
+            throw new IllegalArgumentException("规则文件中的 codegraph 围栏标记不成对，请手动修复: " + display(file));
+        }
+        String sep = current.endsWith("\n") ? "\n" : "\n\n";
+        if (current.endsWith("\n\n")) {
+            sep = "";
+        }
+        return current + sep + normalizedBlock + "\n";
+    }
+
+    /** 移除围栏段；返回 null 表示移除后文件为空（可删除）。 */
+    static String removeFence(String current, Path file) {
+        int a = current.indexOf(START_MARK);
+        int b = current.indexOf(END_MARK);
+        if (a < 0) {
+            return current;
+        }
+        if (b <= a) {
+            throw new IllegalArgumentException("规则文件中的 codegraph 围栏标记不成对，请手动修复: " + display(file));
+        }
+        String before = current.substring(0, a).stripTrailing();
+        String after = current.substring(b + END_MARK.length()).stripLeading();
+        String merged;
+        if (before.isEmpty()) {
+            merged = after;
+        } else if (after.isEmpty()) {
+            merged = before;
+        } else {
+            merged = before + "\n\n" + after;
+        }
+        return merged.isBlank() ? null : merged.stripTrailing() + "\n";
+    }
+
+    private static String rulesTemplate() {
+        try (InputStream in = Installer.class.getResourceAsStream(RULES_RESOURCE)) {
+            if (in == null) {
+                throw new IllegalStateException("规则模板缺失: classpath 中未找到 " + RULES_RESOURCE);
+            }
+            String t = new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n").strip();
+            if (!t.contains(START_MARK) || !t.contains(END_MARK)) {
+                throw new IllegalStateException("规则模板缺少 codegraph 围栏标记: " + RULES_RESOURCE);
+            }
+            return t;
+        } catch (IOException e) {
+            throw new IllegalStateException("读取规则模板失败: " + e.getMessage(), e);
+        }
+    }
+
+    private static List<Path> candidateRuleFiles(Path repo, String rulesFile, boolean forWrite) {
+        List<Path> list = new ArrayList<>();
+        if (rulesFile != null && !rulesFile.isBlank()) {
+            Path p = repo.resolve(rulesFile).normalize();
+            ensureInside(repo, p, "规则文件");
+            list.add(p);
+            return list;
+        }
+        Path claude = repo.resolve("CLAUDE.md");
+        Path agents = repo.resolve("AGENTS.md");
+        if (forWrite) {
+            if (Files.isRegularFile(claude)) {
+                list.add(claude);
+            } else if (Files.isRegularFile(agents)) {
+                list.add(agents);
+            } else {
+                list.add(agents);
+            }
+            return list;
+        }
+        list.add(claude);
+        list.add(agents);
+        return list;
+    }
+
+    static Path resolveRulesTarget(Path repo, String rulesFile) {
+        return candidateRuleFiles(repo, rulesFile, true).get(0);
+    }
+
+    // ------------------------------------------------------------------ 配置读写
+
+    private static Map<String, Object> readExisting(Path configFile) {
+        if (!Files.isRegularFile(configFile)) {
+            return new LinkedHashMap<>();
+        }
+        try {
+            String text = Files.readString(configFile, StandardCharsets.UTF_8);
+            if (text.isBlank()) {
+                return new LinkedHashMap<>();
+            }
+            Object parsed = MiniJson.parse(text);
+            if (!(parsed instanceof Map)) {
+                throw new IllegalArgumentException("现有配置不是 JSON 对象，拒绝覆盖: " + display(configFile));
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Object> m = (Map<String, Object>) parsed;
+            return m;
+        } catch (IOException e) {
+            throw new IllegalStateException("读取现有配置失败: " + display(configFile) + " (" + e.getMessage() + ")", e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> childMap(Map<String, Object> root, String key) {
+        Object v = root.get(key);
+        if (v == null) {
+            return new LinkedHashMap<>();
+        }
+        if (!(v instanceof Map)) {
+            throw new IllegalArgumentException("现有配置中的 \"" + key + "\" 不是 JSON 对象，拒绝覆盖（请手动检查）");
+        }
+        return (Map<String, Object>) v;
+    }
+
+    private static void writeConfig(Path configFile, Map<String, Object> root, Path repo) {
+        try {
+            Files.createDirectories(configFile.getParent());
+            Path tmp = configFile.resolveSibling(configFile.getFileName() + ".tmp");
+            Files.writeString(tmp, Json.pretty(root) + "\n", StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp, configFile, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (IOException atomicUnsupported) {
+                Files.move(tmp, configFile, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException e) {
+            throw new IllegalStateException("写入配置文件失败: " + display(configFile) + " (" + e.getMessage() + ")", e);
+        }
+    }
+
+    private static String readText(Path file) {
+        if (!Files.isRegularFile(file)) {
+            return null;
+        }
+        try {
+            return Files.readString(file, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("读取文件失败: " + display(file) + " (" + e.getMessage() + ")", e);
+        }
+    }
+
+    private static void writeText(Path file, String text) {
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, text, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new IllegalStateException("写入文件失败: " + display(file) + " (" + e.getMessage() + ")", e);
+        }
+    }
+
+    // ------------------------------------------------------------------ 路径与命令解析
+
+    private Map<String, Object> desiredEntry(Client client, String javaExe, String jar, String db) {
+        Map<String, Object> entry = new LinkedHashMap<>();
+        if (client.typedEntry) {
+            entry.put("type", "stdio");
+        }
+        entry.put("command", javaExe);
+        entry.put("args", List.of("-jar", jar, "mcp", "--db", db));
+        return entry;
+    }
+
+    private static Path resolveDb(Path repo, String dbOption) {
+        if (dbOption != null && !dbOption.isBlank()) {
+            return Paths.get(dbOption).toAbsolutePath().normalize();
+        }
+        return repo.resolve(".codegraph").resolve("graph.db").toAbsolutePath().normalize();
+    }
+
+    /** --java 优先；否则当前 JVM 可执行文件；都拿不到时退回 "java"。 */
+    static String resolveJava(String javaOption) {
+        if (javaOption != null && !javaOption.isBlank()) {
+            return normalizeCommand(javaOption);
+        }
+        Optional<String> cmd = ProcessHandle.current().info().command();
+        if (cmd.isPresent() && !cmd.get().isBlank()) {
+            return display(Paths.get(cmd.get()).toAbsolutePath().normalize());
+        }
+        return "java";
+    }
+
+    /** --jar 优先；否则从自身 code source 推断（以 fat jar 运行时就是该 jar）；再退回常见构建路径。 */
+    static Path resolveJar(String jarOption) {
+        if (jarOption != null && !jarOption.isBlank()) {
+            return Paths.get(jarOption).toAbsolutePath().normalize();
+        }
+        try {
+            Path loc = Paths.get(Installer.class.getProtectionDomain().getCodeSource().getLocation().toURI())
+                    .toAbsolutePath().normalize();
+            if (Files.isRegularFile(loc) && loc.getFileName().toString().endsWith(".jar")) {
+                return loc;
+            }
+        } catch (Exception ignored) {
+            // 开发模式（classes 目录）时继续走候选路径
+        }
+        Path cwd = Paths.get("").toAbsolutePath().normalize();
+        List<Path> candidates = List.of(
+                cwd.resolve("JAVA-MCP").resolve("target").resolve("codegraph-mcp.jar"),
+                cwd.resolve("target").resolve("codegraph-mcp.jar"),
+                cwd.resolve("..").resolve("target").resolve("codegraph-mcp.jar").normalize());
+        for (Path c : candidates) {
+            if (Files.isRegularFile(c)) {
+                return c.toAbsolutePath().normalize();
+            }
+        }
+        return cwd.resolve("codegraph-mcp.jar");
+    }
+
+    private static String normalizeCommand(String raw) {
+        Path p = Paths.get(raw);
+        if (Files.exists(p)) {
+            return display(p.toAbsolutePath().normalize());
+        }
+        return raw.replace('\\', '/');
+    }
+
+    private static void ensureInside(Path repo, Path target, String what) {
+        Path r = repo.toAbsolutePath().normalize();
+        Path t = target.toAbsolutePath().normalize();
+        if (!t.startsWith(r)) {
+            throw new IllegalArgumentException(what + "必须位于仓库目录内: " + display(t));
+        }
+    }
+
+    public static String display(Path p) {
+        return p.toString().replace('\\', '/');
+    }
+
+    /** 从 jar manifest 读取版本（用于输出/doctor）；失败返回空串。 */
+    static String selfVersion() {
+        try (InputStream in = Installer.class.getResourceAsStream("/META-INF/MANIFEST.MF")) {
+            if (in == null) {
+                return "";
+            }
+            Manifest mf = new Manifest(in);
+            String v = mf.getMainAttributes().getValue("Implementation-Version");
+            return v == null ? "" : v;
+        } catch (IOException e) {
+            return "";
+        }
+    }
+}

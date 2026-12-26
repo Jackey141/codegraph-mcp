@@ -1,0 +1,149 @@
+package com.codegraph.bench;
+
+import com.codegraph.indexer.ProjectIndexer;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** P0-7 进程内基准测试：任务解析、各工具分发、P50/P95 统计与 token 估算。 */
+class BenchTest {
+
+    private static final Path FIXTURE = Path.of("fixtures", "shop").toAbsolutePath().normalize();
+
+    @TempDir
+    Path tmp;
+
+    private Path db;
+    private Path tasks;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        db = tmp.resolve("graph.db");
+        new ProjectIndexer().index(FIXTURE, db, true);
+        tasks = tmp.resolve("tasks.json");
+        Files.writeString(tasks, """
+                {
+                  "tasks": [
+                    {"name": "explore placeOrder", "tool": "explore", "query": "placeOrder", "mode": "auto", "limit": 5},
+                    {"name": "callers placeOrder", "tool": "callers", "symbol": "OrderService#placeOrder", "depth": 2},
+                    {"name": "impact calculate", "tool": "impact", "symbol": "com.acme.shop.service.PricingCalculator#calculate", "depth": 3},
+                    {"name": "tests calculate", "tool": "affected-tests", "symbol": "com.acme.shop.service.PricingCalculator#calculate"},
+                    {"name": "change pricing", "tool": "change-context", "files": ["src/main/java/com/acme/shop/service/PricingCalculator.java"], "compact": true},
+                    {"tool": "index-status"},
+                    {"tool": "stats"}
+                  ]
+                }
+                """, StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void runsAllToolsAndReportsLatencyBytesAndTokens() throws Exception {
+        Map<String, Object> res = Bench.run(db, tasks, 3, 4000, false);
+        assertEquals("0.5.2", res.get("version"));
+        assertEquals(Boolean.FALSE, res.get("compact"));
+        assertEquals(3, ((Number) res.get("runs")).intValue());
+        assertEquals(1, ((Number) res.get("warmup")).intValue());
+        assertTrue(((Number) res.get("dbBytes")).longValue() > 0);
+        assertEquals("wal", res.get("journalMode"));
+        Map<String, Object> graph = map(res.get("graph"));
+        assertEquals(10, ((Number) graph.get("files")).intValue());
+        assertNotNull(res.get("tokenMethod"));
+
+        List<Map<String, Object>> list = list(res.get("tasks"));
+        assertEquals(7, list.size());
+        long sumBytes = 0;
+        double sumP50 = 0;
+        for (Map<String, Object> t : list) {
+            assertNotNull(t.get("name"), t.toString());
+            assertNotNull(t.get("tool"));
+            assertEquals(3, ((Number) t.get("runs")).intValue());
+            assertTrue(((Number) t.get("p50Ms")).doubleValue() >= 0, t.toString());
+            assertTrue(((Number) t.get("p95Ms")).doubleValue() >= ((Number) t.get("p50Ms")).doubleValue(), t.toString());
+            assertTrue(((Number) t.get("minMs")).doubleValue() <= ((Number) t.get("avgMs")).doubleValue(), t.toString());
+            assertTrue(((Number) t.get("bytes")).intValue() > 0, t.toString());
+            assertEquals((((Number) t.get("bytes")).intValue() + 2) / 3, ((Number) t.get("estTokens")).intValue(),
+                    "估算 token 必须与 bytes/3 口径一致: " + t);
+            sumBytes += ((Number) t.get("bytes")).longValue();
+            sumP50 += ((Number) t.get("p50Ms")).doubleValue();
+        }
+        assertEquals("explore", list.get(0).get("tool"));
+        assertEquals("auto", list.get(0).get("mode"));
+        assertEquals("index-status#6", list.get(5).get("name"), "未命名任务应回退为 tool#序号");
+        assertEquals(4000, ((Number) res.get("maxTokens")).intValue());
+
+        Map<String, Object> total = map(res.get("total"));
+        assertEquals(7, ((Number) total.get("tasks")).intValue());
+        assertEquals(sumBytes, ((Number) total.get("bytes")).longValue());
+        assertEquals((sumBytes + 2) / 3, ((Number) total.get("estTokens")).longValue());
+        assertTrue(((Number) total.get("sumP50Ms")).doubleValue() <= sumP50 + 0.1);
+
+        // explore 结果在 4000 默认预算内不应被裁剪
+        Map<String, Object> explore = list.get(0);
+        assertEquals(Boolean.FALSE, explore.get("truncated"), explore.toString());
+    }
+
+    @Test
+    void rejectsMissingOrInvalidTaskFiles() throws Exception {
+        assertThrows(IllegalArgumentException.class, () -> Bench.run(db, tmp.resolve("absent.json"), 1, 4000, false));
+
+        Path noTasks = tmp.resolve("empty.json");
+        Files.writeString(noTasks, "{\"tasks\": []}", StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> Bench.run(db, noTasks, 1, 4000, false));
+
+        Path badTool = tmp.resolve("bad-tool.json");
+        Files.writeString(badTool, "{\"tasks\": [{\"tool\": \"nope\"}]}", StandardCharsets.UTF_8);
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> Bench.run(db, badTool, 1, 4000, false));
+        assertTrue(ex.getMessage().contains("不支持的工具"), ex.getMessage());
+
+        Path missingArg = tmp.resolve("missing-arg.json");
+        Files.writeString(missingArg, "{\"tasks\": [{\"tool\": \"explore\"}]}", StandardCharsets.UTF_8);
+        IllegalArgumentException ex2 = assertThrows(IllegalArgumentException.class, () -> Bench.run(db, missingArg, 1, 4000, false));
+        assertTrue(ex2.getMessage().contains("query"), ex2.getMessage());
+
+        assertThrows(IllegalArgumentException.class, () -> Bench.run(tmp.resolve("nope.db"), tasks, 1, 4000, false));
+    }
+
+    @Test
+    void percentileUsesNearestRank() {
+        long[] s = {10, 20, 30, 40, 50, 60, 70, 80, 90, 100};
+        assertEquals(50, Bench.percentile(s, 50));
+        assertEquals(100, Bench.percentile(s, 95));
+        assertEquals(10, Bench.percentile(s, 1));
+        assertEquals(100, Bench.percentile(s, 100));
+        assertEquals(0, Bench.percentile(new long[0], 50));
+    }
+
+    @Test
+    void repoTaskFilesAreWellFormed() throws Exception {
+        // 仓库自带的任务文件必须能被解析且非空
+        Path shop = Path.of("benchmarks", "tasks", "shop.json");
+        List<Bench.Task> shopTasks = Bench.loadTasks(shop);
+        assertTrue(shopTasks.size() >= 6, "shop 任务集过少");
+        Path self = Path.of("benchmarks", "tasks", "codegraph-self.json");
+        List<Bench.Task> selfTasks = Bench.loadTasks(self);
+        assertTrue(selfTasks.size() >= 6, "self 任务集过少");
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object o) {
+        return (Map<String, Object>) o;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> list(Object o) {
+        return (List<Map<String, Object>>) o;
+    }
+}

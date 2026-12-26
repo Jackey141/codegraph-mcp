@@ -1,0 +1,635 @@
+package com.codegraph.http;
+
+import com.codegraph.analysis.AnalysisService;
+import com.codegraph.graph.Database;
+import com.codegraph.graph.GraphQueryService;
+import com.codegraph.graph.GraphStore;
+import com.codegraph.model.Edge;
+import com.codegraph.model.EdgeKind;
+import com.codegraph.model.Symbol;
+import com.codegraph.util.Json;
+import com.codegraph.util.Text;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * 只读 HTTP 后端（用于免费云平台部署：Render / Hugging Face Spaces 等）。
+ *
+ * <p>基于 JDK 内置 {@link HttpServer}，零新增依赖：
+ * <ul>
+ *   <li>提供 REST 查询接口（/api/graph /api/explore /api/callers /api/impact /api/affected-tests /api/stats /api/overview 等）；</li>
+ *   <li>开启 CORS，允许 Cloudflare Pages / Vercel 等独立前端域名调用；</li>
+ *   <li>可选托管 --web 目录下的静态页面（默认找 web/index.html），实现单服务前后端 + SQLite 数据一起上线；</li>
+ *   <li>只读公开接口：不暴露 sync/index 写操作、限制参数上限与每 IP 速率，所有 SQLite 查询串行执行保证单连接安全。</li>
+ * </ul>
+ */
+public final class HttpServerRunner implements AutoCloseable {
+
+    private static final Logger log = LoggerFactory.getLogger(HttpServerRunner.class);
+    private static final String VERSION = "0.5.2";
+    private static final Set<EdgeKind> ALL_KINDS = Set.of(EdgeKind.values());
+    private static final int MAX_API_PER_MINUTE = 120;
+    private static final int MAX_QUERY_LEN = 200;
+    private static final String[] INDEX_HTML_NAMES = {"index.html"};
+
+    private final Path dbPath;
+    private final Path webDir;
+    private final String host;
+    private final int port;
+    private final String corsOrigin;
+    private final long startedAt = System.currentTimeMillis();
+
+    private final Object queryLock = new Object();
+    private final Map<String, RateWindow> rateLimits = new ConcurrentHashMap<>();
+
+    private Database database;
+    private GraphStore store;
+    private GraphQueryService service;
+    private AnalysisService analysis;
+    private HttpServer server;
+    private ExecutorService executor;
+
+    /** 简易固定窗口限流计数器。 */
+    private static final class RateWindow {
+        volatile long windowStart = System.currentTimeMillis();
+        final AtomicInteger count = new AtomicInteger(0);
+    }
+
+    public HttpServerRunner(Path dbPath, Path webDir, String host, int port, String corsOrigin) {
+        this.dbPath = dbPath.toAbsolutePath().normalize();
+        this.webDir = webDir == null ? null : webDir.toAbsolutePath().normalize();
+        this.host = host == null || host.isBlank() ? "0.0.0.0" : host;
+        this.port = port;
+        this.corsOrigin = corsOrigin == null || corsOrigin.isBlank() ? "*" : corsOrigin.trim();
+    }
+
+    /** 启动并阻塞直到进程结束。 */
+    public void runBlocking() throws Exception {
+        start();
+        Runtime.getRuntime().addShutdownHook(new Thread(this::closeQuietly, "codegraph-http-shutdown"));
+        log.info("CodeGraph HTTP 服务已启动: http://{}:{} db={} web={}", host, boundPort(), dbPath, webDir);
+        new CountDownLatch(1).await();
+    }
+
+    /** 非阻塞启动（测试或嵌入使用）。 */
+    public void start() {
+        database = Database.open(dbPath);
+        store = new GraphStore(database);
+        String dbDisplay = dbPath.toString().replace('\\', '/');
+        service = new GraphQueryService(store, dbDisplay);
+        analysis = new AnalysisService(store, dbDisplay);
+
+        try {
+            server = HttpServer.create(new InetSocketAddress(host, port), 0);
+        } catch (IOException e) {
+            throw new IllegalStateException("无法绑定 HTTP 端口 " + host + ":" + port + " - " + e.getMessage(), e);
+        }
+        executor = Executors.newFixedThreadPool(4, r -> {
+            Thread t = new Thread(r, "codegraph-http-worker");
+            t.setDaemon(true);
+            return t;
+        });
+        server.setExecutor(executor);
+        server.createContext("/", this::handle);
+        server.start();
+    }
+
+    public int boundPort() {
+        return server == null ? port : server.getAddress().getPort();
+    }
+
+    @Override
+    public void close() {
+        if (server != null) {
+            server.stop(0);
+        }
+        if (executor != null) {
+            executor.shutdownNow();
+        }
+        if (database != null) {
+            database.close();
+        }
+    }
+
+    private void closeQuietly() {
+        try {
+            close();
+        } catch (Exception ignored) {
+            // 关闭钩子忽略异常
+        }
+    }
+
+    // ================================================================== 路由与通用处理
+
+    private void handle(HttpExchange ex) throws IOException {
+        try {
+            String path = ex.getRequestURI().getPath();
+            String method = ex.getRequestMethod();
+
+            if ("OPTIONS".equalsIgnoreCase(method)) {
+                ex.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, OPTIONS");
+                ex.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, Accept");
+                ex.getResponseHeaders().set("Access-Control-Max-Age", "86400");
+                sendBytes(ex, 204, "text/plain; charset=utf-8", new byte[0]);
+                return;
+            }
+            if (!"GET".equalsIgnoreCase(method)) {
+                sendJson(ex, 405, Json.obj("error", "仅支持 GET / OPTIONS 只读请求"));
+                return;
+            }
+
+            if (path.startsWith("/api/")) {
+                ex.getResponseHeaders().set("Access-Control-Allow-Origin", corsOrigin);
+                ex.getResponseHeaders().set("Vary", "Origin");
+                if (!path.equals("/api/health") && !allowRequest(clientIp(ex))) {
+                    sendJson(ex, 429, Json.obj("error", "请求过于频繁，请稍后再试（每分钟上限 " + MAX_API_PER_MINUTE + " 次）"));
+                    return;
+                }
+                handleApi(ex, path, parseQuery(ex.getRequestURI().getRawQuery()));
+                return;
+            }
+            handleStatic(ex, path);
+        } catch (IllegalArgumentException e) {
+            sendJson(ex, 400, Json.obj("error", e.getMessage()));
+        } catch (Exception e) {
+            log.error("HTTP 请求处理失败 {}: {}", ex.getRequestURI(), e.toString());
+            sendJson(ex, 500, Json.obj("error", "服务内部错误: " + safeMessage(e)));
+        } finally {
+            ex.close();
+        }
+    }
+
+    private void handleApi(HttpExchange ex, String path, Map<String, String> q) throws IOException {
+        long t0 = System.nanoTime();
+        switch (path) {
+            case "/api/health" -> {
+                Map<String, Object> st;
+                synchronized (queryLock) {
+                    GraphStore.Stats gs = store.stats();
+                    st = Json.obj(
+                            "files", gs.files(),
+                            "symbols", gs.symbols(),
+                            "edges", gs.edges(),
+                            "unresolvedRefs", gs.unresolvedRefs(),
+                            "repoRoot", store.getMeta("repo_root").orElse(null),
+                            "resolverMode", store.getMeta("resolver_mode").orElse(null),
+                            "indexedAt", store.getMeta("indexed_at").orElse(null));
+                }
+                Map<String, Object> out = Json.obj(
+                        "status", "ok",
+                        "version", VERSION,
+                        "uptimeMs", System.currentTimeMillis() - startedAt,
+                        "graph", st);
+                sendJson(ex, 200, out);
+            }
+            case "/api/graph" -> {
+                String query = limitQuery(q.getOrDefault("q", "placeOrder"));
+                int depth = clamp(intParam(q, "depth", 1), 1, 2);
+                int limit = clamp(intParam(q, "limit", 36), 5, 60);
+                Map<String, Object> out;
+                synchronized (queryLock) {
+                    out = buildSubgraph(query, depth, limit);
+                }
+                out.put("elapsedMs", (System.nanoTime() - t0) / 1_000_000L);
+                sendJson(ex, 200, out);
+            }
+            case "/api/stats" -> {
+                Object out;
+                synchronized (queryLock) {
+                    out = service.stats();
+                }
+                sendJson(ex, 200, out);
+            }
+            case "/api/overview" -> {
+                Object out;
+                synchronized (queryLock) {
+                    out = analysis.overview(clamp(intParam(q, "limit", 10), 1, 50));
+                }
+                sendJson(ex, 200, out);
+            }
+            case "/api/explore" -> {
+                String query = limitQuery(required(q, "q"));
+                int limit = clamp(intParam(q, "limit", 8), 1, 30);
+                boolean source = !"false".equalsIgnoreCase(q.get("source"));
+                String detail = q.getOrDefault("detail", "normal");
+                String mode = q.getOrDefault("mode", "auto");
+                Object out;
+                synchronized (queryLock) {
+                    out = service.explore(query, limit, source, detail, mode, 8000, false);
+                }
+                sendJson(ex, 200, out);
+            }
+            case "/api/callers" -> {
+                String symbol = limitQuery(required(q, "symbol"));
+                int depth = clamp(intParam(q, "depth", 2), 1, 3);
+                int limit = clamp(intParam(q, "limit", 30), 1, 100);
+                Object out;
+                synchronized (queryLock) {
+                    out = service.callers(symbol, depth, limit, 8000, false, true);
+                }
+                sendJson(ex, 200, out);
+            }
+            case "/api/impact" -> {
+                String symbol = limitQuery(required(q, "symbol"));
+                int depth = clamp(intParam(q, "depth", 2), 1, 4);
+                int limit = clamp(intParam(q, "limit", 30), 1, 100);
+                Object out;
+                synchronized (queryLock) {
+                    out = service.impact(symbol, depth, limit, 8000, false, true);
+                }
+                sendJson(ex, 200, out);
+            }
+            case "/api/affected-tests" -> {
+                String symbol = limitQuery(required(q, "symbol"));
+                int depth = clamp(intParam(q, "depth", 3), 1, 5);
+                int limit = clamp(intParam(q, "limit", 30), 1, 100);
+                boolean shadow = "true".equalsIgnoreCase(q.get("shadow"));
+                Object out;
+                synchronized (queryLock) {
+                    out = service.affectedTests(symbol, depth, limit, 8000, false, true, null, shadow);
+                }
+                sendJson(ex, 200, out);
+            }
+            case "/api/analysis/cycles" -> sendJson(ex, 200, syncCall(() ->
+                    analysis.cycles(q.getOrDefault("kind", "all"), clamp(intParam(q, "minSize", 2), 2, 20), clamp(intParam(q, "limit", 20), 1, 50))));
+            case "/api/analysis/dead-code" -> sendJson(ex, 200, syncCall(() ->
+                    analysis.deadCode(clamp(intParam(q, "limit", 30), 1, 100), false)));
+            case "/api/analysis/hotspots" -> sendJson(ex, 200, syncCall(() ->
+                    analysis.hotspots(clamp(intParam(q, "limit", 20), 1, 50))));
+            case "/api/analysis/complexity" -> sendJson(ex, 200, syncCall(() ->
+                    analysis.complexity(clamp(intParam(q, "limit", 20), 1, 50))));
+            default -> sendJson(ex, 404, Json.obj("error", "未知 API 路径: " + path));
+        }
+    }
+
+    private Object syncCall(java.util.function.Supplier<Object> supplier) {
+        synchronized (queryLock) {
+            return supplier.get();
+        }
+    }
+
+    // ================================================================== 子图构建（供前端图谱可视化直接消费）
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> buildSubgraph(String query, int depth, int limit) {
+        List<Symbol> roots = new ArrayList<>(service.resolve(query));
+        if (roots.isEmpty()) {
+            Map<String, Object> exp = service.explore(query, 5, false, "brief", "symbol", 4000, true);
+            Object matchesObj = exp.get("matches");
+            List<String> keys = new ArrayList<>();
+            if (matchesObj instanceof List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof Map<?, ?> m && m.get("key") != null) {
+                        keys.add(String.valueOf(m.get("key")));
+                    }
+                }
+            }
+            if (!keys.isEmpty()) {
+                Map<String, Symbol> byKey = new HashMap<>();
+                for (Symbol s : store.findByKeys(keys)) {
+                    byKey.put(s.key(), s);
+                }
+                for (String k : keys) {
+                    Symbol s = byKey.get(k);
+                    if (s != null) {
+                        roots.add(s);
+                    }
+                }
+            }
+        }
+
+        String hubKey = roots.isEmpty() ? null : roots.get(0).key();
+        Map<String, Integer> distance = new LinkedHashMap<>();
+        Set<String> rootKeys = new LinkedHashSet<>();
+        for (Symbol r : roots) {
+            if (rootKeys.add(r.key())) {
+                distance.put(r.key(), 0);
+            }
+        }
+        Map<String, Symbol> nodeMap = new LinkedHashMap<>();
+        for (Symbol r : roots) {
+            nodeMap.putIfAbsent(r.key(), r);
+        }
+        Map<String, Edge> edgeMap = new LinkedHashMap<>();
+
+        Set<String> frontier = new LinkedHashSet<>(rootKeys);
+        for (int d = 1; d <= depth && !frontier.isEmpty(); d++) {
+            List<Edge> outgoing = store.findEdgesFrom(frontier, ALL_KINDS);
+            List<Edge> incoming = store.findEdgesTo(frontier, ALL_KINDS);
+            List<Edge> combined = new ArrayList<>(outgoing.size() + incoming.size());
+            combined.addAll(outgoing);
+            combined.addAll(incoming);
+            Set<String> nextFrontier = new LinkedHashSet<>();
+            for (Edge e : combined) {
+                String s = e.srcKey();
+                String t = e.dstKey();
+                boolean touchesKnown = nodeMap.containsKey(s) || nodeMap.containsKey(t);
+                if (!touchesKnown || (nodeMap.size() >= limit && (!nodeMap.containsKey(s) || !nodeMap.containsKey(t)))) {
+                    continue;
+                }
+                String edgeKey = s + '|' + t + '|' + e.kind().name();
+                edgeMap.putIfAbsent(edgeKey, e);
+                for (String key : List.of(s, t)) {
+                    if (!nodeMap.containsKey(key)) {
+                        if (nodeMap.size() >= limit) {
+                            continue;
+                        }
+                        List<Symbol> found = store.findByKeys(List.of(key));
+                        if (!found.isEmpty()) {
+                            nodeMap.put(key, found.get(0));
+                        }
+                    }
+                    if (nodeMap.containsKey(key) && !distance.containsKey(key)) {
+                        distance.put(key, d);
+                        nextFrontier.add(key);
+                    }
+                }
+            }
+            frontier = nextFrontier;
+        }
+        // 过滤掉端点未进入节点集合的边（limit 截断时可能产生悬空边）
+        edgeMap.entrySet().removeIf(en ->
+                !nodeMap.containsKey(en.getValue().srcKey()) || !nodeMap.containsKey(en.getValue().dstKey()));
+
+        // 计算同心环布局（viewBox 820x500）
+        Map<Integer, List<Symbol>> byRing = new HashMap<>();
+        for (Map.Entry<String, Symbol> en : nodeMap.entrySet()) {
+            int ring = distance.getOrDefault(en.getKey(), 1);
+            byRing.computeIfAbsent(ring, k -> new ArrayList<>()).add(en.getValue());
+        }
+        List<Map<String, Object>> nodes = new ArrayList<>();
+        String repoRoot = store.getMeta("repo_root").orElse(null);
+        int sourceBudget = 30;
+        for (Map.Entry<Integer, List<Symbol>> entry : byRing.entrySet()) {
+            List<Symbol> ringNodes = entry.getValue();
+            int n = ringNodes.size();
+            for (int i = 0; i < n; i++) {
+                Symbol s = ringNodes.get(i);
+                boolean hub = s.key().equals(hubKey);
+                double sx;
+                double sy;
+                if (hub) {
+                    sx = 0.5;
+                    sy = 0.5;
+                } else {
+                    double angle = -Math.PI / 2 + (2 * Math.PI * i) / Math.max(1, n) + entry.getKey() * 0.37;
+                    double rxPx = entry.getKey() == 1 ? 215 : 335;
+                    double ryPx = entry.getKey() == 1 ? 165 : 210;
+                    sx = clampDouble(0.5 + rxPx * Math.cos(angle) / 820.0, 0.08, 0.92);
+                    sy = clampDouble(0.52 + ryPx * Math.sin(angle) / 500.0, 0.10, 0.88);
+                }
+                Map<String, Object> m = nodeMapJson(s, hub, sx, sy, repoRoot, sourceBudget > 0);
+                if (m.get("source") != null) {
+                    sourceBudget--;
+                }
+                nodes.add(m);
+            }
+        }
+        nodes.sort((a, b) -> Boolean.compare(Boolean.TRUE.equals(b.get("hub")), Boolean.TRUE.equals(a.get("hub"))));
+
+        List<Map<String, Object>> edges = new ArrayList<>();
+        for (Edge e : edgeMap.values()) {
+            edges.add(Json.obj(
+                    "s", e.srcKey(),
+                    "t", e.dstKey(),
+                    "kind", e.kind().name(),
+                    "line", e.line(),
+                    "tier", e.tier() == null ? "EXACT" : e.tier().name(),
+                    "resolver", e.resolver() == null ? "" : e.resolver(),
+                    "confidence", e.confidence()));
+        }
+
+        GraphStore.Stats st = store.stats();
+        Map<String, Object> statsSummary = Json.obj(
+                "files", st.files(),
+                "symbols", st.symbols(),
+                "edges", st.edges(),
+                "edgesByTier", st.edgesByTier(),
+                "unresolvedRefs", st.unresolvedRefs(),
+                "resolverMode", store.getMeta("resolver_mode").orElse("auto"),
+                "indexedAt", store.getMeta("indexed_at").orElse(null));
+
+        return Json.obj(
+                "query", query,
+                "hubKey", hubKey,
+                "nodeCount", nodes.size(),
+                "edgeCount", edges.size(),
+                "nodes", nodes,
+                "edges", edges,
+                "stats", statsSummary);
+    }
+
+    private Map<String, Object> nodeMapJson(Symbol s, boolean hub, double sx, double sy, String repoRoot, boolean wantSource) {
+        String ownerKey = s.ownerTypeKey();
+        String owner = ownerKey == null ? "" : ownerKey.substring(ownerKey.lastIndexOf('.') + 1);
+        String kind = s.test() ? "test" : switch (s.kind()) {
+            case METHOD -> "method";
+            case CONSTRUCTOR -> "constructor";
+            case INTERFACE -> "interface";
+            default -> "class";
+        };
+        Map<String, Object> m = Json.obj(
+                "id", s.key(),
+                "key", s.key(),
+                "name", s.name(),
+                "owner", owner,
+                "kind", kind,
+                "symbolKind", s.kind().name(),
+                "file", s.filePath(),
+                "line", s.startLine(),
+                "endLine", s.endLine(),
+                "signature", s.signature() == null ? "" : s.signature(),
+                "hub", hub,
+                "sx", Math.round(sx * 1000.0) / 1000.0,
+                "sy", Math.round(sy * 1000.0) / 1000.0);
+        if (wantSource && repoRoot != null) {
+            m.put("source", readSourceSnippet(repoRoot, s, 42));
+        }
+        return m;
+    }
+
+    private static String readSourceSnippet(String repoRoot, Symbol s, int maxLines) {
+        try {
+            Path p = Path.of(repoRoot).resolve(s.filePath()).normalize().toAbsolutePath();
+            if (!p.startsWith(Path.of(repoRoot).toAbsolutePath().normalize()) || !Files.isRegularFile(p)) {
+                return null;
+            }
+            String[] lines = Text.read(p).split("\\r?\\n", -1);
+            int from = Math.max(1, s.startLine());
+            int to = Math.min(lines.length, s.endLine());
+            if (to < from) {
+                return null;
+            }
+            int last = Math.min(to, from + maxLines - 1);
+            StringBuilder sb = new StringBuilder();
+            for (int i = from; i <= last; i++) {
+                sb.append(lines[i - 1]).append('\n');
+            }
+            return sb.toString().stripTrailing();
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // ================================================================== 静态文件
+
+    private void handleStatic(HttpExchange ex, String path) throws IOException {
+        ex.getResponseHeaders().set("Access-Control-Allow-Origin", corsOrigin);
+        if (webDir == null || !Files.isDirectory(webDir)) {
+            sendBytes(ex, 200, "text/plain; charset=utf-8",
+                    "CodeGraph HTTP API 运行中。接口见 /api/health /api/graph /api/stats /api/explore（未配置 --web 静态目录）。\n"
+                            .getBytes(StandardCharsets.UTF_8));
+            return;
+        }
+        String rel = path == null || path.equals("/") ? INDEX_HTML_NAMES[0] : URLDecoder.decode(path, StandardCharsets.UTF_8);
+        while (rel.startsWith("/")) {
+            rel = rel.substring(1);
+        }
+        Path target = webDir.resolve(rel).normalize();
+        if (!target.startsWith(webDir) || !Files.isRegularFile(target)) {
+            sendJson(ex, 404, Json.obj("error", "文件不存在: " + path));
+            return;
+        }
+        byte[] bytes = Files.readAllBytes(target);
+        ex.getResponseHeaders().set("Cache-Control", "public, max-age=60");
+        sendBytes(ex, 200, contentType(target), bytes);
+    }
+
+    private static String contentType(Path p) {
+        String name = p.getFileName().toString().toLowerCase(java.util.Locale.ROOT);
+        if (name.endsWith(".html")) return "text/html; charset=utf-8";
+        if (name.endsWith(".js")) return "application/javascript; charset=utf-8";
+        if (name.endsWith(".css")) return "text/css; charset=utf-8";
+        if (name.endsWith(".json")) return "application/json; charset=utf-8";
+        if (name.endsWith(".svg")) return "image/svg+xml";
+        if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".ico")) return "image/x-icon";
+        return "application/octet-stream";
+    }
+
+    // ================================================================== 工具方法
+
+    private boolean allowRequest(String ip) {
+        long now = System.currentTimeMillis();
+        RateWindow w = rateLimits.computeIfAbsent(ip, k -> new RateWindow());
+        synchronized (w) {
+            if (now - w.windowStart >= 60_000L) {
+                w.windowStart = now;
+                w.count.set(0);
+            }
+            return w.count.incrementAndGet() <= MAX_API_PER_MINUTE;
+        }
+    }
+
+    private static String clientIp(HttpExchange ex) {
+        String xff = ex.getRequestHeaders().getFirst("X-Forwarded-For");
+        if (xff != null && !xff.isBlank()) {
+            return xff.split(",")[0].trim();
+        }
+        return ex.getRemoteAddress() == null || ex.getRemoteAddress().getAddress() == null
+                ? "unknown" : ex.getRemoteAddress().getAddress().getHostAddress();
+    }
+
+    private static Map<String, String> parseQuery(String rawQuery) {
+        Map<String, String> out = new HashMap<>();
+        if (rawQuery == null || rawQuery.isEmpty()) {
+            return out;
+        }
+        for (String part : rawQuery.split("&")) {
+            int eq = part.indexOf('=');
+            try {
+                if (eq > 0) {
+                    out.put(URLDecoder.decode(part.substring(0, eq), StandardCharsets.UTF_8),
+                            URLDecoder.decode(part.substring(eq + 1), StandardCharsets.UTF_8));
+                } else if (!part.isEmpty()) {
+                    out.put(URLDecoder.decode(part, StandardCharsets.UTF_8), "");
+                }
+            } catch (IllegalArgumentException ignored) {
+                // 跳过非法编码参数
+            }
+        }
+        return out;
+    }
+
+    private static String required(Map<String, String> q, String key) {
+        String v = q.get(key);
+        if (v == null || v.isBlank()) {
+            throw new IllegalArgumentException("缺少必需参数: " + key);
+        }
+        return v.trim();
+    }
+
+    private static String limitQuery(String q) {
+        String s = q.trim();
+        if (s.isEmpty()) {
+            throw new IllegalArgumentException("查询词不能为空");
+        }
+        return s.length() > MAX_QUERY_LEN ? s.substring(0, MAX_QUERY_LEN) : s;
+    }
+
+    private static int intParam(Map<String, String> q, String key, int def) {
+        String v = q.get(key);
+        if (v == null || v.isBlank()) {
+            return def;
+        }
+        try {
+            return Integer.parseInt(v.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("参数 " + key + " 需要是整数");
+        }
+    }
+
+    private static int clamp(int v, int min, int max) {
+        return Math.max(min, Math.min(max, v));
+    }
+
+    private static double clampDouble(double v, double min, double max) {
+        return Math.max(min, Math.min(max, v));
+    }
+
+    private static String safeMessage(Throwable t) {
+        String m = t.getMessage();
+        return m == null ? t.getClass().getSimpleName() : m;
+    }
+
+    private void sendJson(HttpExchange ex, int status, Object body) throws IOException {
+        ex.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        ex.getResponseHeaders().set("Cache-Control", "no-store");
+        sendBytes(ex, status, "application/json; charset=utf-8", Json.compact(body).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void sendBytes(HttpExchange ex, int status, String contentType, byte[] bytes) throws IOException {
+        ex.getResponseHeaders().set("Content-Type", contentType);
+        ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        if (status == 204) {
+            ex.sendResponseHeaders(204, -1);
+            return;
+        }
+        ex.sendResponseHeaders(status, bytes.length);
+        try (OutputStream os = ex.getResponseBody()) {
+            os.write(bytes);
+        }
+    }
+}

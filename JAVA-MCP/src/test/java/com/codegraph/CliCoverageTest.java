@@ -1,0 +1,124 @@
+package com.codegraph;
+
+import com.codegraph.indexer.ProjectIndexer;
+import com.codegraph.util.MiniJson;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.Charset;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** CLI 端到端（P2）：coverage import/show、affected-tests --coverage/--shadow、test-impact select/publish。 */
+class CliCoverageTest {
+
+    private static final Path FIXTURE = Path.of("fixtures", "shop").toAbsolutePath().normalize();
+    private static final Path COV_DIR = Path.of("src", "test", "resources", "jacoco").toAbsolutePath().normalize();
+    private static final Path AGG = COV_DIR.resolve("jacoco.xml");
+    private static final Path PER_DIR = COV_DIR.resolve("per-test");
+
+    @Test
+    void coverageCliFlow(@TempDir Path tmp) throws Exception {
+        Path db = tmp.resolve("graph.db");
+        new ProjectIndexer().index(FIXTURE, db, false);
+        String dbArg = db.toString();
+
+        // coverage import（聚合）
+        Map<String, Object> imp = runJson("coverage", "import", AGG.toString(), "--db", dbArg);
+        assertEquals(Boolean.TRUE, imp.get("aggregate"));
+        assertEquals(18, ((Number) imp.get("matched")).intValue());
+        assertEquals(1, ((Number) imp.get("unmatched")).intValue());
+
+        // coverage import --test（per-test 单测归因）
+        Path placeXml = PER_DIR.resolve("OrderServiceTest.shouldPlaceOrder.xml");
+        Map<String, Object> pt = runJson("coverage", "import", placeXml.toString(), "--test",
+                "OrderServiceTest.shouldPlaceOrder", "--db", dbArg);
+        assertEquals(Boolean.FALSE, pt.get("aggregate"));
+        assertEquals("com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()", pt.get("labelKey"));
+        assertEquals(31, ((Number) pt.get("storedRows")).intValue());
+
+        // coverage show
+        Map<String, Object> show = runJson("coverage", "show", "--db", dbArg);
+        assertEquals(31, ((Number) show.get("rows")).intValue());
+        assertEquals(1, ((Number) show.get("labelCount")).intValue());
+        assertEquals(Boolean.TRUE, show.get("hasAggregate"));
+
+        // affected-tests --coverage <xml> --shadow（聚合报告：测试仍 static，附 shadow 对照）
+        Map<String, Object> at = runJson("affected-tests", "PricingCalculator.calculate", "--db", dbArg,
+                "--coverage", AGG.toString(), "--shadow");
+        assertEquals(Boolean.TRUE, at.get("runAllFallback"));
+        assertEquals("medium", map(at.get("confidence")).get("level"));
+        Map<String, Object> cov = map(at.get("coverage"));
+        assertEquals(Boolean.TRUE, cov.get("provided"));
+        assertEquals(Boolean.FALSE, cov.get("perTestAttribution"));
+        assertNotNull(at.get("shadow"), "shadow 块应存在");
+        assertEquals(Boolean.TRUE, map(at.get("shadow")).get("enabled"));
+        assertEquals(3, ((Number) map(at.get("shadow")).get("allCount")).intValue());
+
+        // affected-tests 裸 --coverage → 读取库内已导入覆盖率
+        Map<String, Object> stored = runJson("affected-tests", "PricingCalculator.calculate", "--db", dbArg, "--coverage");
+        Map<String, Object> scov = map(stored.get("coverage"));
+        assertEquals(Boolean.TRUE, scov.get("provided"));
+        assertEquals(Boolean.TRUE, scov.get("perTestAttribution"));
+        List<Map<String, Object>> tests = list(stored.get("tests"));
+        assertEquals("both", tests.stream().filter(t -> "shouldPlaceOrder".equals(t.get("testMethod")))
+                .findFirst().orElseThrow().get("reason"));
+        assertEquals("static", tests.stream().filter(t -> "shouldCreateOrder".equals(t.get("testMethod")))
+                .findFirst().orElseThrow().get("reason"));
+
+        // test-impact select（per-test 目录，--shadow）
+        Map<String, Object> sel = runJson("test-impact", "select", "PricingCalculator.calculate", "--db", dbArg,
+                "--coverage", PER_DIR.toString(), "--shadow", "--compact");
+        assertEquals(2, ((Number) sel.get("testCount")).intValue());
+        assertEquals(Boolean.FALSE, sel.get("runAllFallback"));
+        assertEquals(1, ((Number) map(sel.get("shadow")).get("notSuggestedCount")).intValue());
+
+        // test-impact publish（per-test 归因落库）
+        Path createXml = PER_DIR.resolve("OrderControllerTest.shouldCreateOrder.xml");
+        Map<String, Object> pub = runJson("test-impact", "publish", createXml.toString(), "--test",
+                "OrderControllerTest.shouldCreateOrder", "--db", dbArg);
+        assertEquals(Boolean.TRUE, pub.get("published"));
+        assertEquals("com.acme.shop.web.OrderControllerTest#shouldCreateOrder()", pub.get("labelKey"));
+
+        // 缺文件 → IllegalArgumentException（main() 捕获后退出码 2），消息可读
+        IllegalArgumentException ex = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Main.run(new String[]{"coverage", "import", tmp.resolve("nope.xml").toString(), "--db", dbArg}));
+        assertTrue(ex.getMessage().contains("不存在"), ex.getMessage());
+    }
+
+    private static Map<String, Object> runJson(String... args) throws Exception {
+        PrintStream oldOut = System.out;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        int code;
+        try {
+            System.setOut(new PrintStream(buf, true, Charset.defaultCharset()));
+            code = Main.run(args);
+        } finally {
+            System.setOut(oldOut);
+        }
+        String out = buf.toString(Charset.defaultCharset());
+        assertEquals(0, code, "CLI 退出码非 0，输出=" + out);
+        Object parsed = MiniJson.parse(out);
+        assertTrue(parsed instanceof Map, "输出应为 JSON 对象: " + out);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> m = (Map<String, Object>) parsed;
+        return m;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object o) {
+        return (Map<String, Object>) o;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> list(Object o) {
+        return (List<Map<String, Object>>) o;
+    }
+}

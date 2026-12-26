@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!DOCTYPE report PUBLIC "-//JACOCO//DTD Report 1.1//EN" "report.dtd">
+<report name="shop">
+  <sessioninfo id="OrderServiceTest#shouldPlaceOrder" start="1766700000000" dump="1766700001000"/>
+  <package name="com/acme/shop/model">
+    <class name="com/acme/shop/model/Order" sourcefilename="Order.java">
+      <method name="&lt;init&gt;" desc="(Ljava/lang/String;Ljava/lang/String;D)V" line="10">
+        <counter type="INSTRUCTION" missed="0" covered="15"/>
+        <counter type="LINE" missed="0" covered="5"/>
+        <counter type="METHOD" missed="0" covered="1"/>
+      </method>
+      <method name="getCustomerId" desc="()Ljava/lang/String;" line="21">
+        <counter type="INSTRUCTION" missed="2" covered="0"/>
+        <counter type="LINE" missed="1" covered="0"/>
+        <counter type="METHOD" missed="1" covered="0"/>
+      </method>
+      <method name="getAmount" desc="()D" line="25">
+        <counter type="INSTRUCTION" missed="0" covered="3"/>
+        <counter type="LINE" missed="0" covered="1"/>
+        <counter type="METHOD" missed="0" covered="1"/>
+      </method>
+      <method name="setAmount" desc="(D)V" line="29">
+        <counter type="INSTRUCTION" missed="0" covered="4"/>
+        <counter type="LINE" missed="0" covered="2"/>
+        <counter type="METHOD" missed="0" covered="1"/>
+      </method>
+      <method name="getStatus" desc="()Ljava/lang/String;" line="33">
+        <counter type="INSTRUCTION" missed="0" covered="3"/>
+        <counter type="LINE" missed="0" covered="1"/>
+        <counter type="METHOD" missed="0" covered="1"/>
+      </method>
+    </class>
+  </package>
+  <package name="com/acme/shop/repo">
+    <class name="com/acme/shop/repo/InMemoryOrderRepository" sourcefilename="InMemoryOrderRepository.java">
+      <method name="save" desc="(Lcom/acme/shop/model/Order;)V" line="13">
+        <counter type="INSTRUCTION" missed="0" covered="6"/>
+        <counter type="LINE" missed="0" covered="2"/>
+        <counter type="METHOD" missed="0" covered="1"/>
+      </method>
+      <method name="findById" desc="(Ljava/lang/String;)Lcom/acme/shop/model/Order;" line="18">
+        <counter type="INSTRUCTION" missed="4" covered="0"/>
+        <counter type="LINE" missed="2" covered="0"/>
+        <counter type="METHOD" missed="1" covered="0"/>
+      </method>
+    </class>
+  </package>
+  <package name="com/acme/shop/service">
+    <class name="com/acme/shop/service/NotificationSender" sourcefilename="NotificationSender.java">
+      <method name="notifyCreated" desc="(Lcom/acme/shop/model/Order;)V" line="7">
+        <counter type="INSTRUCTION" missed="0" covered="9"/>
+        <counter type="LINE" missed="0" covered="2"/>
+        <counter type="METHOD" missed="0" covered="1"/>
+      </method>
+    </class>
+    <class name="com/acme/shop/service/OrderService" sourcefilename="OrderService.java">
+      <method name="&lt;init&gt;" desc="(Lcom/acme/shop/repo/OrderRepository;Lcom/acme/shop/service/PricingCalculator;Lcom/acme/shop/service/NotificationSender;)V" line="13">
+        <counter type="INSTRUCTION" missed="0" covered="12"/>
+        <counter type="LINE" missed="0" covered="5"/>
+        <counter type="METHOD" missed="0" covered="1"/>
+      </method>
+      <method name="placeOrder" desc="(Ljava/lang/String;D)Lcom/acme/shop/model/Order;" line="20">
+        <counter type="INSTRUCTION" missed="0" covered="18"/>
+        <counter type="LINE" missed="0" covered="7"/>
+        <counter type="METHOD" missed="0" covered="1"/>
+      </method>
+      <method name="find" desc="(Ljava/lang/String;)Lcom/acme/shop/model/Order;" line="29">
+        <counter type="INSTRUCTION" missed="5" covered="0"/>
+        <counter type="LINE" missed="2" covered="0"/>
+        <counter type="METHOD" missed="1" covered="0"/>
+      </method>
+    </class>
+    <class name="com/acme/shop/service/PricingCalculator" sourcefilename="PricingCalculator.java">
+      <method name="calculate" desc="(Lcom/acme/shop/model/Order;)D" line="9">
+        <counter type="INSTRUCTION" missed="0" covered="8"/>
+        <counter type="LINE" missed="0" covered="2"/>
+        <counter type="METHOD" missed="0" covered="1"/>
+      </method>
+    </class>
+  </package>
+  <package name="com/acme/shop/util">
+    <class name="com/acme/shop/util/Ids" sourcefilename="Ids.java">
+      <method name="nextId" desc="()Ljava/lang/String;" line="10">
+        <counter type="INSTRUCTION" missed="0" covered="4"/>
+        <counter type="LINE" missed="0" covered="2"/>
+        <counter type="METHOD" missed="0" covered="1"/>
+      </method>
+    </class>
+  </package>
+</report>

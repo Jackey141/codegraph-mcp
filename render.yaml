@@ -1,0 +1,7 @@
+services:
+  - type: web
+    name: codegraph-mcp
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true

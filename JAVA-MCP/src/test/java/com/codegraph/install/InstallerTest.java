@@ -1,0 +1,326 @@
+package com.codegraph.install;
+
+import com.codegraph.util.MiniJson;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** P0-6 安装套件测试：幂等合并、冲突不覆盖、dry-run、卸载、规则围栏写入/移除。 */
+class InstallerTest {
+
+    private static final String FAKE_JAVA = "C:/fake/jdk/bin/java.exe";
+    private static final String FAKE_JAR = "C:/fake/target/codegraph-mcp.jar";
+
+    @TempDir
+    Path tmp;
+
+    private Path repo;
+    private Path configFile;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        repo = tmp.resolve("repo");
+        Files.createDirectories(repo);
+        configFile = repo.resolve(".mcp.json");
+    }
+
+    private Installer.Options options() {
+        Installer.Options o = new Installer.Options();
+        o.repo = repo;
+        o.javaExe = FAKE_JAVA;
+        o.jar = FAKE_JAR;
+        return o;
+    }
+
+    @Test
+    void installCreatesProjectConfigAndIsIdempotent() throws Exception {
+        Map<String, Object> first = new Installer().install(options());
+        assertEquals("created", first.get("action"), first.toString());
+        assertEquals(Boolean.TRUE, first.get("written"));
+        assertEquals(Boolean.TRUE, first.get("ok"));
+        assertEquals(Boolean.FALSE, first.get("dbExists"));
+        assertTrue(String.valueOf(first.get("configFile")).endsWith("/.mcp.json"), String.valueOf(first.get("configFile")));
+        assertTrue(Files.isRegularFile(configFile), "应写入仓库内 .mcp.json");
+        assertTrue(String.valueOf(first.get("hint")).contains("codegraph index"), String.valueOf(first.get("hint")));
+
+        Map<String, Object> root = map(MiniJson.parse(Files.readString(configFile, StandardCharsets.UTF_8)));
+        Map<String, Object> entry = map(map(root.get("mcpServers")).get("codegraph"));
+        assertEquals(FAKE_JAVA, entry.get("command"));
+        String dbDisplay = repo.resolve(".codegraph").resolve("graph.db").toString().replace('\\', '/');
+        assertEquals(List.of("-jar", FAKE_JAR, "mcp", "--db", dbDisplay), entry.get("args"));
+        assertNull(root.get("_comment"), "不应凭空添加额外字段");
+
+        String before = Files.readString(configFile, StandardCharsets.UTF_8);
+        Map<String, Object> second = new Installer().install(options());
+        assertEquals("unchanged", second.get("action"), second.toString());
+        assertEquals(Boolean.FALSE, second.get("written"));
+        assertEquals(before, Files.readString(configFile, StandardCharsets.UTF_8), "幂等：文件内容不变");
+    }
+
+    @Test
+    void mergesExistingConfigAndKeepsOtherServers() throws Exception {
+        Files.writeString(configFile, """
+                {
+                  "_comment": "keep me",
+                  "mcpServers": {
+                    "other": {
+                      "command": "node",
+                      "args": ["server.js"]
+                    }
+                  }
+                }
+                """, StandardCharsets.UTF_8);
+        Map<String, Object> res = new Installer().install(options());
+        assertEquals("created", res.get("action"), res.toString());
+        assertEquals(Boolean.TRUE, res.get("written"));
+
+        Map<String, Object> root = map(MiniJson.parse(Files.readString(configFile, StandardCharsets.UTF_8)));
+        assertEquals("keep me", root.get("_comment"));
+        Map<String, Object> servers = map(root.get("mcpServers"));
+        assertTrue(servers.containsKey("other"), "其它 server 必须保留");
+        assertEquals("node", map(servers.get("other")).get("command"));
+        assertTrue(servers.containsKey("codegraph"));
+    }
+
+    @Test
+    void conflictIsNotOverwrittenUnlessForced() throws Exception {
+        String original = """
+                {
+                  "mcpServers": {
+                    "codegraph": {
+                      "command": "java",
+                      "args": ["-jar", "old.jar", "mcp"]
+                    }
+                  }
+                }
+                """;
+        Files.writeString(configFile, original, StandardCharsets.UTF_8);
+
+        Map<String, Object> res = new Installer().install(options());
+        assertEquals("conflict", res.get("action"), res.toString());
+        assertEquals(Boolean.TRUE, res.get("conflict"));
+        assertEquals(Boolean.FALSE, res.get("written"));
+        assertEquals(Boolean.FALSE, res.get("ok"));
+        assertTrue(String.valueOf(res.get("hint")).contains("--force"));
+        assertEquals(original, Files.readString(configFile, StandardCharsets.UTF_8), "冲突时不得改动文件");
+
+        Installer.Options forced = options();
+        forced.force = true;
+        Map<String, Object> res2 = new Installer().install(forced);
+        assertEquals("updated", res2.get("action"), res2.toString());
+        assertEquals(Boolean.TRUE, res2.get("written"));
+        Map<String, Object> root = map(MiniJson.parse(Files.readString(configFile, StandardCharsets.UTF_8)));
+        assertEquals(FAKE_JAVA, map(map(root.get("mcpServers")).get("codegraph")).get("command"));
+    }
+
+    @Test
+    void uninstallRemovesOnlyCodegraphAndDeletesFileWhenEmpty() throws Exception {
+        Files.writeString(configFile, "{\"mcpServers\":{\"other\":{\"command\":\"node\"}}}", StandardCharsets.UTF_8);
+        new Installer().install(options());
+
+        Installer.Options un = options();
+        un.uninstall = true;
+        Map<String, Object> res = new Installer().install(un);
+        assertEquals("removed", res.get("action"), res.toString());
+        assertEquals(Boolean.FALSE, res.get("fileDeleted"));
+        Map<String, Object> root = map(MiniJson.parse(Files.readString(configFile, StandardCharsets.UTF_8)));
+        Map<String, Object> servers = map(root.get("mcpServers"));
+        assertFalse(servers.containsKey("codegraph"));
+        assertTrue(servers.containsKey("other"));
+        assertEquals("node", map(servers.get("other")).get("command"));
+
+        // 再次卸载：not-found，文件不动
+        Map<String, Object> res2 = new Installer().install(un);
+        assertEquals("not-found", res2.get("action"), res2.toString());
+        assertEquals(Boolean.FALSE, res2.get("written"));
+
+        // 独占的 .mcp.json：卸载后整个文件删除
+        Path repo2 = tmp.resolve("repo2");
+        Files.createDirectories(repo2);
+        Installer.Options o2 = options();
+        o2.repo = repo2;
+        new Installer().install(o2);
+        assertTrue(Files.isRegularFile(repo2.resolve(".mcp.json")));
+        Installer.Options un2 = options();
+        un2.repo = repo2;
+        un2.uninstall = true;
+        Map<String, Object> res3 = new Installer().install(un2);
+        assertEquals("removed", res3.get("action"), res3.toString());
+        assertEquals(Boolean.TRUE, res3.get("fileDeleted"));
+        assertFalse(Files.exists(repo2.resolve(".mcp.json")));
+    }
+
+    @Test
+    void rejectsInvalidExistingConfigInsteadOfOverwriting() throws Exception {
+        Files.writeString(configFile, "{ not valid json", StandardCharsets.UTF_8);
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> new Installer().install(options()));
+        assertTrue(ex.getMessage().contains("JSON"), ex.getMessage());
+        assertEquals("{ not valid json", Files.readString(configFile, StandardCharsets.UTF_8));
+
+        Files.writeString(configFile, "[1,2,3]", StandardCharsets.UTF_8);
+        IllegalArgumentException ex2 = assertThrows(IllegalArgumentException.class, () -> new Installer().install(options()));
+        assertTrue(ex2.getMessage().contains("不是 JSON 对象"), ex2.getMessage());
+
+        Files.writeString(configFile, "{\"mcpServers\": []}", StandardCharsets.UTF_8);
+        IllegalArgumentException ex3 = assertThrows(IllegalArgumentException.class, () -> new Installer().install(options()));
+        assertTrue(ex3.getMessage().contains("不是 JSON 对象"), ex3.getMessage());
+    }
+
+    @Test
+    void writeRulesCreatesFenceIsIdempotentAndUninstallRemovesIt() throws Exception {
+        Installer.Options o = options();
+        o.writeRules = true;
+        Map<String, Object> res = new Installer().install(o);
+        Map<String, Object> rules = map(res.get("rules"));
+        assertTrue(String.valueOf(rules.get("target")).endsWith("/AGENTS.md"), rules.toString());
+        assertEquals("created", rules.get("action"), rules.toString());
+        assertEquals(Boolean.TRUE, rules.get("written"));
+
+        Path agents = repo.resolve("AGENTS.md");
+        String text = Files.readString(agents, StandardCharsets.UTF_8);
+        assertTrue(text.startsWith(Installer.START_MARK), "围栏段应在文件开头");
+        assertTrue(text.strip().endsWith(Installer.END_MARK), "围栏段应正确闭合");
+        assertTrue(text.contains("explore"), "应包含使用约定");
+        int endIdx = text.indexOf(Installer.END_MARK);
+        assertTrue(text.indexOf(Installer.START_MARK, endIdx) < 0, "只有一个围栏段");
+
+        Map<String, Object> res2 = new Installer().install(o);
+        assertEquals("unchanged", map(res2.get("rules")).get("action"), res2.toString());
+        assertEquals("unchanged", res2.get("action"));
+
+        Installer.Options un = options();
+        un.uninstall = true;
+        Map<String, Object> res3 = new Installer().install(un);
+        List<Map<String, Object>> removed = list(res3.get("rules"));
+        assertEquals(1, removed.size(), res3.toString());
+        assertEquals("removed-file", removed.get(0).get("action"));
+        assertFalse(Files.exists(agents), "围栏段是唯一内容时删除文件");
+    }
+
+    @Test
+    void writeRulesAppendsToExistingClaudeMdAndReplacesBlockInPlace() throws Exception {
+        Path claude = repo.resolve("CLAUDE.md");
+        Files.writeString(claude, "# 项目约定\n\n- 用中文注释\n", StandardCharsets.UTF_8);
+
+        Installer.Options o = options();
+        o.writeRules = true;
+        Map<String, Object> res = new Installer().install(o);
+        assertTrue(String.valueOf(map(res.get("rules")).get("target")).endsWith("/CLAUDE.md"), res.toString());
+        assertEquals("written", map(res.get("rules")).get("action"));
+        String text = Files.readString(claude, StandardCharsets.UTF_8);
+        assertTrue(text.startsWith("# 项目约定\n\n- 用中文注释\n"), "原有内容必须保留");
+        assertTrue(text.contains(Installer.START_MARK) && text.contains(Installer.END_MARK));
+
+        // 手动改动围栏内文本，再安装应原位替换
+        String mangled = text.replace("explore", "OLD_MARKER");
+        assertFalse(mangled.equals(text));
+        Files.writeString(claude, mangled, StandardCharsets.UTF_8);
+        Map<String, Object> res2 = new Installer().install(o);
+        assertEquals("written", map(res2.get("rules")).get("action"));
+        String text2 = Files.readString(claude, StandardCharsets.UTF_8);
+        assertFalse(text2.contains("OLD_MARKER"), "围栏段应被整体替换");
+        assertTrue(text2.startsWith("# 项目约定"), "围栏外内容不受影响");
+        assertEquals(1, text2.split(java.util.regex.Pattern.quote(Installer.START_MARK), -1).length - 1, "不能重复追加");
+
+        // 卸载后恢复原有内容
+        Installer.Options un = options();
+        un.uninstall = true;
+        Map<String, Object> res3 = new Installer().install(un);
+        List<Map<String, Object>> removed = list(res3.get("rules"));
+        assertEquals(1, removed.size(), res3.toString());
+        assertEquals("removed", removed.get(0).get("action"));
+        String restored = Files.readString(claude, StandardCharsets.UTF_8);
+        assertFalse(restored.contains(Installer.START_MARK));
+        assertTrue(restored.startsWith("# 项目约定\n\n- 用中文注释"), restored);
+
+        // 围栏标记不成对时报错，不破坏文件
+        Files.writeString(claude, "# x\n" + Installer.START_MARK + "\nonly start\n", StandardCharsets.UTF_8);
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> new Installer().install(o));
+        assertTrue(ex.getMessage().contains("不成对"), ex.getMessage());
+    }
+
+    @Test
+    void dryRunDoesNotWriteConfigOrRules() {
+        Installer.Options o = options();
+        o.writeRules = true;
+        o.dryRun = true;
+        Map<String, Object> res = new Installer().install(o);
+        assertEquals(Boolean.TRUE, res.get("dryRun"));
+        assertEquals("created", res.get("action"));
+        assertEquals(Boolean.FALSE, res.get("written"));
+        assertEquals("created", map(res.get("rules")).get("action"));
+        assertEquals(Boolean.FALSE, map(res.get("rules")).get("written"));
+        assertFalse(Files.exists(configFile));
+        assertFalse(Files.exists(repo.resolve("AGENTS.md")));
+    }
+
+    @Test
+    void cursorAndVscodeClientsUseTheirOwnPathAndKey() throws Exception {
+        Installer.Options cursor = options();
+        cursor.client = Installer.Client.CURSOR;
+        Map<String, Object> res = new Installer().install(cursor);
+        assertEquals(Boolean.TRUE, res.get("ok"), res.toString());
+        Path c = repo.resolve(".cursor").resolve("mcp.json");
+        assertTrue(Files.isRegularFile(c), "cursor 配置应写到仓库内 .cursor/mcp.json");
+        Map<String, Object> cr = map(MiniJson.parse(Files.readString(c, StandardCharsets.UTF_8)));
+        assertTrue(map(cr.get("mcpServers")).containsKey("codegraph"));
+
+        Installer.Options vscode = options();
+        vscode.client = Installer.Client.VSCODE;
+        Map<String, Object> res2 = new Installer().install(vscode);
+        assertEquals(Boolean.TRUE, res2.get("ok"), res2.toString());
+        Path v = repo.resolve(".vscode").resolve("mcp.json");
+        Map<String, Object> vr = map(MiniJson.parse(Files.readString(v, StandardCharsets.UTF_8)));
+        Map<String, Object> entry = map(map(vr.get("servers")).get("codegraph"));
+        assertEquals("stdio", entry.get("type"));
+        assertEquals(FAKE_JAVA, entry.get("command"));
+        assertFalse(vr.containsKey("mcpServers"), "vscode 用 servers 容器");
+
+        // 非仓库内规则文件路径被拒绝
+        Installer.Options escape = options();
+        escape.writeRules = true;
+        escape.rulesFile = "../outside.md";
+        IllegalArgumentException ex = assertThrows(IllegalArgumentException.class, () -> new Installer().install(escape));
+        assertTrue(ex.getMessage().contains("仓库目录内"), ex.getMessage());
+        assertFalse(Files.exists(tmp.resolve("outside.md")));
+
+        // 未知 client
+        assertThrows(IllegalArgumentException.class, () -> Installer.Client.parse("claude-desktop"));
+    }
+
+    @Test
+    void customRulesFileOptionWritesToThatFile() throws Exception {
+        Installer.Options o = options();
+        o.writeRules = true;
+        o.rulesFile = "docs/RULES.md";
+        Map<String, Object> res = new Installer().install(o);
+        assertEquals("created", map(res.get("rules")).get("action"), res.toString());
+        Path target = repo.resolve("docs").resolve("RULES.md");
+        assertTrue(Files.isRegularFile(target));
+        assertTrue(Files.readString(target, StandardCharsets.UTF_8).contains(Installer.START_MARK));
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object o) {
+        return (Map<String, Object>) o;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> list(Object o) {
+        return (List<Map<String, Object>>) o;
+    }
+}
