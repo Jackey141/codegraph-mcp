@@ -1,0 +1,191 @@
+{
+ "repo": "F:\\WWProJect\\临时产物\\bench-repos\\hutool-v5-master",
+ "db": "F:\\WWProJect\\临时产物\\scratch\\bench-real\\hutool-ab.db",
+ "generated_from": "codegraph graph (db) + CLI affected-tests",
+ "tasks": [
+  {
+   "id": "callers-caesar",
+   "kind": "callers",
+   "symbol": "cn.hutool.core.codec.Caesar#encode(String,int)",
+   "question": "在 Hutool 仓库中，直接调用 cn.hutool.core.codec.Caesar#encode(String,int) 的符号有哪些？请列出完整符号 key（或至少 类名#方法名）。",
+   "expected": [
+    "cn.hutool.core.codec.CaesarTest#allOffsetTest()",
+    "cn.hutool.core.codec.CaesarTest#caesarTest()",
+    "cn.hutool.core.codec.CaesarTest#encodeDecodeSymmetryTest()",
+    "cn.hutool.core.codec.CaesarTest#encodeNegativeOffsetTest()",
+    "cn.hutool.core.codec.CaesarTest#mixedTextTest()",
+    "cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()",
+    "cn.hutool.core.codec.CaesarTest#nonLetterTextTest()",
+    "cn.hutool.core.codec.CaesarTest#offsetPeriodTest()",
+    "cn.hutool.core.codec.CaesarTest#roundTripTest()"
+   ],
+   "expected_short": [
+    "CaesarTest#allOffsetTest()",
+    "CaesarTest#caesarTest()",
+    "CaesarTest#encodeDecodeSymmetryTest()",
+    "CaesarTest#encodeNegativeOffsetTest()",
+    "CaesarTest#mixedTextTest()",
+    "CaesarTest#nonCaesarCharKeepTest()",
+    "CaesarTest#nonLetterTextTest()",
+    "CaesarTest#offsetPeriodTest()",
+    "CaesarTest#roundTripTest()"
+   ],
+   "graph_context": "callers(直接调用, 9 个):\n- cn.hutool.core.codec.CaesarTest#allOffsetTest()  (调用点 line 100)\n- cn.hutool.core.codec.CaesarTest#caesarTest()  (调用点 line 17)\n- cn.hutool.core.codec.CaesarTest#encodeDecodeSymmetryTest()  (调用点 line 37)\n- cn.hutool.core.codec.CaesarTest#encodeNegativeOffsetTest()  (调用点 line 27)\n- cn.hutool.core.codec.CaesarTest#encodeNegativeOffsetTest()  (调用点 line 29)\n- cn.hutool.core.codec.CaesarTest#mixedTextTest()  (调用点 line 80)\n- cn.hutool.core.codec.CaesarTest#mixedTextTest()  (调用点 line 81)\n- cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()  (调用点 line 66)\n- cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()  (调用点 line 67)\n- cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()  (调用点 line 72)\n- cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()  (调用点 line 73)\n- cn.hutool.core.codec.CaesarTest#nonLetterTextTest()  (调用点 line 88)\n- cn.hutool.core.codec.CaesarTest#nonLetterTextTest()  (调用点 line 90)\n- cn.hutool.core.codec.CaesarTest#offsetPeriodTest()  (调用点 line 54)\n- cn.hutool.core.codec.CaesarTest#offsetPeriodTest()  (调用点 line 55)\n- cn.hutool.core.codec.CaesarTest#offsetPeriodTest()  (调用点 line 56)\n- cn.hutool.core.codec.CaesarTest#offsetPeriodTest()  (调用点 line 57)\n- cn.hutool.core.codec.CaesarTest#offsetPeriodTest()  (调用点 line 58)\n- cn.hutool.core.codec.CaesarTest#offsetPeriodTest()  (调用点 line 59)\n- cn.hutool.core.codec.CaesarTest#offsetPeriodTest()  (调用点 line 60)\n- cn.hutool.core.codec.CaesarTest#roundTripTest()  (调用点 line 46)"
+  },
+  {
+   "id": "callers-urlbuilder-addpath",
+   "kind": "callers",
+   "symbol": "cn.hutool.core.net.url.UrlBuilder#addPath(CharSequence)",
+   "question": "在 Hutool 仓库中，直接调用 cn.hutool.core.net.url.UrlBuilder#addPath(CharSequence) 的符号有哪些？请列出完整符号 key（或至少 类名#方法名）。",
+   "expected": [
+    "cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest()",
+    "cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest2()",
+    "cn.hutool.core.net.UrlBuilderTest#addPathTest()",
+    "cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPath()",
+    "cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPathAndQuery()",
+    "cn.hutool.core.net.UrlBuilderTest#testMultiQueryWithChinese()",
+    "cn.hutool.core.net.UrlBuilderTest#testPathAndQuery()",
+    "cn.hutool.core.net.UrlBuilderTest#testQueryWithChinese()",
+    "cn.hutool.core.net.url.UrlBuilder#appendPath(CharSequence)"
+   ],
+   "expected_short": [
+    "UrlBuilderTest#addPathEncodeTest()",
+    "UrlBuilderTest#addPathEncodeTest2()",
+    "UrlBuilderTest#addPathTest()",
+    "UrlBuilderTest#testChineseFragmentWithPath()",
+    "UrlBuilderTest#testChineseFragmentWithPathAndQuery()",
+    "UrlBuilderTest#testMultiQueryWithChinese()",
+    "UrlBuilderTest#testPathAndQuery()",
+    "UrlBuilderTest#testQueryWithChinese()",
+    "UrlBuilder#appendPath(CharSequence)"
+   ],
+   "graph_context": "callers(直接调用, 9 个):\n- cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest()  (调用点 line 323)\n- cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest2()  (调用点 line 337)\n- cn.hutool.core.net.UrlBuilderTest#addPathTest()  (调用点 line 475)\n- cn.hutool.core.net.UrlBuilderTest#addPathTest()  (调用点 line 476)\n- cn.hutool.core.net.UrlBuilderTest#addPathTest()  (调用点 line 477)\n- cn.hutool.core.net.UrlBuilderTest#addPathTest()  (调用点 line 478)\n- cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPath()  (调用点 line 125)\n- cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPathAndQuery()  (调用点 line 135)\n- cn.hutool.core.net.UrlBuilderTest#testMultiQueryWithChinese()  (调用点 line 93)\n- cn.hutool.core.net.UrlBuilderTest#testPathAndQuery()  (调用点 line 67)\n- cn.hutool.core.net.UrlBuilderTest#testQueryWithChinese()  (调用点 line 80)\n- cn.hutool.core.net.url.UrlBuilder#appendPath(CharSequence)  (调用点 line 411)"
+  },
+  {
+   "id": "callers-dateutil-between",
+   "kind": "callers",
+   "symbol": "cn.hutool.core.date.DateUtil#between(Date,Date,DateUnit)",
+   "question": "在 Hutool 仓库中，直接调用 cn.hutool.core.date.DateUtil#between(Date,Date,DateUnit) 的符号有哪些？请列出完整符号 key（或至少 类名#方法名）。",
+   "expected": [
+    "cn.hutool.core.date.DateUtil#betweenDay(Date,Date,boolean)",
+    "cn.hutool.core.date.DateUtil#betweenWeek(Date,Date,boolean)",
+    "cn.hutool.core.date.DateUtil#formatBetween(Date,Date)",
+    "cn.hutool.core.date.DateUtil#formatBetween(Date,Date,Level)",
+    "cn.hutool.core.date.DateUtilTest#betweenTest()",
+    "cn.hutool.core.date.DateUtilTest#betweenTest2()",
+    "cn.hutool.core.date.DateUtilTest#betweenTest3()",
+    "cn.hutool.core.date.DateUtilTest#endOfWeekTest()",
+    "cn.hutool.core.date.DateUtilTest#formatBetweenTest()"
+   ],
+   "expected_short": [
+    "DateUtil#betweenDay(Date,Date,boolean)",
+    "DateUtil#betweenWeek(Date,Date,boolean)",
+    "DateUtil#formatBetween(Date,Date)",
+    "DateUtil#formatBetween(Date,Date,Level)",
+    "DateUtilTest#betweenTest()",
+    "DateUtilTest#betweenTest2()",
+    "DateUtilTest#betweenTest3()",
+    "DateUtilTest#endOfWeekTest()",
+    "DateUtilTest#formatBetweenTest()"
+   ],
+   "graph_context": "callers(直接调用, 9 个):\n- cn.hutool.core.date.DateUtil#betweenDay(Date,Date,boolean)  (调用点 line 1568)\n- cn.hutool.core.date.DateUtil#betweenWeek(Date,Date,boolean)  (调用点 line 1584)\n- cn.hutool.core.date.DateUtil#formatBetween(Date,Date)  (调用点 line 1636)\n- cn.hutool.core.date.DateUtil#formatBetween(Date,Date,Level)  (调用点 line 1624)\n- cn.hutool.core.date.DateUtilTest#betweenTest()  (调用点 line 263)\n- cn.hutool.core.date.DateUtilTest#betweenTest()  (调用点 line 266)\n- cn.hutool.core.date.DateUtilTest#betweenTest()  (调用点 line 270)\n- cn.hutool.core.date.DateUtilTest#betweenTest()  (调用点 line 273)\n- cn.hutool.core.date.DateUtilTest#betweenTest()  (调用点 line 277)\n- cn.hutool.core.date.DateUtilTest#betweenTest()  (调用点 line 280)\n- cn.hutool.core.date.DateUtilTest#betweenTest()  (调用点 line 284)\n- cn.hutool.core.date.DateUtilTest#betweenTest()  (调用点 line 287)\n- cn.hutool.core.date.DateUtilTest#betweenTest()  (调用点 line 291)\n- cn.hutool.core.date.DateUtilTest#betweenTest()  (调用点 line 294)\n- cn.hutool.core.date.DateUtilTest#betweenTest2()  (调用点 line 300)\n- cn.hutool.core.date.DateUtilTest#betweenTest3()  (调用点 line 306)\n- cn.hutool.core.date.DateUtilTest#endOfWeekTest()  (调用点 line 808)\n- cn.hutool.core.date.DateUtilTest#formatBetweenTest()  (调用点 line 336)"
+  },
+  {
+   "id": "callees-strjoiner-append",
+   "kind": "callees",
+   "symbol": "cn.hutool.core.text.StrJoiner#append(CharSequence)",
+   "question": "在 Hutool 仓库中，cn.hutool.core.text.StrJoiner#append(CharSequence) 方法体直接调用了哪些仓库内声明的方法（callee）？请列出符号 key。",
+   "expected": [
+    "cn.hutool.core.text.CharSequenceUtil#length(CharSequence)",
+    "cn.hutool.core.text.StrJoiner#append(CharSequence,int,int)"
+   ],
+   "expected_short": [
+    "CharSequenceUtil#length(CharSequence)",
+    "StrJoiner#append(CharSequence,int,int)"
+   ],
+   "graph_context": "callees(直接调用, 2 个):\n- cn.hutool.core.text.CharSequenceUtil#length(CharSequence)  [CALLS]\n- cn.hutool.core.text.StrJoiner#append(CharSequence,int,int)  [CALLS]"
+  },
+  {
+   "id": "inheritance-generic-annotation",
+   "kind": "inheritance",
+   "symbol": "cn.hutool.core.annotation.GenericSynthesizedAggregateAnnotation",
+   "question": "类 cn.hutool.core.annotation.GenericSynthesizedAggregateAnnotation 直接继承/实现了哪些仓库内类型（父类与接口）？请列出完整类名。",
+   "expected": [
+    "cn.hutool.core.annotation.AbstractAnnotationSynthesizer",
+    "cn.hutool.core.annotation.SynthesizedAggregateAnnotation"
+   ],
+   "expected_short": [
+    "AbstractAnnotationSynthesizer",
+    "SynthesizedAggregateAnnotation"
+   ],
+   "graph_context": "inheritance(直接继承/实现, 2 个):\n- cn.hutool.core.annotation.AbstractAnnotationSynthesizer  [EXTENDS]\n- cn.hutool.core.annotation.SynthesizedAggregateAnnotation  [IMPLEMENTS]"
+  },
+  {
+   "id": "detail-annotationutil",
+   "kind": "detail",
+   "symbol": "cn.hutool.core.annotation.AnnotationUtil#getSynthesizedAnnotation(AnnotatedElement,Class)",
+   "question": "方法 cn.hutool.core.annotation.AnnotationUtil#getSynthesizedAnnotation(AnnotatedElement,Class) 定义在哪个文件（相对路径）、起始行、结束行分别是多少？它的圈复杂度（complexity）是多少？",
+   "expected": [
+    "AnnotationUtil.java",
+    "623",
+    "655",
+    "7"
+   ],
+   "expected_short": [
+    "AnnotationUtil.java",
+    "623",
+    "655",
+    "7"
+   ],
+   "graph_context": "symbol: cn.hutool.core.annotation.AnnotationUtil#getSynthesizedAnnotation(AnnotatedElement,Class)\nfile: hutool-core/src/main/java/cn/hutool/core/annotation/AnnotationUtil.java\nstart_line: 623\nend_line: 655\ncomplexity(圈复杂度): 7\nsignature: public static <T> T getSynthesizedAnnotation(AnnotatedElement annotatedEle, Class<T> annotationType)\n定位字段: 文件相对路径 + 起始/结束行 + complexity"
+  },
+  {
+   "id": "module-json-util",
+   "kind": "module",
+   "symbol": "cn.hutool.json.JSONUtil",
+   "question": "类 cn.hutool.json.JSONUtil 位于哪个 Maven 模块？该模块直接依赖哪些仓库内模块（给出模块目录名）？",
+   "expected": [
+    "hutool-json",
+    "hutool-core"
+   ],
+   "expected_short": [
+    "hutool-json",
+    "hutool-core"
+   ],
+   "graph_context": "symbol cn.hutool.json.JSONUtil file: hutool-json/src/main/java/cn/hutool/json/JSONUtil.java\nmodule: hutool-json (kind=maven, name=hutool-json)\nmodule dependencies (仓库内直接依赖):\n- hutool-json -> hutool-core"
+  },
+  {
+   "id": "affected-tests-filetype",
+   "kind": "affected-tests",
+   "symbol": "cn.hutool.core.io.FileTypeUtil#getType(File)",
+   "question": "在 Hutool 仓库中，静态分析认为修改 cn.hutool.core.io.FileTypeUtil#getType(File) 可能影响哪些测试方法？请列出测试符号 key（类名#方法名）。",
+   "expected": [
+    "cn.hutool.core.img.ImgTest#scaleTest()",
+    "cn.hutool.core.io.FileTypeUtilTest#fileTypeUtilTest()",
+    "cn.hutool.core.io.FileTypeUtilTest#emptyTest()",
+    "cn.hutool.core.io.FileTypeUtilTest#docTest()",
+    "cn.hutool.core.io.FileTypeUtilTest#ofdTest()",
+    "cn.hutool.core.io.FileTypeUtilTest#inputStreamAndFilenameTest()",
+    "cn.hutool.core.io.FileTypeUtilTest#issueI6MACITest()",
+    "cn.hutool.core.io.FileTypeUtilTest#getTypeFromInputStream()",
+    "cn.hutool.core.io.FileTypeUtilTest#webpTest()",
+    "cn.hutool.core.io.FileTypeUtilTest#issue3024Test()",
+    "cn.hutool.core.img.ImgUtilTest#backgroundRemovalTest()"
+   ],
+   "expected_short": [
+    "ImgTest#scaleTest()",
+    "FileTypeUtilTest#fileTypeUtilTest()",
+    "FileTypeUtilTest#emptyTest()",
+    "FileTypeUtilTest#docTest()",
+    "FileTypeUtilTest#ofdTest()",
+    "FileTypeUtilTest#inputStreamAndFilenameTest()",
+    "FileTypeUtilTest#issueI6MACITest()",
+    "FileTypeUtilTest#getTypeFromInputStream()",
+    "FileTypeUtilTest#webpTest()",
+    "FileTypeUtilTest#issue3024Test()",
+    "ImgUtilTest#backgroundRemovalTest()"
+   ],
+   "graph_context": "affected-tests: 11 test methods (runAllFallback=True)\n- cn.hutool.core.img.ImgTest#scaleTest()  (distance=1, via cn.hutool.core.io.FileTypeUtil#getType(File))\n- cn.hutool.core.io.FileTypeUtilTest#fileTypeUtilTest()  (distance=1, via cn.hutool.core.io.FileTypeUtil#getType(File))\n- cn.hutool.core.io.FileTypeUtilTest#emptyTest()  (distance=1, via cn.hutool.core.io.FileTypeUtil#getType(File))\n- cn.hutool.core.io.FileTypeUtilTest#docTest()  (distance=1, via cn.hutool.core.io.FileTypeUtil#getType(File))\n- cn.hutool.core.io.FileTypeUtilTest#ofdTest()  (distance=1, via cn.hutool.core.io.FileTypeUtil#getType(File))\n- cn.hutool.core.io.FileTypeUtilTest#inputStreamAndFilenameTest()  (distance=1, via cn.hutool.core.io.FileTypeUtil#getType(File))\n- cn.hutool.core.io.FileTypeUtilTest#issueI6MACITest()  (distance=1, via cn.hutool.core.io.FileTypeUtil#getType(File))\n- cn.hutool.core.io.FileTypeUtilTest#getTypeFromInputStream()  (distance=1, via cn.hutool.core.io.FileTypeUtil#getType(InputStream))\n- cn.hutool.core.io.FileTypeUtilTest#webpTest()  (distance=1, via cn.hutool.core.io.FileTypeUtil#getType(InputStream))\n- cn.hutool.core.io.FileTypeUtilTest#issue3024Test()  (distance=1, via cn.hutool.core.io.FileTypeUtil#getType(InputStream,boolean))\n- cn.hutool.core.img.ImgUtilTest#backgroundRemovalTest()  (distance=4, via cn.hutool.core.img.ImgUtil#backgroundRemoval(File,File,Color,int))\ncaveat: 静态调用可达 ≠ 运行时覆盖率：动态调用、反射、框架回调、参数化测试可能漏报；高风险改动建议运行全部测试（run_all）。未提供 JaCoCo 覆盖率（--coverage 可提升置信度）；runAllFallback=true：不要仅凭静态结果跳过其余测试。"
+  }
+ ]
+}

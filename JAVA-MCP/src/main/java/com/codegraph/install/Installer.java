@@ -15,7 +15,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 import java.util.jar.Manifest;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * P0-6：MCP 客户端接入套件（install / uninstall）。
@@ -83,6 +86,8 @@ public final class Installer {
         public String jar = "";
         public boolean writeRules;
         public String rulesFile = "";
+        public boolean ci;
+        public boolean launcher;
         public boolean dryRun;
         public boolean uninstall;
         public boolean force;
@@ -101,9 +106,10 @@ public final class Installer {
         String displayDb = display(dbPath);
         Path jarPath = resolveJar(o.jar);
         String javaExe = resolveJava(o.javaExe);
-        Map<String, Object> desired = desiredEntry(client, javaExe, display(jarPath), displayDb);
-
         Map<String, Object> out = new LinkedHashMap<>();
+        Map<String, Object> commandSpec = resolveCommand(o, jarPath, javaExe, displayDb, out);
+        Map<String, Object> desired = desiredEntry(client, commandSpec);
+
         out.put("ok", true);
         out.put("client", client.id);
         out.put("repo", display(repo));
@@ -191,13 +197,45 @@ public final class Installer {
         }
         out.put("rules", rules);
 
+        // ---------- CI 门禁模板（M-5，v0.7.0） ----------
+        Map<String, Object> ci = new LinkedHashMap<>();
+        if (o.ci) {
+            Path target = repo.resolve(".github").resolve("workflows").resolve("codegraph.yml").normalize();
+            ensureInside(repo, target, "CI 工作流");
+            ci.put("target", display(target));
+            String template = ciTemplate();
+            String current = readText(target);
+            if (current != null && current.equals(template)) {
+                ci.put("action", "unchanged");
+                ci.put("written", false);
+            } else if (current != null && !o.force) {
+                ci.put("action", "exists");
+                ci.put("written", false);
+            } else {
+                if (!o.dryRun) {
+                    writeText(target, template);
+                }
+                ci.put("action", current == null ? "created" : "updated");
+                ci.put("written", !o.dryRun);
+            }
+            ci.put("hint", "阈值在 .github/workflows/codegraph.yml 的「质量门禁」步骤调整；首次接入建议先去掉 --check 看基线。");
+        } else {
+            ci.put("action", "skipped");
+            ci.put("written", false);
+        }
+        out.put("ci", ci);
+
         String hint;
-        if (action.equals("unchanged") && !Boolean.TRUE.equals(rules.get("written"))) {
+        if (action.equals("unchanged") && !Boolean.TRUE.equals(rules.get("written"))
+                && !Boolean.TRUE.equals(ci.get("written"))) {
             hint = "配置已是最新，无需修改。";
         } else if (Boolean.TRUE.equals(out.get("dbExists"))) {
             hint = "重启 MCP 客户端生效；若客户端询问是否信任项目配置，请确认。";
         } else {
             hint = "尚未建立图谱：请先执行 codegraph index " + display(repo) + " --db " + displayDb;
+        }
+        if (out.containsKey("javaWarning")) {
+            hint += "；" + out.get("javaWarning");
         }
         out.put("hint", hint);
         return out;
@@ -319,6 +357,19 @@ public final class Installer {
         return merged.isBlank() ? null : merged.stripTrailing() + "\n";
     }
 
+    private static final String CI_RESOURCE = "/ci/codegraph.yml";
+
+    private static String ciTemplate() {
+        try (InputStream in = Installer.class.getResourceAsStream(CI_RESOURCE)) {
+            if (in == null) {
+                throw new IllegalStateException("CI 模板缺失: classpath 中未找到 " + CI_RESOURCE);
+            }
+            return new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+        } catch (IOException e) {
+            throw new IllegalStateException("读取 CI 模板失败: " + e.getMessage(), e);
+        }
+    }
+
     private static String rulesTemplate() {
         try (InputStream in = Installer.class.getResourceAsStream(RULES_RESOURCE)) {
             if (in == null) {
@@ -435,14 +486,93 @@ public final class Installer {
 
     // ------------------------------------------------------------------ 路径与命令解析
 
-    private Map<String, Object> desiredEntry(Client client, String javaExe, String jar, String db) {
+    private Map<String, Object> desiredEntry(Client client, Map<String, Object> commandSpec) {
         Map<String, Object> entry = new LinkedHashMap<>();
         if (client.typedEntry) {
             entry.put("type", "stdio");
         }
-        entry.put("command", javaExe);
-        entry.put("args", List.of("-jar", jar, "mcp", "--db", db));
+        entry.put("command", commandSpec.get("command"));
+        entry.put("args", commandSpec.get("args"));
         return entry;
+    }
+
+    /**
+     * P1-4：默认不把当前便携 JDK 的绝对路径写进客户端配置——优先写 "java"（由客户端 PATH
+     * 中的 JDK 21+ 解析）；PATH 非 21+ 时才回退当前 JVM 并给出明确告警。
+     * --launcher 则写入发布包内的 Start 启动器（由启动器自行定位 JDK 21）。
+     */
+    private Map<String, Object> resolveCommand(Options o, Path jarPath, String javaExe,
+                                               String displayDb, Map<String, Object> out) {
+        if (o.launcher) {
+            Path start = findLauncher(jarPath);
+            if (start == null) {
+                throw new IllegalArgumentException("未找到 Start/start.cmd 或 Start/start.sh（从 jar 向上最多 3 级），无法使用 --launcher");
+            }
+            out.put("mode", "launcher");
+            out.put("portability", "启动器自动定位 JDK 21；发布包整体迁移后需重新 install 以更新启动器路径");
+            return Json.obj("command", display(start), "args", List.of("mcp", "--db", displayDb));
+        }
+        if (o.javaExe != null && !o.javaExe.isBlank()) {
+            out.put("mode", "custom-java");
+            out.put("portability", "使用显式 --java 路径；移动 JDK 或发布包后需重新 install");
+            return Json.obj("command", javaExe, "args", List.of("-jar", display(jarPath), "mcp", "--db", displayDb));
+        }
+        if (isJavaVersionAtLeast21("java")) {
+            out.put("mode", "portable-java");
+            out.put("portability", "可移植：command 使用 PATH 中的 java（需 JDK 21+）；jar 与图谱库为绝对路径，移动发布包后请重新 install");
+            return Json.obj("command", "java", "args", List.of("-jar", display(jarPath), "mcp", "--db", displayDb));
+        }
+        out.put("mode", "current-jvm");
+        out.put("javaWarning", "PATH 中的 java 不可用或低于 21，已回退当前 JVM 绝对路径 " + javaExe
+                + "；把 JDK 21+ 加入 PATH 后重新 install，或使用 --launcher");
+        out.put("portability", "本机绑定：JDK 路径绝对；建议将 JDK 21+ 加入 PATH 或使用 --launcher 提高可移植性");
+        return Json.obj("command", javaExe, "args", List.of("-jar", display(jarPath), "mcp", "--db", displayDb));
+    }
+
+    private static Path findLauncher(Path jarPath) {
+        String preferred = System.getProperty("os.name", "").toLowerCase().contains("win")
+                ? "Start/start.cmd" : "Start/start.sh";
+        String fallback = preferred.endsWith(".cmd") ? "Start/start.sh" : "Start/start.cmd";
+        Path dir = jarPath.toAbsolutePath().getParent();
+        for (int up = 0; up <= 3 && dir != null; up++, dir = dir.getParent()) {
+            for (String rel : List.of(preferred, fallback)) {
+                Path candidate = dir.resolve(rel).normalize();
+                if (Files.isRegularFile(candidate)) {
+                    return candidate;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** 检测 PATH 中的 java 是否为 21+（只解析 ASCII 版本号，输出编码不影响）。 */
+    static boolean isJavaVersionAtLeast21(String cmd) {
+        Process p = null;
+        try {
+            p = new ProcessBuilder(cmd, "-version").redirectErrorStream(true).start();
+            String text = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            if (!p.waitFor(5, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+                return false;
+            }
+            if (p.exitValue() != 0) {
+                return false;
+            }
+            Matcher m = Pattern.compile("version \"(\\d+)(?:\\.(\\d+))?").matcher(text);
+            if (m.find()) {
+                int major = Integer.parseInt(m.group(1));
+                if (major == 1) {
+                    major = Integer.parseInt(m.group(2));
+                }
+                return major >= 21;
+            }
+            return false;
+        } catch (Exception ignored) {
+            if (p != null) {
+                p.destroyForcibly();
+            }
+            return false;
+        }
     }
 
     private static Path resolveDb(Path repo, String dbOption) {

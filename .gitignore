@@ -1,8 +1,22 @@
+# 构建产物与本地图谱
 target/
 .codegraph/
-*.class
-*.iml
+dist/*.zip
+dist/*.sha256
+
+# 报告产物
+codegraph-report.html
+codegraph-report.md
+
+# 下载/临时/工具目录（本地工作区约定）
+临时产物/
+node_modules/
+
+# IDE / OS
 .idea/
 .vscode/
+*.iml
 *.log
-.env
+.DS_Store
+Thumbs.db
+__pycache__/

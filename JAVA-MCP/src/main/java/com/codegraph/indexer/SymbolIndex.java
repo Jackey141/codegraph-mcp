@@ -13,19 +13,33 @@ import java.util.Set;
 /**
  * 内存符号索引：为跨文件名称消歧提供一次性加载的字典。
  * 由 DB 中全部符号 + EXTENDS 边构建，索引过程中随新增边增量更新。
+ *
+ * <p>v0.7.3：支持多仓冲突隔离符号（{@code repo::pkg.Cls}）：原名查询优先命中 canonical 符号，
+ * 原名缺失时回退到隔离符号（成员级查询仅在 canonical 未声明同名成员时回退），保证解析不因隔离而丢边。
  */
 public final class SymbolIndex {
 
     private final Map<String, Symbol> byKey = new HashMap<>();
+    /** 隔离符号（{@code repo::key}）按 base key 的别名：原名查不到时回退。 */
+    private final Map<String, Symbol> aliasBase = new HashMap<>();
     private final Map<String, List<Symbol>> typesBySimpleName = new HashMap<>();
     private final Map<String, List<Symbol>> methodsByOwnerName = new HashMap<>();
+    private final Map<String, List<Symbol>> scopedMethodsByScopedOwner = new HashMap<>();
+    private final Map<String, List<Symbol>> scopedMethodsByBaseOwner = new HashMap<>();
     private final Map<String, List<Symbol>> methodsByName = new HashMap<>();
     private final Map<String, Map<String, String>> fieldTypesByOwner = new HashMap<>();
+    private final Map<String, Map<String, String>> scopedFieldsByScopedOwner = new HashMap<>();
+    private final Map<String, Map<String, String>> scopedFieldsByBaseOwner = new HashMap<>();
     private final Map<String, String> superTypes = new HashMap<>();
     private final List<String> typeKeys = new ArrayList<>();
 
     public void add(Symbol s) {
         byKey.put(s.key(), s);
+        String baseKey = SymbolScoper.stripScope(s.key());
+        boolean scoped = !baseKey.equals(s.key());
+        if (scoped) {
+            aliasBase.putIfAbsent(baseKey, s);
+        }
         switch (s.kind()) {
             case CLASS, INTERFACE, ENUM, RECORD, ANNOTATION -> {
                 typesBySimpleName.computeIfAbsent(s.name(), k -> new ArrayList<>()).add(s);
@@ -33,14 +47,26 @@ public final class SymbolIndex {
             }
             case METHOD, CONSTRUCTOR -> {
                 String owner = s.parentKey() == null ? "" : s.parentKey();
-                methodsByOwnerName.computeIfAbsent(owner + "#" + s.name(), k -> new ArrayList<>()).add(s);
                 methodsByName.computeIfAbsent(s.name(), k -> new ArrayList<>()).add(s);
+                if (scoped) {
+                    scopedMethodsByScopedOwner.computeIfAbsent(owner + "#" + s.name(), k -> new ArrayList<>()).add(s);
+                    String baseOwner = SymbolScoper.stripScope(owner);
+                    scopedMethodsByBaseOwner.computeIfAbsent(baseOwner + "#" + s.name(), k -> new ArrayList<>()).add(s);
+                } else {
+                    methodsByOwnerName.computeIfAbsent(owner + "#" + s.name(), k -> new ArrayList<>()).add(s);
+                }
             }
             case FIELD -> {
                 String owner = s.parentKey() == null ? "" : s.parentKey();
                 String simple = TypeNames.simpleFromTypeText(s.returnType());
                 if (simple != null) {
-                    fieldTypesByOwner.computeIfAbsent(owner, k -> new HashMap<>()).put(s.name(), simple);
+                    if (scoped) {
+                        scopedFieldsByScopedOwner.computeIfAbsent(owner, k -> new HashMap<>()).putIfAbsent(s.name(), simple);
+                        String baseOwner = SymbolScoper.stripScope(owner);
+                        scopedFieldsByBaseOwner.computeIfAbsent(baseOwner, k -> new HashMap<>()).putIfAbsent(s.name(), simple);
+                    } else {
+                        fieldTypesByOwner.computeIfAbsent(owner, k -> new HashMap<>()).put(s.name(), simple);
+                    }
                 }
             }
         }
@@ -54,11 +80,28 @@ public final class SymbolIndex {
     }
 
     public Symbol get(String key) {
-        return byKey.get(key);
+        if (key == null) {
+            return null;
+        }
+        Symbol s = byKey.get(key);
+        if (s != null) {
+            return s;
+        }
+        return aliasBase.get(SymbolScoper.stripScope(key));
     }
 
     public List<Symbol> methodsOf(String ownerKey, String name) {
-        return methodsByOwnerName.getOrDefault(ownerKey + "#" + name, List.of());
+        if (ownerKey == null || name == null) {
+            return List.of();
+        }
+        if (ownerKey.contains(SymbolScoper.SEP)) {
+            return scopedMethodsByScopedOwner.getOrDefault(ownerKey + "#" + name, List.of());
+        }
+        List<Symbol> canonical = methodsByOwnerName.get(ownerKey + "#" + name);
+        if (canonical != null && !canonical.isEmpty()) {
+            return canonical;
+        }
+        return scopedMethodsByBaseOwner.getOrDefault(ownerKey + "#" + name, List.of());
     }
 
     public List<Symbol> methodsByName(String name) {
@@ -66,12 +109,39 @@ public final class SymbolIndex {
     }
 
     public String superOf(String typeKey) {
-        return superTypes.get(typeKey);
+        if (typeKey == null) {
+            return null;
+        }
+        String s = superTypes.get(typeKey);
+        if (s != null) {
+            return s;
+        }
+        String base = SymbolScoper.stripScope(typeKey);
+        if (base.equals(typeKey)) {
+            return null;
+        }
+        // 隔离类型本身没有 EXTENDS 边时，退回原名链（仅查询用）
+        return superTypes.get(base);
     }
 
     public String fieldType(String ownerKey, String fieldName) {
+        if (ownerKey == null || fieldName == null) {
+            return null;
+        }
+        if (ownerKey.contains(SymbolScoper.SEP)) {
+            Map<String, String> m = scopedFieldsByScopedOwner.get(ownerKey);
+            if (m != null && m.containsKey(fieldName)) {
+                return m.get(fieldName);
+            }
+            Map<String, String> base = scopedFieldsByBaseOwner.get(SymbolScoper.stripScope(ownerKey));
+            return base == null ? null : base.get(fieldName);
+        }
         Map<String, String> m = fieldTypesByOwner.get(ownerKey);
-        return m == null ? null : m.get(fieldName);
+        if (m != null && m.containsKey(fieldName)) {
+            return m.get(fieldName);
+        }
+        Map<String, String> scoped = scopedFieldsByBaseOwner.get(ownerKey);
+        return scoped == null ? null : scoped.get(fieldName);
     }
 
     /** 从 typeKey 出发沿 extends 向上（含自身），带环保护。 */
@@ -81,7 +151,7 @@ public final class SymbolIndex {
         String t = typeKey;
         while (t != null && seen.add(t)) {
             chain.add(t);
-            t = superTypes.get(t);
+            t = superOf(t);
         }
         return chain;
     }
@@ -103,7 +173,7 @@ public final class SymbolIndex {
             return Optional.empty();
         }
         if (name.contains(".")) {
-            Symbol exact = byKey.get(name);
+            Symbol exact = get(name);
             if (exact != null && exact.isType()) {
                 return Optional.of(exact);
             }
@@ -134,7 +204,7 @@ public final class SymbolIndex {
                 int dot = imp.lastIndexOf('.');
                 String simple = dot >= 0 ? imp.substring(dot + 1) : imp;
                 if (simple.equals(name)) {
-                    Symbol s = byKey.get(imp);
+                    Symbol s = get(imp);
                     if (s != null && s.isType()) {
                         return Optional.of(s);
                     }
@@ -145,14 +215,14 @@ public final class SymbolIndex {
                 if (!imp.endsWith(".*")) {
                     continue;
                 }
-                Symbol s = byKey.get(imp.substring(0, imp.length() - 2) + "." + name);
+                Symbol s = get(imp.substring(0, imp.length() - 2) + "." + name);
                 if (s != null && s.isType()) {
                     return Optional.of(s);
                 }
             }
         }
         if (pkg != null && !pkg.isEmpty()) {
-            Symbol samePkg = byKey.get(pkg + "." + name);
+            Symbol samePkg = get(pkg + "." + name);
             if (samePkg != null && samePkg.isType()) {
                 return Optional.of(samePkg);
             }
@@ -166,7 +236,7 @@ public final class SymbolIndex {
         }
         if (pkg != null && !pkg.isEmpty()) {
             for (Symbol s : simple) {
-                if (s.key().startsWith(pkg + ".")) {
+                if (s.key().equals(pkg + "." + name)) {
                     return Optional.of(s);
                 }
             }

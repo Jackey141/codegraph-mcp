@@ -1,0 +1,788 @@
+[
+ {
+  "cmd": "version",
+  "rc": 0,
+  "ms": 143,
+  "stdout": "codegraph-mcp 0.5.2\r\n",
+  "stderr": "",
+  "is_json": false,
+  "json_keys": null,
+  "out_len": 21
+ },
+ {
+  "cmd": "--help",
+  "rc": 0,
+  "ms": 96,
+  "stdout": "CodeGraph MCP - Java 代码图谱与 MCP Server\n\n用法:\n  codegraph index <repo> [--db <file>] [--full] [--resolver fast|auto|solver|jdt|scip] [--classpath <p1;p2>] [--scip <index.scip>]\n                                                       建立/增量同步代码图谱（默认 <repo>/.codegraph/graph.db）；\n                                                       默认 auto=Symbol Solver（EXACT）+ fast 兜底；fast=纯 AST 启发式；\n                                                       jdt=Eclipse JDT 绑定解析（每文件，慢但精确）；scip=导入 scip-java 的 index.scip（失败自动回退 auto 并记 fallback）\n                                                       --classpath 指定额外 jar/classes（也可自动发现 lib/*.jar、target/classes）\n  codegraph mcp [--db <file>] [--repo <dir>]           启动 MCP stdio server（供 Claude Code / Codex / Cursor 接入）\n  codegraph serve [--db <file>] [--port N] [--host ip]  启动只读 HTTP 服务（REST API + CORS + 可选静态前端）\n                 [--web <dir>] [--cors <origin>]       端口优先级：--port > 环境变量 PORT > 7860；适合 Render / HF Spaces\n  codegraph explore <query> [--limit N] [--no-source] [--detail brief|normal|full] [--compact] [--max-tokens N]\n  codegraph callers <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]\n  codegraph impact <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]\n  codegraph affected-tests <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]\n                           [--coverage <jacoco.xml|dir|@stored>] [--shadow]\n                                                       受影响测试（静态可达 + JaCoCo 覆盖率证据）：tests[].reason=static|coverage|both，\n                                                       输出 confidence / runAllFallback / caveat；--shadow 附建议集 vs 全量集差异\n  codegraph coverage import <jacoco.xml> [--test <TestClass|Class#method>] [--reset]\n                                                       导入 JaCoCo XML 到图谱库（方法级覆盖→符号 key）；--test 表示按该测试归因（per-test）\n  codegraph coverage show | clear                      查看库内覆盖率摘要 / 清空\n  codegraph test-impact select <symbol> [--coverage <path>] [--shadow]\n  codegraph test-impact publish <jacoco.xml> [--test <label>] [--reset]\n                                                       select=受影响测试选择（同 affected-tests）；publish=导入覆盖率（落库）\n  codegraph change [--base <ref>] [--head <ref>] [--files a,b] [--markdown] [--compact] [--max-tokens N]\n                                                       git 改动上下文：变更符号→影响→测试→最小阅读集→风险分级\n  codegraph stats                                      查看图谱统计（含 edgesByTier / unresolvedRefs / coverage）\n  codegraph sync                                       增量同步图谱（按图谱库记录的 repo_root 定位仓库，带单写者锁）\n  codegraph status                                     查看图谱新鲜度 / 待同步改动 / 索引锁 / journal_mode\n  codegraph install [--client project|claude-code|cursor|vscode] [--repo <dir>] [--db <file>]\n                    [--write-rules] [--rules-file NAME] [--dry-run] [--uninstall] [--force]\n                                                       写入仓库内 MCP 配置（默认 <repo>/.mcp.json，不触碰全局个人目录）；\n                                                       幂等合并，冲突默认不覆盖；--write-rules 写入 AGENTS.md/CLAUDE.md 围栏段\n  codegraph doctor [--repo <dir>] [--db <file>]         只读自检：JDK / 图谱库 / 覆盖率 / 新鲜度 / 配置与规则\n  codegraph bench --tasks <file.json> [--db <file>] [--runs N] [--max-tokens N] [--compact]\n                                                       进程内基准：按任务集重复查询，输出 P50/P95 延迟、字节数与估算 token\n  codegraph cycles [--kind calls|types|all] [--min-size N] [--limit N]\n                                                       环检测（SCC）：调用环 / 类型继承环\n  codegraph dead-code [--limit N] [--include-public] 死代码候选（无入边且非入口/注解/测试/框架/public）\n  codegraph hotspots [--limit N]                           热点：fanIn × 复杂度\n  codegraph coupling [--limit N]                           包级耦合：Ca/Ce/不稳定性\n  codegraph complexity [--limit N]                         圈复杂度排行\n  codegraph overview [--limit N]                           仓库全景：规模/覆盖率/模块/包/框架/质量\n  codegraph report [--out file.md] [--check] [--json] [--limit N]\n                   [--max-cycles N] [--min-exact-ratio R] [--max-unresolved N] [--max-complexity N]\n",
+  "stderr": "",
+  "is_json": false,
+  "json_keys": null,
+  "out_len": 4694
+ },
+ {
+  "cmd": "index . --full",
+  "rc": 0,
+  "ms": 952,
+  "stdout": "{\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"dbPath\": \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\",\n  \"filesScanned\": 10,\n  \"filesIndexed\": 10,\n  \"filesUnchanged\": 0,\n  \"filesRemoved\": 0,\n  \"parseFailures\": 0,\n  \"symbols\": 44,\n  \"edges\": 53,\n  \"edgesWritten\": 55,\n  \"edgesPruned\": 0,\n  \"unresolvedRefs\": 2,\n  \"durationMs\": 785,\n  \"resolverMode\": \"auto\"\n}\r\n",
+  "stderr": "[main] INFO com.codegraph.indexer.ProjectIndexer - Symbol Solver 已启用（sourceRoots=2, classpath=0）\r\n",
+  "is_json": true,
+  "json_keys": [
+   "repoRoot",
+   "dbPath",
+   "filesScanned",
+   "filesIndexed",
+   "filesUnchanged",
+   "filesRemoved",
+   "parseFailures",
+   "symbols",
+   "edges",
+   "edgesWritten",
+   "edgesPruned",
+   "unresolvedRefs",
+   "durationMs",
+   "resolverMode"
+  ],
+  "out_len": 376
+ },
+ {
+  "cmd": "stats",
+  "rc": 0,
+  "ms": 338,
+  "stdout": "{\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\",\n  \"journalMode\": \"wal\",\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"schemaVersion\": \"4\",\n  \"resolverMode\": \"auto\",\n  \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n  \"lastIndexedAtEpochMs\": 1798378820837,\n  \"gitCommit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n  \"gitDirty\": false,\n  \"files\": 10,\n  \"testFiles\": 2,\n  \"parseFailures\": 0,\n  \"symbols\": 44,\n  \"symbolsByKind\": {\n    \"CLASS\": 9,\n    \"CONSTRUCTOR\": 4,\n    \"FIELD\": 10,\n    \"INTERFACE\": 1,\n    \"METHOD\": 20\n  },\n  \"edges\": 53,\n  \"edgesByKind\": {\n    \"CALLS\": 29,\n    \"DISPATCHES_TO\": 2,\n    \"IMPLEMENTS\": 1,\n    \"REFERENCES_TYPE\": 21\n  },\n  \"edgesByTier\": {\n    \"EXACT\": 53\n  },\n  \"edgesByResolver\": {\n    \"symbol-solver\": 53\n  },\n  \"unresolvedRefs\": 2,\n  \"unresolvedByReason\": {\n    \"METHOD_NOT_FOUND\": 2\n  },\n  \"danglingEdges\": 0,\n  \"coverage\": {\n    \"parsed\": 10,\n    \"failed\": 0,\n    \"unresolvedRefs\": 2,\n    \"edgesByTier\": {\n      \"EXACT\": 53\n    },\n    \"edgesByResolver\": {\n      \"symbol-solver\": 53\n    },\n    \"exactRatio\": 1.0\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "db",
+   "journalMode",
+   "repoRoot",
+   "schemaVersion",
+   "resolverMode",
+   "indexedAt",
+   "lastIndexedAtEpochMs",
+   "gitCommit",
+   "gitDirty",
+   "files",
+   "testFiles",
+   "parseFailures",
+   "symbols",
+   "symbolsByKind"
+  ],
+  "out_len": 1075
+ },
+ {
+  "cmd": "status",
+  "rc": 0,
+  "ms": 346,
+  "stdout": "{\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\",\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n  \"commit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n  \"dirty\": false,\n  \"stale\": false,\n  \"pending\": {\n    \"added\": 0,\n    \"modified\": 0,\n    \"removed\": 0,\n    \"sample\": []\n  },\n  \"cooldownMs\": 30000,\n  \"indexLockHeld\": false,\n  \"journalMode\": \"wal\",\n  \"resolverMode\": \"auto\",\n  \"files\": 10,\n  \"parseFailures\": 0,\n  \"symbols\": 44,\n  \"edges\": 53,\n  \"edgesByTier\": {\n    \"EXACT\": 53\n  },\n  \"edgesByResolver\": {\n    \"symbol-solver\": 53\n  },\n  \"unresolvedRefs\": 2,\n  \"unresolvedByReason\": {\n    \"METHOD_NOT_FOUND\": 2\n  },\n  \"coverage\": {\n    \"parsed\": 10,\n    \"failed\": 0,\n    \"unresolvedRefs\": 2,\n    \"edgesByTier\": {\n      \"EXACT\": 53\n    },\n    \"edgesByResolver\": {\n      \"symbol-solver\": 53\n    }\n  },\n  \"hint\": \"图谱与源码一致，无需同步。\"\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "db",
+   "repoRoot",
+   "indexedAt",
+   "commit",
+   "dirty",
+   "stale",
+   "pending",
+   "cooldownMs",
+   "indexLockHeld",
+   "journalMode",
+   "resolverMode",
+   "files",
+   "parseFailures",
+   "symbols"
+  ],
+  "out_len": 895
+ },
+ {
+  "cmd": "explore placeOrder",
+  "rc": 0,
+  "ms": 376,
+  "stdout": "{\n  \"query\": \"placeOrder\",\n  \"mode\": \"auto\",\n  \"repo\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"candidateCount\": 2,\n  \"matches\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20,\n      \"endLine\": 27,\n      \"test\": false,\n      \"parentKey\": \"com.acme.shop.service.OrderService\",\n      \"score\": 181.0,\n      \"relations\": [\n        {\n          \"direction\": \"in\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n          \"name\": \"shouldPlaceOrder\",\n          \"qualifiedName\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder\",\n          \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n          \"line\": 14,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"in\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n          \"name\": \"createOrder\",\n          \"qualifiedName\": \"com.acme.shop.web.OrderController#createOrder\",\n          \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n          \"line\": 15,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"out\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.model.Order#<init>(String,String,double)\",\n          \"name\": \"<init>\",\n          \"qualifiedName\": \"com.acme.shop.model.Order#<init>\",\n          \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n          \"line\": 21,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"out\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.model.Order#setAmount(double)\",\n          \"name\": \"setAmount\",\n          \"qualifiedName\": \"com.acme.shop.model.Order#setAmount\",\n          \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n          \"line\": 23,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"out\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.repo.OrderRepository#save(Order)\",\n          \"name\": \"save\",\n          \"qualifiedName\": \"com.acme.shop.repo.OrderRepository#save\",\n          \"file\": \"src/main/java/com/acme/shop/repo/OrderRepository.java\",\n          \"line\": 24,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"out\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.service.NotificationSender#notifyCreated(Order)\",\n          \"name\": \"notifyCreated\",\n          \"qualifiedName\": \"com.acme.shop.service.NotificationSender#notifyCreated\",\n          \"file\": \"src/main/java/com/acme/shop/service/NotificationSender.java\",\n          \"line\": 25,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"out\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.service.PricingCalculator#calculate(Order)\",\n          \"name\": \"calculate\",\n          \"qualifiedName\": \"com.acme.shop.service.PricingCalculator#calculate\",\n          \"file\": \"src/main/java/com/acme/shop/service/PricingCalculator.java\",\n          \"line\": 22,\n          \"tier\": \"EXACT\"\n        }\n      ],\n      \"source\": \"    public Order placeOrder(String customerId, double rawAmount) {\\n        Order order = new Order(Ids.nextId(), customerId, rawAmount);\\n        double total = calculator.calculate(order);\\n        order.setAmount(total);\\n        repository.save(order);\\n        notifier.notifyCreated(order);\\n        return order;\\n    }\"\n    },\n    {\n      \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n      \"kind\": \"METHOD\",\n      \"name\": \"shouldPlaceOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder\",\n      \"signature\": \"void shouldPlaceOrder()\",\n      \"file\": \"src/test/java/com/acme/shop/ser",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "query",
+   "mode",
+   "repo",
+   "candidateCount",
+   "matches",
+   "files",
+   "callPaths",
+   "impact",
+   "tests",
+   "nextSteps",
+   "graph"
+  ],
+  "out_len": 10789
+ },
+ {
+  "cmd": "explore place order --detail full --compact --max-tokens 400 --no-source",
+  "rc": 0,
+  "ms": 379,
+  "stdout": "{\n  \"query\": \"place order\",\n  \"mode\": \"auto\",\n  \"repo\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"candidateCount\": 36,\n  \"matches\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"line\": 20,\n      \"score\": 74.0\n    },\n    {\n      \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n      \"kind\": \"METHOD\",\n      \"name\": \"shouldPlaceOrder\",\n      \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n      \"line\": 11,\n      \"score\": 64.0\n    },\n    {\n      \"key\": \"com.acme.shop.model.Order\",\n      \"kind\": \"CLASS\",\n      \"name\": \"Order\",\n      \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n      \"line\": 4,\n      \"score\": 61.0\n    }\n  ],\n  \"files\": [],\n  \"callPaths\": [],\n  \"tests\": [],\n  \"nextSteps\": [],\n  \"graph\": {\n    \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n    \"stale\": false,\n    \"commit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n    \"dirty\": false,\n    \"resolver\": \"auto\",\n    \"coverage\": {\n      \"parsed\": 10,\n      \"failed\": 0,\n      \"unresolvedRefs\": 2,\n      \"edgesByTier\": {\n        \"EXACT\": 53\n      }\n    }\n  },\n  \"budget\": {\n    \"maxTokens\": 400,\n    \"estimatedTokens\": 393,\n    \"truncated\": true,\n    \"omitted\": {\n      \"sourceDropped\": 0,\n      \"relationsTrimmed\": 0,\n      \"itemsDropped\": 29\n    },\n    \"next\": \"codegraph explore \\\"place order\\\" --detail brief --limit 3 --max-tokens 8000\"\n  },\n  \"returnedCount\": 3\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "query",
+   "mode",
+   "repo",
+   "candidateCount",
+   "matches",
+   "files",
+   "callPaths",
+   "tests",
+   "nextSteps",
+   "graph",
+   "budget",
+   "returnedCount"
+  ],
+  "out_len": 1550
+ },
+ {
+  "cmd": "explore OrderService --limit 5 --detail brief",
+  "rc": 0,
+  "ms": 366,
+  "stdout": "{\n  \"query\": \"OrderService\",\n  \"mode\": \"auto\",\n  \"repo\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"candidateCount\": 10,\n  \"matches\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService\",\n      \"kind\": \"CLASS\",\n      \"name\": \"OrderService\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService\",\n      \"signature\": \"public class OrderService\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 8,\n      \"endLine\": 32,\n      \"test\": false,\n      \"score\": 196.0,\n      \"relations\": [\n        {\n          \"direction\": \"in\",\n          \"kind\": \"REFERENCES_TYPE\",\n          \"key\": \"com.acme.shop.service.OrderServiceTest\",\n          \"name\": \"OrderServiceTest\",\n          \"qualifiedName\": \"com.acme.shop.service.OrderServiceTest\",\n          \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n          \"line\": 13,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"in\",\n          \"kind\": \"REFERENCES_TYPE\",\n          \"key\": \"com.acme.shop.web.OrderController\",\n          \"name\": \"OrderController\",\n          \"qualifiedName\": \"com.acme.shop.web.OrderController\",\n          \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n          \"line\": 8,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"in\",\n          \"kind\": \"REFERENCES_TYPE\",\n          \"key\": \"com.acme.shop.web.OrderControllerTest\",\n          \"name\": \"OrderControllerTest\",\n          \"qualifiedName\": \"com.acme.shop.web.OrderControllerTest\",\n          \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n          \"line\": 16,\n          \"tier\": \"EXACT\"\n        }\n      ]\n    },\n    {\n      \"key\": \"com.acme.shop.service.OrderServiceTest\",\n      \"kind\": \"CLASS\",\n      \"name\": \"OrderServiceTest\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderServiceTest\",\n      \"signature\": \"class OrderServiceTest\",\n      \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n      \"startLine\": 9,\n      \"endLine\": 23,\n      \"test\": true,\n      \"score\": 43.0,\n      \"relations\": []\n    },\n    {\n      \"key\": \"com.acme.shop.service.OrderService#<init>(OrderRepository,PricingCalculator,NotificationSender)\",\n      \"kind\": \"CONSTRUCTOR\",\n      \"name\": \"<init>\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#<init>\",\n      \"signature\": \"public OrderService(OrderRepository repository, PricingCalculator calculator, NotificationSender notifier)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 13,\n      \"endLine\": 17,\n      \"test\": false,\n      \"parentKey\": \"com.acme.shop.service.OrderService\",\n      \"score\": 11.0,\n      \"relations\": [\n        {\n          \"direction\": \"in\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.service.OrderServiceTest#shouldFindOrder()\",\n          \"name\": \"shouldFindOrder\",\n          \"qualifiedName\": \"com.acme.shop.service.OrderServiceTest#shouldFindOrder\",\n          \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n          \"line\": 20,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"in\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n          \"name\": \"shouldPlaceOrder\",\n          \"qualifiedName\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder\",\n          \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n          \"line\": 13,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"in\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n          \"name\": \"shouldCreateOrder\",\n          \"qualifiedName\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder\",\n          \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n          \"line\": 16,\n          \"tier\": \"EXACT\"\n        }\n      ]\n    },\n    {\n      \"key\": \"com.acme.shop.service.OrderService#find(String)\",\n      \"kind\": \"M",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "query",
+   "mode",
+   "repo",
+   "candidateCount",
+   "matches",
+   "files",
+   "impact",
+   "tests",
+   "nextSteps",
+   "graph"
+  ],
+  "out_len": 12762
+ },
+ {
+  "cmd": "callers com.acme.shop.service.OrderService#placeOrder(String,double)",
+  "rc": 0,
+  "ms": 352,
+  "stdout": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20\n    }\n  ],\n  \"depth\": 1,\n  \"includeImplementations\": true,\n  \"callerCount\": 2,\n  \"callers\": [\n    {\n      \"distance\": 1,\n      \"symbol\": {\n        \"key\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"createOrder\",\n        \"qualifiedName\": \"com.acme.shop.web.OrderController#createOrder\",\n        \"signature\": \"public Order createOrder(String customerId, double amount)\",\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"startLine\": 14,\n        \"endLine\": 16,\n        \"test\": false,\n        \"parentKey\": \"com.acme.shop.web.OrderController\"\n      },\n      \"callSite\": {\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"line\": 15\n      },\n      \"callsInto\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"confidence\": 1.0,\n      \"tier\": \"EXACT\"\n    },\n    {\n      \"distance\": 1,\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"shouldPlaceOrder\",\n        \"qualifiedName\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder\",\n        \"signature\": \"void shouldPlaceOrder()\",\n        \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n        \"startLine\": 11,\n        \"endLine\": 16,\n        \"test\": true,\n        \"parentKey\": \"com.acme.shop.service.OrderServiceTest\"\n      },\n      \"callSite\": {\n        \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n        \"line\": 14\n      },\n      \"callsInto\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"confidence\": 1.0,\n      \"tier\": \"EXACT\"\n    }\n  ],\n  \"graph\": {\n    \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n    \"stale\": false,\n    \"commit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n    \"dirty\": false,\n    \"resolver\": \"auto\",\n    \"coverage\": {\n      \"parsed\": 10,\n      \"failed\": 0,\n      \"unresolvedRefs\": 2,\n      \"edgesByTier\": {\n        \"EXACT\": 53\n      }\n    }\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "symbol",
+   "resolved",
+   "depth",
+   "includeImplementations",
+   "callerCount",
+   "callers",
+   "graph"
+  ],
+  "out_len": 2503
+ },
+ {
+  "cmd": "callers com.acme.shop.service.OrderService#placeOrder(String,double) --depth 3 --compact",
+  "rc": 0,
+  "ms": 352,
+  "stdout": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"line\": 20\n    }\n  ],\n  \"depth\": 3,\n  \"includeImplementations\": true,\n  \"callerCount\": 3,\n  \"callers\": [\n    {\n      \"distance\": 1,\n      \"symbol\": {\n        \"key\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"createOrder\",\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"line\": 14\n      },\n      \"callSite\": {\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"line\": 15\n      },\n      \"callsInto\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"confidence\": 1.0,\n      \"tier\": \"EXACT\"\n    },\n    {\n      \"distance\": 1,\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"shouldPlaceOrder\",\n        \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n        \"line\": 11\n      },\n      \"callSite\": {\n        \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n        \"line\": 14\n      },\n      \"callsInto\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"confidence\": 1.0,\n      \"tier\": \"EXACT\"\n    },\n    {\n      \"distance\": 2,\n      \"symbol\": {\n        \"key\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"shouldCreateOrder\",\n        \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n        \"line\": 14\n      },\n      \"callSite\": {\n        \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n        \"line\": 18\n      },\n      \"callsInto\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n      \"confidence\": 1.0,\n      \"tier\": \"EXACT\"\n    }\n  ],\n  \"graph\": {\n    \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n    \"stale\": false,\n    \"commit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n    \"dirty\": false,\n    \"resolver\": \"auto\",\n    \"coverage\": {\n      \"parsed\": 10,\n      \"failed\": 0,\n      \"unresolvedRefs\": 2,\n      \"edgesByTier\": {\n        \"EXACT\": 53\n      }\n    }\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "symbol",
+   "resolved",
+   "depth",
+   "includeImplementations",
+   "callerCount",
+   "callers",
+   "graph"
+  ],
+  "out_len": 2381
+ },
+ {
+  "cmd": "callers com.acme.shop.service.OrderService#placeOrder(String,double) --no-implementations",
+  "rc": 0,
+  "ms": 348,
+  "stdout": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20\n    }\n  ],\n  \"depth\": 1,\n  \"includeImplementations\": false,\n  \"callerCount\": 2,\n  \"callers\": [\n    {\n      \"distance\": 1,\n      \"symbol\": {\n        \"key\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"createOrder\",\n        \"qualifiedName\": \"com.acme.shop.web.OrderController#createOrder\",\n        \"signature\": \"public Order createOrder(String customerId, double amount)\",\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"startLine\": 14,\n        \"endLine\": 16,\n        \"test\": false,\n        \"parentKey\": \"com.acme.shop.web.OrderController\"\n      },\n      \"callSite\": {\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"line\": 15\n      },\n      \"callsInto\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"confidence\": 1.0,\n      \"tier\": \"EXACT\"\n    },\n    {\n      \"distance\": 1,\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"shouldPlaceOrder\",\n        \"qualifiedName\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder\",\n        \"signature\": \"void shouldPlaceOrder()\",\n        \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n        \"startLine\": 11,\n        \"endLine\": 16,\n        \"test\": true,\n        \"parentKey\": \"com.acme.shop.service.OrderServiceTest\"\n      },\n      \"callSite\": {\n        \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n        \"line\": 14\n      },\n      \"callsInto\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"confidence\": 1.0,\n      \"tier\": \"EXACT\"\n    }\n  ],\n  \"graph\": {\n    \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n    \"stale\": false,\n    \"commit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n    \"dirty\": false,\n    \"resolver\": \"auto\",\n    \"coverage\": {\n      \"parsed\": 10,\n      \"failed\": 0,\n      \"unresolvedRefs\": 2,\n      \"edgesByTier\": {\n        \"EXACT\": 53\n      }\n    }\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "symbol",
+   "resolved",
+   "depth",
+   "includeImplementations",
+   "callerCount",
+   "callers",
+   "graph"
+  ],
+  "out_len": 2504
+ },
+ {
+  "cmd": "impact com.acme.shop.service.OrderService#placeOrder(String,double)",
+  "rc": 0,
+  "ms": 353,
+  "stdout": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20\n    }\n  ],\n  \"depth\": 3,\n  \"includeImplementations\": true,\n  \"impactCount\": 3,\n  \"countByDistance\": {\n    \"1\": 2,\n    \"2\": 1\n  },\n  \"impacted\": [\n    {\n      \"distance\": 1,\n      \"edgeKind\": \"CALLS\",\n      \"symbol\": {\n        \"key\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"createOrder\",\n        \"qualifiedName\": \"com.acme.shop.web.OrderController#createOrder\",\n        \"signature\": \"public Order createOrder(String customerId, double amount)\",\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"startLine\": 14,\n        \"endLine\": 16,\n        \"test\": false,\n        \"parentKey\": \"com.acme.shop.web.OrderController\"\n      },\n      \"dependsOn\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"callSite\": {\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"line\": 15\n      },\n      \"tier\": \"EXACT\"\n    },\n    {\n      \"distance\": 1,\n      \"edgeKind\": \"CALLS\",\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"shouldPlaceOrder\",\n        \"qualifiedName\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder\",\n        \"signature\": \"void shouldPlaceOrder()\",\n        \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n        \"startLine\": 11,\n        \"endLine\": 16,\n        \"test\": true,\n        \"parentKey\": \"com.acme.shop.service.OrderServiceTest\"\n      },\n      \"dependsOn\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"callSite\": {\n        \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n        \"line\": 14\n      },\n      \"tier\": \"EXACT\"\n    },\n    {\n      \"distance\": 2,\n      \"edgeKind\": \"CALLS\",\n      \"symbol\": {\n        \"key\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"shouldCreateOrder\",\n        \"qualifiedName\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder\",\n        \"signature\": \"void shouldCreateOrder()\",\n        \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n        \"startLine\": 14,\n        \"endLine\": 20,\n        \"test\": true,\n        \"parentKey\": \"com.acme.shop.web.OrderControllerTest\"\n      },\n      \"dependsOn\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n      \"callSite\": {\n        \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n        \"line\": 18\n      },\n      \"tier\": \"EXACT\"\n    }\n  ],\n  \"graph\": {\n    \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n    \"stale\": false,\n    \"commit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n    \"dirty\": false,\n    \"resolver\": \"auto\",\n    \"coverage\": {\n      \"parsed\": 10,\n      \"failed\": 0,\n      \"unresolvedRefs\": 2,\n      \"edgesByTier\": {\n        \"EXACT\": 53\n      }\n    }\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "symbol",
+   "resolved",
+   "depth",
+   "includeImplementations",
+   "impactCount",
+   "countByDistance",
+   "impacted",
+   "graph"
+  ],
+  "out_len": 3355
+ },
+ {
+  "cmd": "impact com.acme.shop.service.OrderService#placeOrder(String,double) --depth 2 --compact",
+  "rc": 0,
+  "ms": 346,
+  "stdout": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"line\": 20\n    }\n  ],\n  \"depth\": 2,\n  \"includeImplementations\": true,\n  \"impactCount\": 3,\n  \"countByDistance\": {\n    \"1\": 2,\n    \"2\": 1\n  },\n  \"impacted\": [\n    {\n      \"distance\": 1,\n      \"edgeKind\": \"CALLS\",\n      \"symbol\": {\n        \"key\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"createOrder\",\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"line\": 14\n      },\n      \"dependsOn\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"callSite\": {\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"line\": 15\n      },\n      \"tier\": \"EXACT\"\n    },\n    {\n      \"distance\": 1,\n      \"edgeKind\": \"CALLS\",\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"shouldPlaceOrder\",\n        \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n        \"line\": 11\n      },\n      \"dependsOn\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"callSite\": {\n        \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n        \"line\": 14\n      },\n      \"tier\": \"EXACT\"\n    },\n    {\n      \"distance\": 2,\n      \"edgeKind\": \"CALLS\",\n      \"symbol\": {\n        \"key\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"shouldCreateOrder\",\n        \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n        \"line\": 14\n      },\n      \"dependsOn\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n      \"callSite\": {\n        \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n        \"line\": 18\n      },\n      \"tier\": \"EXACT\"\n    }\n  ],\n  \"graph\": {\n    \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n    \"stale\": false,\n    \"commit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n    \"dirty\": false,\n    \"resolver\": \"auto\",\n    \"coverage\": {\n      \"parsed\": 10,\n      \"failed\": 0,\n      \"unresolvedRefs\": 2,\n      \"edgesByTier\": {\n        \"EXACT\": 53\n      }\n    }\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "symbol",
+   "resolved",
+   "depth",
+   "includeImplementations",
+   "impactCount",
+   "countByDistance",
+   "impacted",
+   "graph"
+  ],
+  "out_len": 2439
+ },
+ {
+  "cmd": "affected-tests com.acme.shop.service.OrderService#placeOrder(String,double)",
+  "rc": 0,
+  "ms": 350,
+  "stdout": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20\n    }\n  ],\n  \"depth\": 4,\n  \"includeImplementations\": true,\n  \"testCount\": 2,\n  \"tests\": [\n    {\n      \"distance\": 1,\n      \"testClass\": \"com.acme.shop.service.OrderServiceTest\",\n      \"testMethod\": \"shouldPlaceOrder\",\n      \"signature\": \"void shouldPlaceOrder()\",\n      \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n      \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n      \"line\": 11,\n      \"reachedThrough\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"edgeKind\": \"CALLS\",\n      \"risk\": \"HIGH\",\n      \"reason\": \"static\",\n      \"why\": \"测试直接调用目标符号\",\n      \"confidence\": 0.5,\n      \"evidence\": {\n        \"static\": true,\n        \"coverage\": false\n      },\n      \"via\": [\n        \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"com.acme.shop.service.OrderService#placeOrder(String,double)\"\n      ]\n    },\n    {\n      \"distance\": 2,\n      \"testClass\": \"com.acme.shop.web.OrderControllerTest\",\n      \"testMethod\": \"shouldCreateOrder\",\n      \"signature\": \"void shouldCreateOrder()\",\n      \"key\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n      \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n      \"line\": 14,\n      \"reachedThrough\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n      \"edgeKind\": \"CALLS\",\n      \"risk\": \"MEDIUM\",\n      \"reason\": \"static\",\n      \"why\": \"经 1 跳调用到达（com.acme.shop.web.OrderController#createOrder(String,double)）\",\n      \"confidence\": 0.5,\n      \"evidence\": {\n        \"static\": true,\n        \"coverage\": false\n      },\n      \"via\": [\n        \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n        \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n        \"com.acme.shop.service.OrderService#placeOrder(String,double)\"\n      ]\n    }\n  ],\n  \"runAllFallback\": true,\n  \"confidence\": {\n    \"level\": \"low\",\n    \"score\": 0.3,\n    \"basis\": \"static-only\"\n  },\n  \"caveat\": \"静态调用可达 ≠ 运行时覆盖率：动态调用、反射、框架回调、参数化测试可能漏报；高风险改动建议运行全部测试（run_all）。未提供 JaCoCo 覆盖率（--coverage 可提升置信度）；runAllFallback=true：不要仅凭静态结果跳过其余测试。\",\n  \"graph\": {\n    \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n    \"stale\": false,\n    \"commit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n    \"dirty\": false,\n    \"resolver\": \"auto\",\n    \"coverage\": {\n      \"parsed\": 10,\n      \"failed\": 0,\n      \"unresolvedRefs\": 2,\n      \"edgesByTier\": {\n        \"EXACT\": 53\n      }\n    }\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "symbol",
+   "resolved",
+   "depth",
+   "includeImplementations",
+   "testCount",
+   "tests",
+   "runAllFallback",
+   "confidence",
+   "caveat",
+   "graph"
+  ],
+  "out_len": 2906
+ },
+ {
+  "cmd": "affected-tests com.acme.shop.service.OrderService#placeOrder(String,double) --coverage F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/jacoco.xml",
+  "rc": 0,
+  "ms": 431,
+  "stdout": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20\n    }\n  ],\n  \"depth\": 4,\n  \"includeImplementations\": true,\n  \"testCount\": 2,\n  \"tests\": [\n    {\n      \"distance\": 1,\n      \"testClass\": \"com.acme.shop.service.OrderServiceTest\",\n      \"testMethod\": \"shouldPlaceOrder\",\n      \"signature\": \"void shouldPlaceOrder()\",\n      \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n      \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n      \"line\": 11,\n      \"reachedThrough\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"edgeKind\": \"CALLS\",\n      \"risk\": \"HIGH\",\n      \"reason\": \"static\",\n      \"why\": \"测试直接调用目标符号\",\n      \"confidence\": 0.5,\n      \"evidence\": {\n        \"static\": true,\n        \"coverage\": false\n      },\n      \"via\": [\n        \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"com.acme.shop.service.OrderService#placeOrder(String,double)\"\n      ]\n    },\n    {\n      \"distance\": 2,\n      \"testClass\": \"com.acme.shop.web.OrderControllerTest\",\n      \"testMethod\": \"shouldCreateOrder\",\n      \"signature\": \"void shouldCreateOrder()\",\n      \"key\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n      \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n      \"line\": 14,\n      \"reachedThrough\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n      \"edgeKind\": \"CALLS\",\n      \"risk\": \"MEDIUM\",\n      \"reason\": \"static\",\n      \"why\": \"经 1 跳调用到达（com.acme.shop.web.OrderController#createOrder(String,double)）\",\n      \"confidence\": 0.5,\n      \"evidence\": {\n        \"static\": true,\n        \"coverage\": false\n      },\n      \"via\": [\n        \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n        \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n        \"com.acme.shop.service.OrderService#placeOrder(String,double)\"\n      ]\n    }\n  ],\n  \"coverage\": {\n    \"provided\": true,\n    \"aggregate\": true,\n    \"perTestAttribution\": false,\n    \"sources\": [\n      {\n        \"path\": \"F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/jacoco.xml\",\n        \"aggregate\": true,\n        \"classes\": 9,\n        \"methods\": 19,\n        \"matched\": 18,\n        \"unmatched\": 1\n      }\n    ],\n    \"totalMethods\": 19,\n    \"matchedMethods\": 18,\n    \"unmatchedMethods\": 1,\n    \"target\": {\n      \"covered\": true,\n      \"methods\": [\n        {\n          \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n          \"covered\": true,\n          \"methodCovered\": true,\n          \"lineCovered\": 7,\n          \"lineMissed\": 0,\n          \"lineRatio\": 1.0\n        }\n      ]\n    },\n    \"impactedCoveredCount\": 2,\n    \"impactedTotal\": 4\n  },\n  \"runAllFallback\": true,\n  \"confidence\": {\n    \"level\": \"medium\",\n    \"score\": 0.55,\n    \"basis\": \"static+aggregate-coverage\"\n  },\n  \"caveat\": \"静态调用可达 ≠ 运行时覆盖率：动态调用、反射、框架回调、参数化测试可能漏报；高风险改动建议运行全部测试（run_all）。覆盖率证据来自 JaCoCo 报告：聚合报告无法归因到具体测试（需按测试拆分的报告才能标 coverage/both）；覆盖率可能在改动后过期；CI 请保留 runAllFallback 或先用 --shadow 观察。\",\n  \"graph\": {\n    \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n    \"stale\": false,\n    \"commit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n    \"dirty\": false,\n    \"resolver\": \"auto\",\n    \"coverage\": {\n      \"parsed\": 10,\n      \"failed\": 0,\n      \"unresolvedRefs\": 2,\n      \"edgesByTier\": {\n        \"EXACT\": 53\n      }\n    }\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "symbol",
+   "resolved",
+   "depth",
+   "includeImplementations",
+   "testCount",
+   "tests",
+   "coverage",
+   "runAllFallback",
+   "confidence",
+   "caveat",
+   "graph"
+  ],
+  "out_len": 3750
+ },
+ {
+  "cmd": "affected-tests com.acme.shop.service.OrderService#placeOrder(String,double) --coverage F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/per-test --shadow",
+  "rc": 0,
+  "ms": 420,
+  "stdout": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20\n    }\n  ],\n  \"depth\": 4,\n  \"includeImplementations\": true,\n  \"testCount\": 2,\n  \"tests\": [\n    {\n      \"distance\": 1,\n      \"testClass\": \"com.acme.shop.service.OrderServiceTest\",\n      \"testMethod\": \"shouldPlaceOrder\",\n      \"signature\": \"void shouldPlaceOrder()\",\n      \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n      \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n      \"line\": 11,\n      \"reachedThrough\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"edgeKind\": \"CALLS\",\n      \"risk\": \"HIGH\",\n      \"reason\": \"both\",\n      \"why\": \"测试直接调用目标符号；per-test 覆盖率亦覆盖受影响符号\",\n      \"confidence\": 0.9,\n      \"evidence\": {\n        \"static\": true,\n        \"coverage\": true\n      },\n      \"via\": [\n        \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"com.acme.shop.service.OrderService#placeOrder(String,double)\"\n      ]\n    },\n    {\n      \"distance\": 2,\n      \"testClass\": \"com.acme.shop.web.OrderControllerTest\",\n      \"testMethod\": \"shouldCreateOrder\",\n      \"signature\": \"void shouldCreateOrder()\",\n      \"key\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n      \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n      \"line\": 14,\n      \"reachedThrough\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n      \"edgeKind\": \"CALLS\",\n      \"risk\": \"MEDIUM\",\n      \"reason\": \"both\",\n      \"why\": \"经 1 跳调用到达（com.acme.shop.web.OrderController#createOrder(String,double)）；per-test 覆盖率亦覆盖受影响符号\",\n      \"confidence\": 0.9,\n      \"evidence\": {\n        \"static\": true,\n        \"coverage\": true\n      },\n      \"via\": [\n        \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n        \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n        \"com.acme.shop.service.OrderService#placeOrder(String,double)\"\n      ]\n    }\n  ],\n  \"coverage\": {\n    \"provided\": true,\n    \"aggregate\": false,\n    \"perTestAttribution\": true,\n    \"sources\": [\n      {\n        \"path\": \"F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/per-test/OrderControllerTest.shouldCreateOrder.xml\",\n        \"aggregate\": false,\n        \"label\": \"OrderControllerTest.shouldCreateOrder\",\n        \"labelKey\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n        \"classes\": 6,\n        \"methods\": 10,\n        \"matched\": 10,\n        \"unmatched\": 0\n      },\n      {\n        \"path\": \"F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/per-test/OrderServiceTest.shouldFindOrder.xml\",\n        \"aggregate\": false,\n        \"label\": \"OrderServiceTest.shouldFindOrder\",\n        \"labelKey\": \"com.acme.shop.service.OrderServiceTest#shouldFindOrder()\",\n        \"classes\": 3,\n        \"methods\": 6,\n        \"matched\": 6,\n        \"unmatched\": 0\n      },\n      {\n        \"path\": \"F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/per-test/OrderServiceTest.shouldPlaceOrder.xml\",\n        \"aggregate\": false,\n        \"label\": \"OrderServiceTest.shouldPlaceOrder\",\n        \"labelKey\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"classes\": 6,\n        \"methods\": 13,\n        \"matched\": 13,\n        \"unmatched\": 0\n      }\n    ],\n    \"totalMethods\": 29,\n    \"matchedMethods\": 29,\n    \"unmatchedMethods\": 0,\n    \"target\": {\n      \"covered\": true,\n      \"methods\": [\n        {\n          \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n          \"covered\": true,\n          \"methodCovered\": true,\n          \"lineCovered\": 7,\n          \"lineMissed\": 0,\n          \"lineRatio\": 1.0\n  ",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "symbol",
+   "resolved",
+   "depth",
+   "includeImplementations",
+   "testCount",
+   "tests",
+   "coverage",
+   "runAllFallback",
+   "confidence",
+   "caveat",
+   "shadow",
+   "graph"
+  ],
+  "out_len": 6112
+ },
+ {
+  "cmd": "coverage show",
+  "rc": 0,
+  "ms": 321,
+  "stdout": "{\n  \"rows\": 0,\n  \"coveredRows\": 0,\n  \"aggregateRows\": 0,\n  \"labels\": [],\n  \"labelCount\": 0,\n  \"hasAggregate\": false\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "rows",
+   "coveredRows",
+   "aggregateRows",
+   "labels",
+   "labelCount",
+   "hasAggregate"
+  ],
+  "out_len": 119
+ },
+ {
+  "cmd": "coverage import F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/jacoco.xml --test OrderServiceTest",
+  "rc": 0,
+  "ms": 380,
+  "stdout": "{\n  \"path\": \"F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/jacoco.xml\",\n  \"aggregate\": false,\n  \"label\": \"OrderServiceTest\",\n  \"labelKey\": \"com.acme.shop.service.OrderServiceTest\",\n  \"classes\": 9,\n  \"methods\": 19,\n  \"coveredMethods\": 17,\n  \"matched\": 18,\n  \"unmatched\": 1,\n  \"lineCovered\": 41,\n  \"lineMissed\": 3,\n  \"instructionCovered\": 113,\n  \"instructionMissed\": 7,\n  \"branchCovered\": 0,\n  \"branchMissed\": 0,\n  \"unmatchedSample\": [\n    \"com.acme.external.ExternalUtil#helper:5\"\n  ],\n  \"storedRows\": 18\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "path",
+   "aggregate",
+   "label",
+   "labelKey",
+   "classes",
+   "methods",
+   "coveredMethods",
+   "matched",
+   "unmatched",
+   "lineCovered",
+   "lineMissed",
+   "instructionCovered",
+   "instructionMissed",
+   "branchCovered"
+  ],
+  "out_len": 509
+ },
+ {
+  "cmd": "coverage show",
+  "rc": 0,
+  "ms": 325,
+  "stdout": "{\n  \"rows\": 18,\n  \"coveredRows\": 16,\n  \"aggregateRows\": 0,\n  \"labels\": [\n    \"com.acme.shop.service.OrderServiceTest\"\n  ],\n  \"labelCount\": 1,\n  \"hasAggregate\": false\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "rows",
+   "coveredRows",
+   "aggregateRows",
+   "labels",
+   "labelCount",
+   "hasAggregate"
+  ],
+  "out_len": 169
+ },
+ {
+  "cmd": "coverage clear",
+  "rc": 0,
+  "ms": 326,
+  "stdout": "{\n  \"cleared\": 18\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "cleared"
+  ],
+  "out_len": 21
+ },
+ {
+  "cmd": "coverage show",
+  "rc": 0,
+  "ms": 330,
+  "stdout": "{\n  \"rows\": 0,\n  \"coveredRows\": 0,\n  \"aggregateRows\": 0,\n  \"labels\": [],\n  \"labelCount\": 0,\n  \"hasAggregate\": false\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "rows",
+   "coveredRows",
+   "aggregateRows",
+   "labels",
+   "labelCount",
+   "hasAggregate"
+  ],
+  "out_len": 119
+ },
+ {
+  "cmd": "test-impact select com.acme.shop.service.OrderService#placeOrder(String,double) --coverage F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/per-test --shadow",
+  "rc": 0,
+  "ms": 410,
+  "stdout": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20\n    }\n  ],\n  \"depth\": 4,\n  \"includeImplementations\": true,\n  \"testCount\": 2,\n  \"tests\": [\n    {\n      \"distance\": 1,\n      \"testClass\": \"com.acme.shop.service.OrderServiceTest\",\n      \"testMethod\": \"shouldPlaceOrder\",\n      \"signature\": \"void shouldPlaceOrder()\",\n      \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n      \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n      \"line\": 11,\n      \"reachedThrough\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"edgeKind\": \"CALLS\",\n      \"risk\": \"HIGH\",\n      \"reason\": \"both\",\n      \"why\": \"测试直接调用目标符号；per-test 覆盖率亦覆盖受影响符号\",\n      \"confidence\": 0.9,\n      \"evidence\": {\n        \"static\": true,\n        \"coverage\": true\n      },\n      \"via\": [\n        \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"com.acme.shop.service.OrderService#placeOrder(String,double)\"\n      ]\n    },\n    {\n      \"distance\": 2,\n      \"testClass\": \"com.acme.shop.web.OrderControllerTest\",\n      \"testMethod\": \"shouldCreateOrder\",\n      \"signature\": \"void shouldCreateOrder()\",\n      \"key\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n      \"file\": \"src/test/java/com/acme/shop/web/OrderControllerTest.java\",\n      \"line\": 14,\n      \"reachedThrough\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n      \"edgeKind\": \"CALLS\",\n      \"risk\": \"MEDIUM\",\n      \"reason\": \"both\",\n      \"why\": \"经 1 跳调用到达（com.acme.shop.web.OrderController#createOrder(String,double)）；per-test 覆盖率亦覆盖受影响符号\",\n      \"confidence\": 0.9,\n      \"evidence\": {\n        \"static\": true,\n        \"coverage\": true\n      },\n      \"via\": [\n        \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n        \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n        \"com.acme.shop.service.OrderService#placeOrder(String,double)\"\n      ]\n    }\n  ],\n  \"coverage\": {\n    \"provided\": true,\n    \"aggregate\": false,\n    \"perTestAttribution\": true,\n    \"sources\": [\n      {\n        \"path\": \"F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/per-test/OrderControllerTest.shouldCreateOrder.xml\",\n        \"aggregate\": false,\n        \"label\": \"OrderControllerTest.shouldCreateOrder\",\n        \"labelKey\": \"com.acme.shop.web.OrderControllerTest#shouldCreateOrder()\",\n        \"classes\": 6,\n        \"methods\": 10,\n        \"matched\": 10,\n        \"unmatched\": 0\n      },\n      {\n        \"path\": \"F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/per-test/OrderServiceTest.shouldFindOrder.xml\",\n        \"aggregate\": false,\n        \"label\": \"OrderServiceTest.shouldFindOrder\",\n        \"labelKey\": \"com.acme.shop.service.OrderServiceTest#shouldFindOrder()\",\n        \"classes\": 3,\n        \"methods\": 6,\n        \"matched\": 6,\n        \"unmatched\": 0\n      },\n      {\n        \"path\": \"F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/per-test/OrderServiceTest.shouldPlaceOrder.xml\",\n        \"aggregate\": false,\n        \"label\": \"OrderServiceTest.shouldPlaceOrder\",\n        \"labelKey\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"classes\": 6,\n        \"methods\": 13,\n        \"matched\": 13,\n        \"unmatched\": 0\n      }\n    ],\n    \"totalMethods\": 29,\n    \"matchedMethods\": 29,\n    \"unmatchedMethods\": 0,\n    \"target\": {\n      \"covered\": true,\n      \"methods\": [\n        {\n          \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n          \"covered\": true,\n          \"methodCovered\": true,\n          \"lineCovered\": 7,\n          \"lineMissed\": 0,\n          \"lineRatio\": 1.0\n  ",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "symbol",
+   "resolved",
+   "depth",
+   "includeImplementations",
+   "testCount",
+   "tests",
+   "coverage",
+   "runAllFallback",
+   "confidence",
+   "caveat",
+   "shadow",
+   "graph"
+  ],
+  "out_len": 6112
+ },
+ {
+  "cmd": "test-impact publish F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/jacoco.xml --test OrderServiceTest",
+  "rc": 0,
+  "ms": 383,
+  "stdout": "{\n  \"path\": \"F:/WWProJect/JAVA-MCP/src/test/resources/jacoco/jacoco.xml\",\n  \"aggregate\": false,\n  \"label\": \"OrderServiceTest\",\n  \"labelKey\": \"com.acme.shop.service.OrderServiceTest\",\n  \"classes\": 9,\n  \"methods\": 19,\n  \"coveredMethods\": 17,\n  \"matched\": 18,\n  \"unmatched\": 1,\n  \"lineCovered\": 41,\n  \"lineMissed\": 3,\n  \"instructionCovered\": 113,\n  \"instructionMissed\": 7,\n  \"branchCovered\": 0,\n  \"branchMissed\": 0,\n  \"unmatchedSample\": [\n    \"com.acme.external.ExternalUtil#helper:5\"\n  ],\n  \"storedRows\": 18,\n  \"published\": true\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "path",
+   "aggregate",
+   "label",
+   "labelKey",
+   "classes",
+   "methods",
+   "coveredMethods",
+   "matched",
+   "unmatched",
+   "lineCovered",
+   "lineMissed",
+   "instructionCovered",
+   "instructionMissed",
+   "branchCovered"
+  ],
+  "out_len": 530
+ },
+ {
+  "cmd": "coverage show",
+  "rc": 0,
+  "ms": 331,
+  "stdout": "{\n  \"rows\": 18,\n  \"coveredRows\": 16,\n  \"aggregateRows\": 0,\n  \"labels\": [\n    \"com.acme.shop.service.OrderServiceTest\"\n  ],\n  \"labelCount\": 1,\n  \"hasAggregate\": false\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "rows",
+   "coveredRows",
+   "aggregateRows",
+   "labels",
+   "labelCount",
+   "hasAggregate"
+  ],
+  "out_len": 169
+ },
+ {
+  "cmd": "coverage clear",
+  "rc": 0,
+  "ms": 355,
+  "stdout": "{\n  \"cleared\": 18\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "cleared"
+  ],
+  "out_len": 21
+ },
+ {
+  "cmd": "cycles",
+  "rc": 0,
+  "ms": 336,
+  "stdout": "{\n  \"kind\": \"calls\",\n  \"calls\": {\n    \"nodeCount\": 23,\n    \"edgeCount\": 29,\n    \"cycleCount\": 0,\n    \"returned\": 0,\n    \"cycles\": [],\n    \"note\": \"未发现长度 >= 2 的环（静态调用/类型依赖口径；反射与动态代理不可见）。\"\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "kind",
+   "calls"
+  ],
+  "out_len": 194
+ },
+ {
+  "cmd": "cycles --kind types",
+  "rc": 0,
+  "ms": 343,
+  "stdout": "{\n  \"kind\": \"types\",\n  \"types\": {\n    \"nodeCount\": 9,\n    \"edgeCount\": 22,\n    \"cycleCount\": 0,\n    \"returned\": 0,\n    \"cycles\": [],\n    \"note\": \"未发现长度 >= 2 的环（静态调用/类型依赖口径；反射与动态代理不可见）。\"\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "kind",
+   "types"
+  ],
+  "out_len": 193
+ },
+ {
+  "cmd": "dead-code",
+  "rc": 0,
+  "ms": 337,
+  "stdout": "{\n  \"symbolsScanned\": 44,\n  \"exempt\": 8,\n  \"deadTypes\": 0,\n  \"dead\": {\n    \"nonPublic\": 0,\n    \"public\": 3\n  },\n  \"includePublic\": false,\n  \"returned\": 0,\n  \"candidates\": [],\n  \"note\": \"静态启发式：反射、动态代理、框架回调、外部模块调用的 public 方法可能被误报；public 候选默认不计入 candidates（加 --include-public 查看）。\"\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "symbolsScanned",
+   "exempt",
+   "deadTypes",
+   "dead",
+   "includePublic",
+   "returned",
+   "candidates",
+   "note"
+  ],
+  "out_len": 282
+ },
+ {
+  "cmd": "dead-code --include-public",
+  "rc": 0,
+  "ms": 339,
+  "stdout": "{\n  \"symbolsScanned\": 44,\n  \"exempt\": 8,\n  \"deadTypes\": 0,\n  \"dead\": {\n    \"nonPublic\": 0,\n    \"public\": 3\n  },\n  \"includePublic\": true,\n  \"returned\": 3,\n  \"candidates\": [\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#getCustomerId()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"getCustomerId\",\n        \"signature\": \"public String getCustomerId()\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 21\n      },\n      \"visibility\": \"public\",\n      \"reason\": \"没有内部调用方（直接或经接口分发）\"\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#setStatus(String)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"setStatus\",\n        \"signature\": \"public void setStatus(String status)\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 37\n      },\n      \"visibility\": \"public\",\n      \"reason\": \"没有内部调用方（直接或经接口分发）\"\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.web.OrderController#getOrder(String)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"getOrder\",\n        \"signature\": \"public Order getOrder(String id)\",\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"startLine\": 18\n      },\n      \"visibility\": \"public\",\n      \"reason\": \"没有内部调用方（直接或经接口分发）\"\n    }\n  ],\n  \"note\": \"静态启发式：反射、动态代理、框架回调、外部模块调用的 public 方法可能被误报；public 候选默认不计入 candidates（加 --include-public 查看）。\"\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "symbolsScanned",
+   "exempt",
+   "deadTypes",
+   "dead",
+   "includePublic",
+   "returned",
+   "candidates",
+   "note"
+  ],
+  "out_len": 1404
+ },
+ {
+  "cmd": "hotspots",
+  "rc": 0,
+  "ms": 344,
+  "stdout": "{\n  \"scanned\": 24,\n  \"scoreFormula\": \"fanIn * max(1, complexity)\",\n  \"returned\": 20,\n  \"items\": [\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderService#<init>(OrderRepository,PricingCalculator,NotificationSender)\",\n        \"kind\": \"CONSTRUCTOR\",\n        \"name\": \"<init>\",\n        \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n        \"startLine\": 13\n      },\n      \"fanIn\": 3,\n      \"fanOut\": 0,\n      \"complexity\": 1,\n      \"lines\": 5,\n      \"score\": 3.0\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#getId()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"getId\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 17\n      },\n      \"fanIn\": 2,\n      \"fanOut\": 0,\n      \"complexity\": 1,\n      \"lines\": 3,\n      \"score\": 2.0\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderService#find(String)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"find\",\n        \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n        \"startLine\": 29\n      },\n      \"fanIn\": 2,\n      \"fanOut\": 1,\n      \"complexity\": 1,\n      \"lines\": 3,\n      \"score\": 2.0\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"placeOrder\",\n        \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n        \"startLine\": 20\n      },\n      \"fanIn\": 2,\n      \"fanOut\": 6,\n      \"complexity\": 1,\n      \"lines\": 8,\n      \"score\": 2.0\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#<init>(String,String,double)\",\n        \"kind\": \"CONSTRUCTOR\",\n        \"name\": \"<init>\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 10\n      },\n      \"fanIn\": 1,\n      \"fanOut\": 0,\n      \"complexity\": 1,\n      \"lines\": 6,\n      \"score\": 1.0\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#getAmount()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"getAmount\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 25\n      },\n      \"fanIn\": 1,\n      \"fanOut\": 0,\n      \"complexity\": 1,\n      \"lines\": 3,\n      \"score\": 1.0\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#getStatus()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"getStatus\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 33\n      },\n      \"fanIn\": 1,\n      \"fanOut\": 0,\n      \"complexity\": 1,\n      \"lines\": 3,\n      \"score\": 1.0\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#setAmount(double)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"setAmount\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 29\n      },\n      \"fanIn\": 1,\n      \"fanOut\": 0,\n      \"complexity\": 1,\n      \"lines\": 3,\n      \"score\": 1.0\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.repo.OrderRepository#findById(String)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"findById\",\n        \"file\": \"src/main/java/com/acme/shop/repo/OrderRepository.java\",\n        \"startLine\": 9\n      },\n      \"fanIn\": 1,\n      \"fanOut\": 0,\n      \"complexity\": 0,\n      \"lines\": 1,\n      \"score\": 1.0\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.repo.OrderRepository#save(Order)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"save\",\n        \"file\": \"src/main/java/com/acme/shop/repo/OrderRepository.java\",\n        \"startLine\": 7\n      },\n      \"fanIn\": 1,\n      \"fanOut\": 0,\n      \"complexity\": 0,\n      \"lines\": 1,\n      \"score\": 1.0\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.NotificationSender#notifyCreated(Order)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"notifyCreated\",\n        \"file\": \"src/main/java/com/acme/shop/service/NotificationSender.java\",\n        \"startLine\": 7\n      },\n      \"fanIn\": 1,\n      \"fanOut\": 1,\n      \"complexity\": 1,\n      \"lines\": 3,\n      \"score\": 1.0\n    }",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "scanned",
+   "scoreFormula",
+   "returned",
+   "items"
+  ],
+  "out_len": 7231
+ },
+ {
+  "cmd": "coupling",
+  "rc": 0,
+  "ms": 332,
+  "stdout": "{\n  \"types\": 10,\n  \"returned\": 10,\n  \"items\": [\n    {\n      \"type\": \"com.acme.shop.model.Order\",\n      \"name\": \"Order\",\n      \"ca\": 8,\n      \"ce\": 0,\n      \"instability\": 0.0\n    },\n    {\n      \"type\": \"com.acme.shop.service.OrderService\",\n      \"name\": \"OrderService\",\n      \"ca\": 3,\n      \"ce\": 5,\n      \"instability\": 0.63\n    },\n    {\n      \"type\": \"com.acme.shop.web.OrderControllerTest\",\n      \"name\": \"OrderControllerTest\",\n      \"ca\": 0,\n      \"ce\": 6,\n      \"instability\": 1.0\n    },\n    {\n      \"type\": \"com.acme.shop.service.OrderServiceTest\",\n      \"name\": \"OrderServiceTest\",\n      \"ca\": 0,\n      \"ce\": 5,\n      \"instability\": 1.0\n    },\n    {\n      \"type\": \"com.acme.shop.repo.InMemoryOrderRepository\",\n      \"name\": \"InMemoryOrderRepository\",\n      \"ca\": 2,\n      \"ce\": 2,\n      \"instability\": 0.5\n    },\n    {\n      \"type\": \"com.acme.shop.service.NotificationSender\",\n      \"name\": \"NotificationSender\",\n      \"ca\": 3,\n      \"ce\": 1,\n      \"instability\": 0.25\n    },\n    {\n      \"type\": \"com.acme.shop.service.PricingCalculator\",\n      \"name\": \"PricingCalculator\",\n      \"ca\": 3,\n      \"ce\": 1,\n      \"instability\": 0.25\n    },\n    {\n      \"type\": \"com.acme.shop.repo.OrderRepository\",\n      \"name\": \"OrderRepository\",\n      \"ca\": 2,\n      \"ce\": 1,\n      \"instability\": 0.33\n    },\n    {\n      \"type\": \"com.acme.shop.web.OrderController\",\n      \"name\": \"OrderController\",\n      \"ca\": 1,\n      \"ce\": 2,\n      \"instability\": 0.67\n    },\n    {\n      \"type\": \"com.acme.shop.util.Ids\",\n      \"name\": \"Ids\",\n      \"ca\": 1,\n      \"ce\": 0,\n      \"instability\": 0.0\n    }\n  ]\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "types",
+   "returned",
+   "items"
+  ],
+  "out_len": 1586
+ },
+ {
+  "cmd": "complexity",
+  "rc": 0,
+  "ms": 327,
+  "stdout": "{\n  \"measured\": 22,\n  \"callables\": 24,\n  \"average\": 1.0,\n  \"max\": 1,\n  \"over10\": 0,\n  \"over20\": 0,\n  \"returned\": 20,\n  \"items\": [\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#<init>(String,String,double)\",\n        \"kind\": \"CONSTRUCTOR\",\n        \"name\": \"<init>\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 10\n      },\n      \"complexity\": 1,\n      \"lines\": 6\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#getAmount()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"getAmount\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 25\n      },\n      \"complexity\": 1,\n      \"lines\": 3\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#getCustomerId()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"getCustomerId\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 21\n      },\n      \"complexity\": 1,\n      \"lines\": 3\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#getId()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"getId\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 17\n      },\n      \"complexity\": 1,\n      \"lines\": 3\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#getStatus()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"getStatus\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 33\n      },\n      \"complexity\": 1,\n      \"lines\": 3\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#setAmount(double)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"setAmount\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 29\n      },\n      \"complexity\": 1,\n      \"lines\": 3\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.model.Order#setStatus(String)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"setStatus\",\n        \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n        \"startLine\": 37\n      },\n      \"complexity\": 1,\n      \"lines\": 3\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.repo.InMemoryOrderRepository#findById(String)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"findById\",\n        \"file\": \"src/main/java/com/acme/shop/repo/InMemoryOrderRepository.java\",\n        \"startLine\": 17\n      },\n      \"complexity\": 1,\n      \"lines\": 4\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.repo.InMemoryOrderRepository#save(Order)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"save\",\n        \"file\": \"src/main/java/com/acme/shop/repo/InMemoryOrderRepository.java\",\n        \"startLine\": 12\n      },\n      \"complexity\": 1,\n      \"lines\": 4\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.NotificationSender#notifyCreated(Order)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"notifyCreated\",\n        \"file\": \"src/main/java/com/acme/shop/service/NotificationSender.java\",\n        \"startLine\": 7\n      },\n      \"complexity\": 1,\n      \"lines\": 3\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderService#<init>(OrderRepository,PricingCalculator,NotificationSender)\",\n        \"kind\": \"CONSTRUCTOR\",\n        \"name\": \"<init>\",\n        \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n        \"startLine\": 13\n      },\n      \"complexity\": 1,\n      \"lines\": 5\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderService#find(String)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"find\",\n        \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n        \"startLine\": 29\n      },\n      \"complexity\": 1,\n      \"lines\": 3\n    },\n    {\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"placeOrder\",\n        \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n        \"startLine\": 20\n      },\n      \"complexity\": 1,\n      \"line",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "measured",
+   "callables",
+   "average",
+   "max",
+   "over10",
+   "over20",
+   "returned",
+   "items"
+  ],
+  "out_len": 6122
+ },
+ {
+  "cmd": "overview",
+  "rc": 0,
+  "ms": 356,
+  "stdout": "{\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\",\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n  \"resolverMode\": \"auto\",\n  \"schemaVersion\": \"4\",\n  \"scale\": {\n    \"files\": 10,\n    \"testFiles\": 2,\n    \"symbols\": 44,\n    \"edges\": 53,\n    \"edgesByKind\": {\n      \"CALLS\": 29,\n      \"DISPATCHES_TO\": 2,\n      \"IMPLEMENTS\": 1,\n      \"REFERENCES_TYPE\": 21\n    },\n    \"unresolvedRefs\": 2\n  },\n  \"coverage\": {\n    \"exactRatio\": 1.0,\n    \"edgesByTier\": {\n      \"EXACT\": 53\n    },\n    \"edgesByResolver\": {\n      \"symbol-solver\": 53\n    },\n    \"unresolvedByReason\": {\n      \"METHOD_NOT_FOUND\": 2\n    }\n  },\n  \"modules\": [],\n  \"moduleDeps\": 0,\n  \"packages\": [\n    {\n      \"package\": \"com.acme.shop.service\",\n      \"types\": 4\n    },\n    {\n      \"package\": \"com.acme.shop.repo\",\n      \"types\": 2\n    },\n    {\n      \"package\": \"com.acme.shop.web\",\n      \"types\": 2\n    },\n    {\n      \"package\": \"com.acme.shop.model\",\n      \"types\": 1\n    },\n    {\n      \"package\": \"com.acme.shop.util\",\n      \"types\": 1\n    }\n  ],\n  \"framework\": {\n    \"routes\": [],\n    \"components\": [],\n    \"entities\": [],\n    \"repositories\": [\n      {\n        \"key\": \"com.acme.shop.repo.InMemoryOrderRepository\",\n        \"name\": \"InMemoryOrderRepository\",\n        \"kind\": \"class\",\n        \"extends\": [\n          \"com.acme.shop.repo.OrderRepository\"\n        ],\n        \"file\": \"src/main/java/com/acme/shop/repo/InMemoryOrderRepository.java\",\n        \"line\": 9\n      }\n    ],\n    \"counts\": {\n      \"routes\": 0,\n      \"components\": 0,\n      \"entities\": 0,\n      \"repositories\": 1\n    }\n  },\n  \"quality\": {\n    \"callsCycles\": 0,\n    \"typeCycles\": 0,\n    \"deadCode\": {\n      \"nonPublic\": 0,\n      \"public\": 3\n    },\n    \"complexity\": {\n      \"measured\": 22,\n      \"average\": 1.0,\n      \"max\": 1,\n      \"over10\": 0,\n      \"over20\": 0\n    },\n    \"hotspots\": [\n      {\n        \"symbol\": {\n          \"key\": \"com.acme.shop.service.OrderService#<init>(OrderRepository,PricingCalculator,NotificationSender)\",\n          \"kind\": \"CONSTRUCTOR\",\n          \"name\": \"<init>\",\n          \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n          \"startLine\": 13\n        },\n        \"fanIn\": 3,\n        \"fanOut\": 0,\n        \"complexity\": 1,\n        \"lines\": 5,\n        \"score\": 3.0\n      },\n      {\n        \"symbol\": {\n          \"key\": \"com.acme.shop.model.Order#getId()\",\n          \"kind\": \"METHOD\",\n          \"name\": \"getId\",\n          \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n          \"startLine\": 17\n        },\n        \"fanIn\": 2,\n        \"fanOut\": 0,\n        \"complexity\": 1,\n        \"lines\": 3,\n        \"score\": 2.0\n      },\n      {\n        \"symbol\": {\n          \"key\": \"com.acme.shop.service.OrderService#find(String)\",\n          \"kind\": \"METHOD\",\n          \"name\": \"find\",\n          \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n          \"startLine\": 29\n        },\n        \"fanIn\": 2,\n        \"fanOut\": 1,\n        \"complexity\": 1,\n        \"lines\": 3,\n        \"score\": 2.0\n      },\n      {\n        \"symbol\": {\n          \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n          \"kind\": \"METHOD\",\n          \"name\": \"placeOrder\",\n          \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n          \"startLine\": 20\n        },\n        \"fanIn\": 2,\n        \"fanOut\": 6,\n        \"complexity\": 1,\n        \"lines\": 8,\n        \"score\": 2.0\n      },\n      {\n        \"symbol\": {\n          \"key\": \"com.acme.shop.model.Order#<init>(String,String,double)\",\n          \"kind\": \"CONSTRUCTOR\",\n          \"name\": \"<init>\",\n          \"file\": \"src/main/java/com/acme/shop/model/Order.java\",\n          \"startLine\": 10\n        },\n        \"fanIn\": 1,\n        \"fanOut\": 0,\n        \"complexity\": 1,\n        \"lines\": 6,\n        \"score\": 1.0\n      }\n    ]\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "db",
+   "repoRoot",
+   "indexedAt",
+   "resolverMode",
+   "schemaVersion",
+   "scale",
+   "coverage",
+   "modules",
+   "moduleDeps",
+   "packages",
+   "framework",
+   "quality"
+  ],
+  "out_len": 3830
+ },
+ {
+  "cmd": "report",
+  "rc": 0,
+  "ms": 380,
+  "stdout": "# CodeGraph 架构与质量报告\n\n- 仓库：`F:/WWProJect/临时产物/scratch/qa-cli`\n- 图谱库：`F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db`\n- 索引时间：2026-12-27T21:40:20+08:00；解析模式：auto；schema v4\n- 报告生成：2026-12-27T21:40:32+08:00（CodeGraph 静态分析，启发式口径，非运行时证明）\n\n## 1. 规模与覆盖率\n\n| 指标 | 数值 |\n|---|---:|\n| 文件 | 10（测试 2）|\n| 符号 | 44 |\n| 边 | 53 |\n| EXACT 占比 | 1.0 |\n| 未解析引用 | 2 |\n| 边分布（tier） | {EXACT=53} |\n| 边分布（resolver） | {symbol-solver=53} |\n\n## 2. 构建模块\n\n（未发现 pom.xml / build.gradle 构建文件）\n\n## 3. 包分布（Top）\n\n| 包 | 类型数 |\n|---|---:|\n| `com.acme.shop.service` | 4 |\n| `com.acme.shop.repo` | 2 |\n| `com.acme.shop.web` | 2 |\n| `com.acme.shop.model` | 1 |\n| `com.acme.shop.util` | 1 |\n\n## 4. 框架语义（Spring / JPA 注解）\n\n### 4.1 HTTP 路由（0）\n\n（未发现 @RestController/@Controller + 映射注解）\n\n### 4.2 组件与注入（0）\n\n（未发现 Spring 组件注解）\n\n### 4.3 JPA 实体（0）\n\n（未发现 @Entity/@Embeddable/@MappedSuperclass）\n\n## 5. 依赖环与死代码\n\n- 调用环（SCC）：0 个；类型依赖环：0 个\n- 死代码候选：非 public 0 个；public 3 个（public 默认不展开；启发式口径，见 dead-code 说明）\n\n## 6. 热点与复杂度\n\n| 热点方法 | fanIn | fanOut | 复杂度 | 行数 | 分数 |\n|---|---:|---:|---:|---:|---:|\n| `com.acme.shop.service.OrderService#<init>(OrderRepository,PricingCalculator,NotificationSender)` | 3 | 0 | 1 | 5 | 3.0 |\n| `com.acme.shop.model.Order#getId()` | 2 | 0 | 1 | 3 | 2.0 |\n| `com.acme.shop.service.OrderService#find(String)` | 2 | 1 | 1 | 3 | 2.0 |\n| `com.acme.shop.service.OrderService#placeOrder(String,double)` | 2 | 6 | 1 | 8 | 2.0 |\n| `com.acme.shop.model.Order#<init>(String,String,double)` | 1 | 0 | 1 | 6 | 1.0 |\n| `com.acme.shop.model.Order#getAmount()` | 1 | 0 | 1 | 3 | 1.0 |\n| `com.acme.shop.model.Order#getStatus()` | 1 | 0 | 1 | 3 | 1.0 |\n| `com.acme.shop.model.Order#setAmount(double)` | 1 | 0 | 1 | 3 | 1.0 |\n| `com.acme.shop.repo.OrderRepository#findById(String)` | 1 | 0 | 0 | 1 | 1.0 |\n| `com.acme.shop.repo.OrderRepository#save(Order)` | 1 | 0 | 0 | 1 | 1.0 |\n\n复杂度摘要：方法数 22，均值 1.0，最大 1，>10 的 0 个，>20 的 0 个\n\n| 最复杂方法 | 复杂度 | 行数 | 位置 |\n|---|---:|---:|---|\n| `com.acme.shop.model.Order#<init>(String,String,double)` | 1 | 6 | src/main/java/com/acme/shop/model/Order.java:10 |\n| `com.acme.shop.model.Order#getAmount()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:25 |\n| `com.acme.shop.model.Order#getCustomerId()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:21 |\n| `com.acme.shop.model.Order#getId()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:17 |\n| `com.acme.shop.model.Order#getStatus()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:33 |\n| `com.acme.shop.model.Order#setAmount(double)` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:29 |\n| `com.acme.shop.model.Order#setStatus(String)` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:37 |\n| `com.acme.shop.repo.InMemoryOrderRepository#findById(String)` | 1 | 4 | src/main/java/com/acme/shop/repo/InMemoryOrderRepository.java:17 |\n| `com.acme.shop.repo.InMemoryOrderRepository#save(Order)` | 1 | 4 | src/main/java/com/acme/shop/repo/InMemoryOrderRepository.java:12 |\n| `com.acme.shop.service.NotificationSender#notifyCreated(Order)` | 1 | 3 | src/main/java/com/acme/shop/service/NotificationSender.java:7 |\n\n## 7. 检查\n\n| 检查项 | 实际值 | 要求 | 结果 |\n|---|---:|---|---|\n| callsCycles | 0 | <= 3 | 通过 |\n| typeCycles | 0 | <= 3 | 通过 |\n| exactRatio | 1.0 | >= 0.8 | 通过 |\n| unresolvedRefs | 2 | <= 100 | 通过 |\n| maxComplexity | 1 | <= 25 | 通过 |\n\n总体：通过\n\r\n",
+  "stderr": "",
+  "is_json": false,
+  "json_keys": null,
+  "out_len": 3316
+ },
+ {
+  "cmd": "report --json",
+  "rc": 0,
+  "ms": 376,
+  "stdout": "{\n  \"markdown\": \"# CodeGraph 架构与质量报告\\n\\n- 仓库：`F:/WWProJect/临时产物/scratch/qa-cli`\\n- 图谱库：`F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db`\\n- 索引时间：2026-12-27T21:40:20+08:00；解析模式：auto；schema v4\\n- 报告生成：2026-12-27T21:40:32+08:00（CodeGraph 静态分析，启发式口径，非运行时证明）\\n\\n## 1. 规模与覆盖率\\n\\n| 指标 | 数值 |\\n|---|---:|\\n| 文件 | 10（测试 2）|\\n| 符号 | 44 |\\n| 边 | 53 |\\n| EXACT 占比 | 1.0 |\\n| 未解析引用 | 2 |\\n| 边分布（tier） | {EXACT=53} |\\n| 边分布（resolver） | {symbol-solver=53} |\\n\\n## 2. 构建模块\\n\\n（未发现 pom.xml / build.gradle 构建文件）\\n\\n## 3. 包分布（Top）\\n\\n| 包 | 类型数 |\\n|---|---:|\\n| `com.acme.shop.service` | 4 |\\n| `com.acme.shop.repo` | 2 |\\n| `com.acme.shop.web` | 2 |\\n| `com.acme.shop.model` | 1 |\\n| `com.acme.shop.util` | 1 |\\n\\n## 4. 框架语义（Spring / JPA 注解）\\n\\n### 4.1 HTTP 路由（0）\\n\\n（未发现 @RestController/@Controller + 映射注解）\\n\\n### 4.2 组件与注入（0）\\n\\n（未发现 Spring 组件注解）\\n\\n### 4.3 JPA 实体（0）\\n\\n（未发现 @Entity/@Embeddable/@MappedSuperclass）\\n\\n## 5. 依赖环与死代码\\n\\n- 调用环（SCC）：0 个；类型依赖环：0 个\\n- 死代码候选：非 public 0 个；public 3 个（public 默认不展开；启发式口径，见 dead-code 说明）\\n\\n## 6. 热点与复杂度\\n\\n| 热点方法 | fanIn | fanOut | 复杂度 | 行数 | 分数 |\\n|---|---:|---:|---:|---:|---:|\\n| `com.acme.shop.service.OrderService#<init>(OrderRepository,PricingCalculator,NotificationSender)` | 3 | 0 | 1 | 5 | 3.0 |\\n| `com.acme.shop.model.Order#getId()` | 2 | 0 | 1 | 3 | 2.0 |\\n| `com.acme.shop.service.OrderService#find(String)` | 2 | 1 | 1 | 3 | 2.0 |\\n| `com.acme.shop.service.OrderService#placeOrder(String,double)` | 2 | 6 | 1 | 8 | 2.0 |\\n| `com.acme.shop.model.Order#<init>(String,String,double)` | 1 | 0 | 1 | 6 | 1.0 |\\n| `com.acme.shop.model.Order#getAmount()` | 1 | 0 | 1 | 3 | 1.0 |\\n| `com.acme.shop.model.Order#getStatus()` | 1 | 0 | 1 | 3 | 1.0 |\\n| `com.acme.shop.model.Order#setAmount(double)` | 1 | 0 | 1 | 3 | 1.0 |\\n| `com.acme.shop.repo.OrderRepository#findById(String)` | 1 | 0 | 0 | 1 | 1.0 |\\n| `com.acme.shop.repo.OrderRepository#save(Order)` | 1 | 0 | 0 | 1 | 1.0 |\\n\\n复杂度摘要：方法数 22，均值 1.0，最大 1，>10 的 0 个，>20 的 0 个\\n\\n| 最复杂方法 | 复杂度 | 行数 | 位置 |\\n|---|---:|---:|---|\\n| `com.acme.shop.model.Order#<init>(String,String,double)` | 1 | 6 | src/main/java/com/acme/shop/model/Order.java:10 |\\n| `com.acme.shop.model.Order#getAmount()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:25 |\\n| `com.acme.shop.model.Order#getCustomerId()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:21 |\\n| `com.acme.shop.model.Order#getId()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:17 |\\n| `com.acme.shop.model.Order#getStatus()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:33 |\\n| `com.acme.shop.model.Order#setAmount(double)` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:29 |\\n| `com.acme.shop.model.Order#setStatus(String)` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:37 |\\n| `com.acme.shop.repo.InMemoryOrderRepository#findById(String)` | 1 | 4 | src/main/java/com/acme/shop/repo/InMemoryOrderRepository.java:17 |\\n| `com.acme.shop.repo.InMemoryOrderRepository#save(Order)` | 1 | 4 | src/main/java/com/acme/shop/repo/InMemoryOrderRepository.java:12 |\\n| `com.acme.shop.service.NotificationSender#notifyCreated(Order)` | 1 | 3 | src/main/java/com/acme/shop/service/NotificationSender.java:7 |\\n\\n## 7. 检查\\n\\n| 检查项 | 实际值 | 要求 | 结果 |\\n|---|---:|---|---|\\n| callsCycles | 0 | <= 3 | 通过 |\\n| typeCycles | 0 | <= 3 | 通过 |\\n| exactRatio | 1.0 | >= 0.8 | 通过 |\\n| unresolvedRefs | 2 | <= 100 | 通过 |\\n| maxComplexity | 1 | <= 25 | 通过 |\\n\\n总体：通过\\n\"\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "markdown"
+  ],
+  "out_len": 3429
+ },
+ {
+  "cmd": "report --check",
+  "rc": 0,
+  "ms": 385,
+  "stdout": "# CodeGraph 架构与质量报告\n\n- 仓库：`F:/WWProJect/临时产物/scratch/qa-cli`\n- 图谱库：`F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db`\n- 索引时间：2026-12-27T21:40:20+08:00；解析模式：auto；schema v4\n- 报告生成：2026-12-27T21:40:32+08:00（CodeGraph 静态分析，启发式口径，非运行时证明）\n\n## 1. 规模与覆盖率\n\n| 指标 | 数值 |\n|---|---:|\n| 文件 | 10（测试 2）|\n| 符号 | 44 |\n| 边 | 53 |\n| EXACT 占比 | 1.0 |\n| 未解析引用 | 2 |\n| 边分布（tier） | {EXACT=53} |\n| 边分布（resolver） | {symbol-solver=53} |\n\n## 2. 构建模块\n\n（未发现 pom.xml / build.gradle 构建文件）\n\n## 3. 包分布（Top）\n\n| 包 | 类型数 |\n|---|---:|\n| `com.acme.shop.service` | 4 |\n| `com.acme.shop.repo` | 2 |\n| `com.acme.shop.web` | 2 |\n| `com.acme.shop.model` | 1 |\n| `com.acme.shop.util` | 1 |\n\n## 4. 框架语义（Spring / JPA 注解）\n\n### 4.1 HTTP 路由（0）\n\n（未发现 @RestController/@Controller + 映射注解）\n\n### 4.2 组件与注入（0）\n\n（未发现 Spring 组件注解）\n\n### 4.3 JPA 实体（0）\n\n（未发现 @Entity/@Embeddable/@MappedSuperclass）\n\n## 5. 依赖环与死代码\n\n- 调用环（SCC）：0 个；类型依赖环：0 个\n- 死代码候选：非 public 0 个；public 3 个（public 默认不展开；启发式口径，见 dead-code 说明）\n\n## 6. 热点与复杂度\n\n| 热点方法 | fanIn | fanOut | 复杂度 | 行数 | 分数 |\n|---|---:|---:|---:|---:|---:|\n| `com.acme.shop.service.OrderService#<init>(OrderRepository,PricingCalculator,NotificationSender)` | 3 | 0 | 1 | 5 | 3.0 |\n| `com.acme.shop.model.Order#getId()` | 2 | 0 | 1 | 3 | 2.0 |\n| `com.acme.shop.service.OrderService#find(String)` | 2 | 1 | 1 | 3 | 2.0 |\n| `com.acme.shop.service.OrderService#placeOrder(String,double)` | 2 | 6 | 1 | 8 | 2.0 |\n| `com.acme.shop.model.Order#<init>(String,String,double)` | 1 | 0 | 1 | 6 | 1.0 |\n| `com.acme.shop.model.Order#getAmount()` | 1 | 0 | 1 | 3 | 1.0 |\n| `com.acme.shop.model.Order#getStatus()` | 1 | 0 | 1 | 3 | 1.0 |\n| `com.acme.shop.model.Order#setAmount(double)` | 1 | 0 | 1 | 3 | 1.0 |\n| `com.acme.shop.repo.OrderRepository#findById(String)` | 1 | 0 | 0 | 1 | 1.0 |\n| `com.acme.shop.repo.OrderRepository#save(Order)` | 1 | 0 | 0 | 1 | 1.0 |\n\n复杂度摘要：方法数 22，均值 1.0，最大 1，>10 的 0 个，>20 的 0 个\n\n| 最复杂方法 | 复杂度 | 行数 | 位置 |\n|---|---:|---:|---|\n| `com.acme.shop.model.Order#<init>(String,String,double)` | 1 | 6 | src/main/java/com/acme/shop/model/Order.java:10 |\n| `com.acme.shop.model.Order#getAmount()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:25 |\n| `com.acme.shop.model.Order#getCustomerId()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:21 |\n| `com.acme.shop.model.Order#getId()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:17 |\n| `com.acme.shop.model.Order#getStatus()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:33 |\n| `com.acme.shop.model.Order#setAmount(double)` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:29 |\n| `com.acme.shop.model.Order#setStatus(String)` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:37 |\n| `com.acme.shop.repo.InMemoryOrderRepository#findById(String)` | 1 | 4 | src/main/java/com/acme/shop/repo/InMemoryOrderRepository.java:17 |\n| `com.acme.shop.repo.InMemoryOrderRepository#save(Order)` | 1 | 4 | src/main/java/com/acme/shop/repo/InMemoryOrderRepository.java:12 |\n| `com.acme.shop.service.NotificationSender#notifyCreated(Order)` | 1 | 3 | src/main/java/com/acme/shop/service/NotificationSender.java:7 |\n\n## 7. 检查\n\n| 检查项 | 实际值 | 要求 | 结果 |\n|---|---:|---|---|\n| callsCycles | 0 | <= 3 | 通过 |\n| typeCycles | 0 | <= 3 | 通过 |\n| exactRatio | 1.0 | >= 0.8 | 通过 |\n| unresolvedRefs | 2 | <= 100 | 通过 |\n| maxComplexity | 1 | <= 25 | 通过 |\n\n总体：通过\n\r\n",
+  "stderr": "",
+  "is_json": false,
+  "json_keys": null,
+  "out_len": 3316
+ },
+ {
+  "cmd": "report --out F:/WWProJect/临时产物/scratch/qa-cli/qa-report.md --limit 20",
+  "rc": 0,
+  "ms": 368,
+  "stdout": "# CodeGraph 架构与质量报告\n\n- 仓库：`F:/WWProJect/临时产物/scratch/qa-cli`\n- 图谱库：`F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db`\n- 索引时间：2026-12-27T21:40:20+08:00；解析模式：auto；schema v4\n- 报告生成：2026-12-27T21:40:33+08:00（CodeGraph 静态分析，启发式口径，非运行时证明）\n\n## 1. 规模与覆盖率\n\n| 指标 | 数值 |\n|---|---:|\n| 文件 | 10（测试 2）|\n| 符号 | 44 |\n| 边 | 53 |\n| EXACT 占比 | 1.0 |\n| 未解析引用 | 2 |\n| 边分布（tier） | {EXACT=53} |\n| 边分布（resolver） | {symbol-solver=53} |\n\n## 2. 构建模块\n\n（未发现 pom.xml / build.gradle 构建文件）\n\n## 3. 包分布（Top）\n\n| 包 | 类型数 |\n|---|---:|\n| `com.acme.shop.service` | 4 |\n| `com.acme.shop.repo` | 2 |\n| `com.acme.shop.web` | 2 |\n| `com.acme.shop.model` | 1 |\n| `com.acme.shop.util` | 1 |\n\n## 4. 框架语义（Spring / JPA 注解）\n\n### 4.1 HTTP 路由（0）\n\n（未发现 @RestController/@Controller + 映射注解）\n\n### 4.2 组件与注入（0）\n\n（未发现 Spring 组件注解）\n\n### 4.3 JPA 实体（0）\n\n（未发现 @Entity/@Embeddable/@MappedSuperclass）\n\n## 5. 依赖环与死代码\n\n- 调用环（SCC）：0 个；类型依赖环：0 个\n- 死代码候选：非 public 0 个；public 3 个（public 默认不展开；启发式口径，见 dead-code 说明）\n\n## 6. 热点与复杂度\n\n| 热点方法 | fanIn | fanOut | 复杂度 | 行数 | 分数 |\n|---|---:|---:|---:|---:|---:|\n| `com.acme.shop.service.OrderService#<init>(OrderRepository,PricingCalculator,NotificationSender)` | 3 | 0 | 1 | 5 | 3.0 |\n| `com.acme.shop.model.Order#getId()` | 2 | 0 | 1 | 3 | 2.0 |\n| `com.acme.shop.service.OrderService#find(String)` | 2 | 1 | 1 | 3 | 2.0 |\n| `com.acme.shop.service.OrderService#placeOrder(String,double)` | 2 | 6 | 1 | 8 | 2.0 |\n| `com.acme.shop.model.Order#<init>(String,String,double)` | 1 | 0 | 1 | 6 | 1.0 |\n| `com.acme.shop.model.Order#getAmount()` | 1 | 0 | 1 | 3 | 1.0 |\n| `com.acme.shop.model.Order#getStatus()` | 1 | 0 | 1 | 3 | 1.0 |\n| `com.acme.shop.model.Order#setAmount(double)` | 1 | 0 | 1 | 3 | 1.0 |\n| `com.acme.shop.repo.OrderRepository#findById(String)` | 1 | 0 | 0 | 1 | 1.0 |\n| `com.acme.shop.repo.OrderRepository#save(Order)` | 1 | 0 | 0 | 1 | 1.0 |\n| `com.acme.shop.service.NotificationSender#notifyCreated(Order)` | 1 | 1 | 1 | 3 | 1.0 |\n| `com.acme.shop.service.PricingCalculator#calculate(Order)` | 1 | 1 | 1 | 3 | 1.0 |\n| `com.acme.shop.util.Ids#nextId()` | 1 | 0 | 1 | 3 | 1.0 |\n| `com.acme.shop.web.OrderController#<init>(OrderService)` | 1 | 0 | 1 | 3 | 1.0 |\n| `com.acme.shop.web.OrderController#createOrder(String,double)` | 1 | 1 | 1 | 3 | 1.0 |\n| `com.acme.shop.model.Order#getCustomerId()` | 0 | 0 | 1 | 3 | 0.0 |\n| `com.acme.shop.model.Order#setStatus(String)` | 0 | 0 | 1 | 3 | 0.0 |\n| `com.acme.shop.repo.InMemoryOrderRepository#findById(String)` | 0 | 0 | 1 | 4 | 0.0 |\n| `com.acme.shop.repo.InMemoryOrderRepository#save(Order)` | 0 | 1 | 1 | 4 | 0.0 |\n| `com.acme.shop.service.OrderServiceTest#shouldFindOrder()` | 0 | 5 | 1 | 5 | 0.0 |\n\n复杂度摘要：方法数 22，均值 1.0，最大 1，>10 的 0 个，>20 的 0 个\n\n| 最复杂方法 | 复杂度 | 行数 | 位置 |\n|---|---:|---:|---|\n| `com.acme.shop.model.Order#<init>(String,String,double)` | 1 | 6 | src/main/java/com/acme/shop/model/Order.java:10 |\n| `com.acme.shop.model.Order#getAmount()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:25 |\n| `com.acme.shop.model.Order#getCustomerId()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:21 |\n| `com.acme.shop.model.Order#getId()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:17 |\n| `com.acme.shop.model.Order#getStatus()` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:33 |\n| `com.acme.shop.model.Order#setAmount(double)` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:29 |\n| `com.acme.shop.model.Order#setStatus(String)` | 1 | 3 | src/main/java/com/acme/shop/model/Order.java:37 |\n| `com.acme.shop.repo.InMemoryOrderRepository#findById(String)` | 1 | 4 | src/main/java/com/acme/shop/repo/InMemoryOrderRepository.java:17 |\n| `com.acme.shop.repo.InMemoryOrderRepository#save(Order)` | 1 | 4 | src/main/java/com/acme/shop/repo/InMemoryOrderRepository.java:12 |\n| `com.acme.shop.service.NotificationSender#notifyCreated(Order)` | 1 | 3 | src/main/java/com/acme/shop/service/NotificationSender.java:7 |\n\n## 7. 检查\n\n| 检查项 | 实际值 | 要求 | 结果 |\n|---|---:|---|---|\n| callsCycles | 0 | <= 3 | 通过 |\n| typeCycles | 0 | <= 3 | ",
+  "stderr": "",
+  "is_json": false,
+  "json_keys": null,
+  "out_len": 4121
+ },
+ {
+  "cmd": "bench --tasks F:/WWProJect/JAVA-MCP/benchmarks/tasks/shop.json --runs 2 --compact",
+  "rc": 0,
+  "ms": 506,
+  "stdout": "{\n  \"version\": \"0.5.2\",\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\",\n  \"dbBytes\": 180224,\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"journalMode\": \"wal\",\n  \"graph\": {\n    \"files\": 10,\n    \"symbols\": 44,\n    \"edges\": 53,\n    \"edgesByTier\": {\n      \"EXACT\": 53\n    },\n    \"edgesByResolver\": {\n      \"symbol-solver\": 53\n    },\n    \"resolverMode\": \"auto\",\n    \"unresolvedRefs\": 2\n  },\n  \"runs\": 2,\n  \"warmup\": 1,\n  \"tokenMethod\": \"bytes/3 (与 TokenBudget 同口径的估算，非精确 tokenizer)\",\n  \"maxTokens\": 4000,\n  \"compact\": true,\n  \"tasksFile\": \"F:/WWProJect/JAVA-MCP/benchmarks/tasks/shop.json\",\n  \"tasks\": [\n    {\n      \"name\": \"explore: placeOrder (auto, limit 5)\",\n      \"tool\": \"explore\",\n      \"runs\": 2,\n      \"p50Ms\": 4.62,\n      \"p95Ms\": 5.81,\n      \"minMs\": 4.62,\n      \"maxMs\": 5.81,\n      \"avgMs\": 5.22,\n      \"bytes\": 3384,\n      \"estTokens\": 1128,\n      \"truncated\": false,\n      \"mode\": \"auto\"\n    },\n    {\n      \"name\": \"explore: com.acme.shop.service (area)\",\n      \"tool\": \"explore\",\n      \"runs\": 2,\n      \"p50Ms\": 9.15,\n      \"p95Ms\": 10.39,\n      \"minMs\": 9.15,\n      \"maxMs\": 10.39,\n      \"avgMs\": 9.77,\n      \"bytes\": 3468,\n      \"estTokens\": 1156,\n      \"truncated\": false,\n      \"mode\": \"area\"\n    },\n    {\n      \"name\": \"callers: OrderService#placeOrder (depth 2)\",\n      \"tool\": \"callers\",\n      \"runs\": 2,\n      \"p50Ms\": 1.08,\n      \"p95Ms\": 1.19,\n      \"minMs\": 1.08,\n      \"maxMs\": 1.19,\n      \"avgMs\": 1.14,\n      \"bytes\": 1806,\n      \"estTokens\": 602,\n      \"truncated\": false\n    },\n    {\n      \"name\": \"impact: PricingCalculator#calculate (depth 3)\",\n      \"tool\": \"impact\",\n      \"runs\": 2,\n      \"p50Ms\": 0.97,\n      \"p95Ms\": 0.99,\n      \"minMs\": 0.97,\n      \"maxMs\": 0.99,\n      \"avgMs\": 0.98,\n      \"bytes\": 2271,\n      \"estTokens\": 757,\n      \"truncated\": false\n    },\n    {\n      \"name\": \"affected-tests: PricingCalculator#calculate (depth 4)\",\n      \"tool\": \"affected-tests\",\n      \"runs\": 2,\n      \"p50Ms\": 1.12,\n      \"p95Ms\": 1.23,\n      \"minMs\": 1.12,\n      \"maxMs\": 1.23,\n      \"avgMs\": 1.18,\n      \"bytes\": 2517,\n      \"estTokens\": 839,\n      \"truncated\": false\n    },\n    {\n      \"name\": \"change-context: PricingCalculator.java (compact)\",\n      \"tool\": \"change-context\",\n      \"runs\": 2,\n      \"p50Ms\": 1.94,\n      \"p95Ms\": 2.34,\n      \"minMs\": 1.94,\n      \"maxMs\": 2.34,\n      \"avgMs\": 2.14,\n      \"bytes\": 4482,\n      \"estTokens\": 1494,\n      \"truncated\": false,\n      \"mode\": \"files\"\n    },\n    {\n      \"name\": \"index-status\",\n      \"tool\": \"index-status\",\n      \"runs\": 2,\n      \"p50Ms\": 6.77,\n      \"p95Ms\": 6.96,\n      \"minMs\": 6.77,\n      \"maxMs\": 6.96,\n      \"avgMs\": 6.86,\n      \"bytes\": 737,\n      \"estTokens\": 246\n    },\n    {\n      \"name\": \"stats\",\n      \"tool\": \"stats\",\n      \"runs\": 2,\n      \"p50Ms\": 0.24,\n      \"p95Ms\": 0.28,\n      \"minMs\": 0.24,\n      \"maxMs\": 0.28,\n      \"avgMs\": 0.26,\n      \"bytes\": 848,\n      \"estTokens\": 283\n    }\n  ],\n  \"total\": {\n    \"tasks\": 8,\n    \"bytes\": 19513,\n    \"estTokens\": 6505,\n    \"sumP50Ms\": 25.89\n  }\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "version",
+   "db",
+   "dbBytes",
+   "repoRoot",
+   "journalMode",
+   "graph",
+   "runs",
+   "warmup",
+   "tokenMethod",
+   "maxTokens",
+   "compact",
+   "tasksFile",
+   "tasks",
+   "total"
+  ],
+  "out_len": 3023
+ },
+ {
+  "cmd": "install --dry-run",
+  "rc": 0,
+  "ms": 98,
+  "stdout": "{\n  \"ok\": true,\n  \"client\": \"project\",\n  \"repo\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"configFile\": \"F:/WWProJect/临时产物/scratch/qa-cli/.mcp.json\",\n  \"serversKey\": \"mcpServers\",\n  \"serverName\": \"codegraph\",\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\",\n  \"dbExists\": true,\n  \"dryRun\": true,\n  \"action\": \"created\",\n  \"desiredEntry\": {\n    \"command\": \"F:/WWProJect/临时产物/tools/jdk-21.0.13.1+2/bin/java.exe\",\n    \"args\": [\n      \"-jar\",\n      \"F:/WWProJect/JAVA-MCP/target/codegraph-mcp.jar\",\n      \"mcp\",\n      \"--db\",\n      \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\"\n    ]\n  },\n  \"written\": false,\n  \"rules\": {\n    \"action\": \"skipped\",\n    \"written\": false\n  },\n  \"hint\": \"重启 MCP 客户端生效；若客户端询问是否信任项目配置，请确认。\"\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "ok",
+   "client",
+   "repo",
+   "configFile",
+   "serversKey",
+   "serverName",
+   "db",
+   "dbExists",
+   "dryRun",
+   "action",
+   "desiredEntry",
+   "written",
+   "rules",
+   "hint"
+  ],
+  "out_len": 737
+ },
+ {
+  "cmd": "install --client vscode --write-rules --dry-run",
+  "rc": 0,
+  "ms": 116,
+  "stdout": "{\n  \"ok\": true,\n  \"client\": \"vscode\",\n  \"repo\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"configFile\": \"F:/WWProJect/临时产物/scratch/qa-cli/.vscode/mcp.json\",\n  \"serversKey\": \"servers\",\n  \"serverName\": \"codegraph\",\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\",\n  \"dbExists\": true,\n  \"dryRun\": true,\n  \"action\": \"created\",\n  \"desiredEntry\": {\n    \"type\": \"stdio\",\n    \"command\": \"F:/WWProJect/临时产物/tools/jdk-21.0.13.1+2/bin/java.exe\",\n    \"args\": [\n      \"-jar\",\n      \"F:/WWProJect/JAVA-MCP/target/codegraph-mcp.jar\",\n      \"mcp\",\n      \"--db\",\n      \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\"\n    ]\n  },\n  \"written\": false,\n  \"rules\": {\n    \"target\": \"F:/WWProJect/临时产物/scratch/qa-cli/AGENTS.md\",\n    \"action\": \"created\",\n    \"written\": false\n  },\n  \"hint\": \"重启 MCP 客户端生效；若客户端询问是否信任项目配置，请确认。\"\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "ok",
+   "client",
+   "repo",
+   "configFile",
+   "serversKey",
+   "serverName",
+   "db",
+   "dbExists",
+   "dryRun",
+   "action",
+   "desiredEntry",
+   "written",
+   "rules",
+   "hint"
+  ],
+  "out_len": 821
+ },
+ {
+  "cmd": "doctor",
+  "rc": 0,
+  "ms": 370,
+  "stdout": "{\n  \"ok\": true,\n  \"version\": \"0.5.2\",\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\",\n  \"summary\": {\n    \"ok\": 10,\n    \"warn\": 2,\n    \"error\": 0\n  },\n  \"checks\": [\n    {\n      \"name\": \"java\",\n      \"level\": \"ok\",\n      \"message\": \"java 21.0.13.1（F:\\\\WWProJect\\\\临时产物\\\\tools\\\\jdk-21.0.13.1+2）\"\n    },\n    {\n      \"name\": \"os\",\n      \"level\": \"ok\",\n      \"message\": \"Windows 11 amd64\"\n    },\n    {\n      \"name\": \"jar\",\n      \"level\": \"ok\",\n      \"message\": \"fat jar: F:/WWProJect/JAVA-MCP/target/codegraph-mcp.jar\"\n    },\n    {\n      \"name\": \"db\",\n      \"level\": \"ok\",\n      \"message\": \"图谱库: F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db（180224 字节）\"\n    },\n    {\n      \"name\": \"graph\",\n      \"level\": \"ok\",\n      \"message\": \"已索引 10 文件 / 44 符号 / 53 边（schema v4）\",\n      \"details\": {\n        \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n        \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n        \"files\": 10,\n        \"symbols\": 44,\n        \"edges\": 53,\n        \"parseFailures\": 0,\n        \"unresolvedRefs\": 2,\n        \"edgesByTier\": {\n          \"EXACT\": 53\n        },\n        \"edgesByResolver\": {\n          \"symbol-solver\": 53\n        },\n        \"resolverMode\": \"auto\",\n        \"schemaVersion\": \"4\"\n      }\n    },\n    {\n      \"name\": \"coverage\",\n      \"level\": \"ok\",\n      \"message\": \"未解析引用 2 条（多为 JDK/外部依赖，属正常损耗）；边按 tier 分布 {EXACT=53}（EXACT 占比 100%，resolver {symbol-solver=53}）\",\n      \"details\": {\n        \"edgesByTier\": {\n          \"EXACT\": 53\n        },\n        \"edgesByResolver\": {\n          \"symbol-solver\": 53\n        },\n        \"resolverMode\": \"auto\",\n        \"unresolvedRefs\": 2\n      }\n    },\n    {\n      \"name\": \"freshness\",\n      \"level\": \"ok\",\n      \"message\": \"图谱与源码一致\",\n      \"details\": {\n        \"stale\": false,\n        \"pending\": {\n          \"added\": 0,\n          \"modified\": 0,\n          \"removed\": 0,\n          \"sample\": []\n        }\n      }\n    },\n    {\n      \"name\": \"indexLock\",\n      \"level\": \"ok\",\n      \"message\": \"无并发写入（索引锁空闲）\"\n    },\n    {\n      \"name\": \"journalMode\",\n      \"level\": \"ok\",\n      \"message\": \"journal_mode=wal\"\n    },\n    {\n      \"name\": \"git\",\n      \"level\": \"ok\",\n      \"message\": \"索引提交 4c6412e4d9e92be1afcc61bea8e87dd1d7021068（干净）\"\n    },\n    {\n      \"name\": \"mcpConfig\",\n      \"level\": \"warn\",\n      \"message\": \"未在仓库内发现 codegraph 的 MCP 配置（.mcp.json / .cursor/mcp.json / .vscode/mcp.json）；执行 codegraph install --repo F:/WWProJect/临时产物/scratch/qa-cli\"\n    },\n    {\n      \"name\": \"rules\",\n      \"level\": \"warn\",\n      \"message\": \"未发现 codegraph 规则段；可执行 codegraph install --write-rules 写入 AGENTS.md/CLAUDE.md\"\n    }\n  ],\n  \"hint\": \"没有阻塞性问题；warn 条目建议逐项处理（多数可通过 codegraph install / sync 解决）。\"\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "ok",
+   "version",
+   "repoRoot",
+   "db",
+   "summary",
+   "checks",
+   "hint"
+  ],
+  "out_len": 2705
+ },
+ {
+  "cmd": "sync",
+  "rc": 0,
+  "ms": 345,
+  "stdout": "{\n  \"synced\": false,\n  \"reason\": \"up-to-date\",\n  \"filesIndexed\": 0,\n  \"filesUnchanged\": 0,\n  \"filesRemoved\": 0,\n  \"parseFailures\": 0,\n  \"durationMs\": 0,\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"indexedAt\": \"2026-12-27T21:40:20+08:00\",\n  \"stale\": false,\n  \"journalMode\": \"wal\"\n}\r\n",
+  "stderr": "",
+  "is_json": true,
+  "json_keys": [
+   "synced",
+   "reason",
+   "filesIndexed",
+   "filesUnchanged",
+   "filesRemoved",
+   "parseFailures",
+   "durationMs",
+   "repoRoot",
+   "indexedAt",
+   "stale",
+   "journalMode"
+  ],
+  "out_len": 291
+ },
+ {
+  "cmd": "watch --interval 300 --max-polls 2",
+  "rc": 0,
+  "ms": 658,
+  "stdout": "",
+  "stderr": "",
+  "is_json": false,
+  "json_keys": null,
+  "out_len": 0
+ }
+]

@@ -1,0 +1,1007 @@
+{
+  "offline": {
+    "title": "CodeGraph MCP — 让 AI 真正读懂你的 Java 仓库",
+    "ready": "complete",
+    "badge": "内置演示（API 未连接）",
+    "badgeClass": "live-badge demo",
+    "nodes": 13,
+    "edges": 12,
+    "stats": [
+      "symbol-solver",
+      "53 / 53",
+      "2",
+      "0.81 s"
+    ],
+    "modeNote": "启发式 + Symbol Solver",
+    "inspectorName": "placeOrder",
+    "initialError": [
+      "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+      "LOG: Failed to load resource: net::ERR_FAILED"
+    ],
+    "modes": {
+      "jdt": {
+        "active": "jdt",
+        "resolver": "jdt",
+        "exact": "53 / 53",
+        "unres": "2",
+        "note": "Eclipse JDT 绑定解析"
+      },
+      "scip": {
+        "active": "scip",
+        "resolver": "scip",
+        "exact": "53 / 53",
+        "unres": "0",
+        "note": "导入 scip-java 索引"
+      },
+      "auto": {
+        "active": "auto",
+        "resolver": "symbol-solver",
+        "exact": "53 / 53",
+        "unres": "2",
+        "note": "启发式 + Symbol Solver"
+      }
+    },
+    "filters": [
+      {
+        "kind": "CALLS",
+        "pressed": "false",
+        "off": 9
+      },
+      {
+        "kind": "DISPATCHES_TO",
+        "pressed": "false",
+        "off": 1
+      },
+      {
+        "kind": "IMPLEMENTS",
+        "pressed": "false",
+        "off": 1
+      },
+      {
+        "kind": "REFERENCES_TYPE",
+        "pressed": "false",
+        "off": 1
+      }
+    ],
+    "nodeClick": {
+      "found": true,
+      "label": "METHOD OrderService#placeOrder",
+      "name": "placeOrder",
+      "sections": [
+        5,
+        2
+      ],
+      "hasSource": true,
+      "hasExpand": false
+    },
+    "relClick": {
+      "found": true,
+      "before": "placeOrder",
+      "after": "nextId"
+    },
+    "expand": {
+      "found": false
+    },
+    "clearSel": {
+      "found": true,
+      "name": "仓库概览",
+      "ov": true
+    },
+    "ovJump": {
+      "found": true,
+      "name": "shouldCreateOrder",
+      "key": "com.acme.shop.web.OrderControllerTest#shouldCreateOrder()"
+    },
+    "tabs": [
+      {
+        "tab": "cli",
+        "panel": "cli",
+        "len": 374,
+        "activeCount": 1
+      },
+      {
+        "tab": "json",
+        "panel": "json",
+        "len": 332,
+        "activeCount": 1
+      },
+      {
+        "tab": "scip",
+        "panel": "scip",
+        "len": 513,
+        "activeCount": 1
+      }
+    ],
+    "copy": {
+      "before": "复制",
+      "after": "复制",
+      "hasClipboard": true
+    },
+    "queryDefault": {
+      "badge": "内置演示（API 未连接）",
+      "name": "尚未连上线上后端",
+      "text": "免费云实例闲置休眠后首次唤醒通常需要 30–60 秒。请点击下方重试，或确认 meta[name=\"codegraph-api\"] 指向后端地址。",
+      "nodes": 13,
+      "depth": "depth 2 · limit 8"
+    },
+    "actions": {
+      "callers": {
+        "text": "未连上线上后端，请稍候点击「连接/重试 API」。",
+        "items": 0
+      }
+    },
+    "viewports": {
+      "375": {
+        "scrollW": 375,
+        "clientW": 375,
+        "scrollH": 8361,
+        "overflow": false,
+        "wideElements": [
+          {
+            "tag": "CODE",
+            "cls": "",
+            "right": 598,
+            "left": 39
+          },
+          {
+            "tag": "SPAN",
+            "cls": "s",
+            "right": 440,
+            "left": 299
+          },
+          {
+            "tag": "SPAN",
+            "cls": "s",
+            "right": 538,
+            "left": 79
+          },
+          {
+            "tag": "SPAN",
+            "cls": "p",
+            "right": 585,
+            "left": 356
+          },
+          {
+            "tag": "SPAN",
+            "cls": "p",
+            "right": 382,
+            "left": 322
+          },
+          {
+            "tag": "SPAN",
+            "cls": "c",
+            "right": 516,
+            "left": 39
+          },
+          {
+            "tag": "SPAN",
+            "cls": "fl",
+            "right": 551,
+            "left": 187
+          }
+        ],
+        "graphBox": {
+          "w": 337,
+          "h": 430
+        }
+      },
+      "768": {
+        "scrollW": 768,
+        "clientW": 768,
+        "scrollH": 6661,
+        "overflow": false,
+        "wideElements": [],
+        "graphBox": {
+          "w": 710,
+          "h": 470
+        }
+      },
+      "1440": {
+        "scrollW": 1440,
+        "clientW": 1440,
+        "scrollH": 4904,
+        "overflow": false,
+        "wideElements": [],
+        "graphBox": {
+          "w": 806,
+          "h": 560
+        }
+      }
+    },
+    "errors": [
+      "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+      "LOG: Failed to load resource: net::ERR_FAILED",
+      "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+      "LOG: Failed to load resource: net::ERR_FAILED",
+      "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+      "LOG: Failed to load resource: net::ERR_FAILED"
+    ]
+  },
+  "online": {
+    "title": "CodeGraph MCP — 让 AI 真正读懂你的 Java 仓库",
+    "ready": "complete",
+    "badge": "在线图谱 · REST API",
+    "badgeClass": "live-badge online",
+    "nodes": 9,
+    "edges": 8,
+    "stats": [
+      "auto",
+      "53 / 53",
+      "2",
+      "10 files"
+    ],
+    "modeNote": "线上 REST API · SQLite 实时查询",
+    "inspectorName": "placeOrder",
+    "initialError": [],
+    "modes": {
+      "jdt": {
+        "active": "jdt",
+        "resolver": "jdt",
+        "exact": "53 / 53",
+        "unres": "2",
+        "note": "Eclipse JDT 绑定解析"
+      },
+      "scip": {
+        "active": "scip",
+        "resolver": "scip",
+        "exact": "53 / 53",
+        "unres": "0",
+        "note": "导入 scip-java 索引"
+      },
+      "auto": {
+        "active": "auto",
+        "resolver": "symbol-solver",
+        "exact": "53 / 53",
+        "unres": "2",
+        "note": "启发式 + Symbol Solver"
+      }
+    },
+    "filters": [
+      {
+        "kind": "CALLS",
+        "pressed": "false",
+        "off": 8
+      }
+    ],
+    "nodeClick": {
+      "found": true,
+      "label": "METHOD OrderService#placeOrder",
+      "name": "placeOrder",
+      "sections": [
+        6,
+        2
+      ],
+      "hasSource": true,
+      "hasExpand": true
+    },
+    "relClick": {
+      "found": true,
+      "before": "placeOrder",
+      "after": "nextId"
+    },
+    "expand": {
+      "found": true,
+      "name": "nextId"
+    },
+    "clearSel": {
+      "found": true,
+      "name": "仓库概览",
+      "ov": true
+    },
+    "ovJump": {
+      "found": true,
+      "name": "placeOrder",
+      "key": "com.acme.shop.service.OrderService#placeOrder(String,double)"
+    },
+    "tabs": [
+      {
+        "tab": "cli",
+        "panel": "cli",
+        "len": 374,
+        "activeCount": 1
+      },
+      {
+        "tab": "json",
+        "panel": "json",
+        "len": 332,
+        "activeCount": 1
+      },
+      {
+        "tab": "scip",
+        "panel": "scip",
+        "len": 513,
+        "activeCount": 1
+      }
+    ],
+    "copy": {
+      "before": "复制",
+      "after": "复制",
+      "hasClipboard": true
+    },
+    "queryDefault": {
+      "badge": "在线图谱 · REST API",
+      "name": "nextId",
+      "nodes": 2,
+      "depth": "LIVE · 2 nodes · 1 edges"
+    },
+    "actions": {
+      "callers": {
+        "name": "nextId()",
+        "text": "找到 3 个调用方（含间接调用）（点击条目可展开对应图谱子图）：",
+        "items": 3,
+        "first": "placeOrder"
+      },
+      "impact": {
+        "name": "nextId()",
+        "text": "影响 3 个内部符号（点击条目可展开对应图谱子图）：",
+        "items": 3,
+        "first": "placeOrder"
+      },
+      "affected-tests": {
+        "name": "nextId()",
+        "text": "建议运行 2 个测试 · runAllFallback=true（点击条目可展开对应图谱子图）：",
+        "items": 2,
+        "first": "shouldPlaceOrder"
+      }
+    },
+    "queryEdge": {
+      "(empty)": {
+        "name": "placeOrder",
+        "items": 8,
+        "nodes": 9
+      },
+      "nonexistent_xyz_999": {
+        "name": "nonexistent_xyz_999",
+        "text": "没有匹配的符号。请尝试更精确的类名/方法名关键字；图谱中的类型示例: com.acme.shop.model.Order, com.acme.shop.repo.InMemoryOrderRepository, com.acme.shop.repo.OrderRepository",
+        "items": 0,
+        "nodes": 9
+      },
+      "<script>alert(1)</script>": {
+        "name": "<script>alert(1)</script>",
+        "text": "没有匹配的符号。请尝试更精确的类名/方法名关键字；图谱中的类型示例: com.acme.shop.model.Order, com.acme.shop.repo.InMemoryOrderRepository, com.acme.shop.repo.OrderRepository",
+        "items": 0,
+        "nodes": 9
+      },
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": {
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "text": "没有匹配的符号。请尝试更精确的类名/方法名关键字；图谱中的类型示例: com.acme.shop.model.Order, com.acme.shop.repo.InMemoryOrderRepository, com.acme.shop.repo.OrderRepository",
+        "items": 0,
+        "nodes": 9
+      }
+    },
+    "liveSymClick": {
+      "found": false
+    },
+    "liveSymAfter": {
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "nodes": 9,
+      "depth": "LIVE · 9 nodes · 8 edges"
+    },
+    "liveBack": {
+      "found": true,
+      "name": "placeOrder"
+    },
+    "retryBadge": "在线图谱 · REST API",
+    "viewports": {
+      "375": {
+        "scrollW": 375,
+        "clientW": 375,
+        "scrollH": 8673,
+        "overflow": false,
+        "wideElements": [
+          {
+            "tag": "CODE",
+            "cls": "",
+            "right": 598,
+            "left": 39
+          },
+          {
+            "tag": "SPAN",
+            "cls": "s",
+            "right": 440,
+            "left": 299
+          },
+          {
+            "tag": "SPAN",
+            "cls": "s",
+            "right": 538,
+            "left": 79
+          },
+          {
+            "tag": "SPAN",
+            "cls": "p",
+            "right": 585,
+            "left": 356
+          },
+          {
+            "tag": "SPAN",
+            "cls": "p",
+            "right": 382,
+            "left": 322
+          },
+          {
+            "tag": "SPAN",
+            "cls": "c",
+            "right": 516,
+            "left": 39
+          },
+          {
+            "tag": "SPAN",
+            "cls": "fl",
+            "right": 551,
+            "left": 187
+          }
+        ],
+        "graphBox": {
+          "w": 337,
+          "h": 430
+        }
+      },
+      "768": {
+        "scrollW": 768,
+        "clientW": 768,
+        "scrollH": 6804,
+        "overflow": false,
+        "wideElements": [],
+        "graphBox": {
+          "w": 710,
+          "h": 470
+        }
+      },
+      "1440": {
+        "scrollW": 1440,
+        "clientW": 1440,
+        "scrollH": 4883,
+        "overflow": false,
+        "wideElements": [],
+        "graphBox": {
+          "w": 806,
+          "h": 560
+        }
+      }
+    },
+    "errors": []
+  },
+  "badapi": {
+    "title": "CodeGraph MCP — 让 AI 真正读懂你的 Java 仓库",
+    "ready": "complete",
+    "badge": "内置演示（API 未连接）",
+    "badgeClass": "live-badge demo",
+    "nodes": 13,
+    "edges": 12,
+    "stats": [
+      "symbol-solver",
+      "53 / 53",
+      "2",
+      "0.81 s"
+    ],
+    "modeNote": "启发式 + Symbol Solver",
+    "inspectorName": "placeOrder",
+    "initialError": [
+      "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED"
+    ],
+    "modes": {
+      "jdt": {
+        "active": "jdt",
+        "resolver": "jdt",
+        "exact": "53 / 53",
+        "unres": "2",
+        "note": "Eclipse JDT 绑定解析"
+      },
+      "scip": {
+        "active": "scip",
+        "resolver": "scip",
+        "exact": "53 / 53",
+        "unres": "0",
+        "note": "导入 scip-java 索引"
+      },
+      "auto": {
+        "active": "auto",
+        "resolver": "symbol-solver",
+        "exact": "53 / 53",
+        "unres": "2",
+        "note": "启发式 + Symbol Solver"
+      }
+    },
+    "filters": [
+      {
+        "kind": "CALLS",
+        "pressed": "false",
+        "off": 9
+      },
+      {
+        "kind": "DISPATCHES_TO",
+        "pressed": "false",
+        "off": 1
+      },
+      {
+        "kind": "IMPLEMENTS",
+        "pressed": "false",
+        "off": 1
+      },
+      {
+        "kind": "REFERENCES_TYPE",
+        "pressed": "false",
+        "off": 1
+      }
+    ],
+    "nodeClick": {
+      "found": true,
+      "label": "METHOD OrderService#placeOrder",
+      "name": "placeOrder",
+      "sections": [
+        5,
+        2
+      ],
+      "hasSource": true,
+      "hasExpand": false
+    },
+    "relClick": {
+      "found": true,
+      "before": "placeOrder",
+      "after": "nextId"
+    },
+    "expand": {
+      "found": false
+    },
+    "clearSel": {
+      "found": true,
+      "name": "仓库概览",
+      "ov": true
+    },
+    "ovJump": {
+      "found": true,
+      "name": "shouldCreateOrder",
+      "key": "com.acme.shop.web.OrderControllerTest#shouldCreateOrder()"
+    },
+    "tabs": [
+      {
+        "tab": "cli",
+        "panel": "cli",
+        "len": 374,
+        "activeCount": 1
+      },
+      {
+        "tab": "json",
+        "panel": "json",
+        "len": 332,
+        "activeCount": 1
+      },
+      {
+        "tab": "scip",
+        "panel": "scip",
+        "len": 513,
+        "activeCount": 1
+      }
+    ],
+    "copy": {
+      "before": "复制",
+      "after": "复制",
+      "hasClipboard": true
+    },
+    "queryDefault": {
+      "badge": "内置演示（API 未连接）",
+      "name": "尚未连上线上后端",
+      "text": "免费云实例闲置休眠后首次唤醒通常需要 30–60 秒。请点击下方重试，或确认 meta[name=\"codegraph-api\"] 指向后端地址。",
+      "nodes": 13,
+      "depth": "depth 2 · limit 8"
+    },
+    "actions": {
+      "callers": {
+        "text": "未连上线上后端，请稍候点击「连接/重试 API」。",
+        "items": 0
+      },
+      "impact": {
+        "text": "未连上线上后端，请稍候点击「连接/重试 API」。",
+        "items": 0
+      },
+      "affected-tests": {
+        "text": "未连上线上后端，请稍候点击「连接/重试 API」。",
+        "items": 0
+      }
+    },
+    "queryEdge": {
+      "(empty)": {
+        "name": "尚未连上线上后端",
+        "text": "免费云实例闲置休眠后首次唤醒通常需要 30–60 秒。请点击下方重试，或确认 meta[name=\"codegraph-api\"] 指向后端地址。",
+        "items": 0,
+        "nodes": 13
+      },
+      "nonexistent_xyz_999": {
+        "name": "尚未连上线上后端",
+        "text": "免费云实例闲置休眠后首次唤醒通常需要 30–60 秒。请点击下方重试，或确认 meta[name=\"codegraph-api\"] 指向后端地址。",
+        "items": 0,
+        "nodes": 13
+      },
+      "<script>alert(1)</script>": {
+        "name": "尚未连上线上后端",
+        "text": "免费云实例闲置休眠后首次唤醒通常需要 30–60 秒。请点击下方重试，或确认 meta[name=\"codegraph-api\"] 指向后端地址。",
+        "items": 0,
+        "nodes": 13
+      },
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": {
+        "name": "尚未连上线上后端",
+        "text": "免费云实例闲置休眠后首次唤醒通常需要 30–60 秒。请点击下方重试，或确认 meta[name=\"codegraph-api\"] 指向后端地址。",
+        "items": 0,
+        "nodes": 13
+      }
+    },
+    "liveSymClick": {
+      "found": false
+    },
+    "liveSymAfter": {
+      "name": "尚未连上线上后端",
+      "nodes": 13,
+      "depth": "depth 2 · limit 8"
+    },
+    "liveBack": {
+      "found": false
+    },
+    "retryBadge": "内置演示（API 未连接）",
+    "viewports": {
+      "375": {
+        "scrollW": 375,
+        "clientW": 375,
+        "scrollH": 8463,
+        "overflow": false,
+        "wideElements": [
+          {
+            "tag": "CODE",
+            "cls": "",
+            "right": 598,
+            "left": 39
+          },
+          {
+            "tag": "SPAN",
+            "cls": "s",
+            "right": 440,
+            "left": 299
+          },
+          {
+            "tag": "SPAN",
+            "cls": "s",
+            "right": 538,
+            "left": 79
+          },
+          {
+            "tag": "SPAN",
+            "cls": "p",
+            "right": 585,
+            "left": 356
+          },
+          {
+            "tag": "SPAN",
+            "cls": "p",
+            "right": 382,
+            "left": 322
+          },
+          {
+            "tag": "SPAN",
+            "cls": "c",
+            "right": 516,
+            "left": 39
+          },
+          {
+            "tag": "SPAN",
+            "cls": "fl",
+            "right": 551,
+            "left": 187
+          }
+        ],
+        "graphBox": {
+          "w": 337,
+          "h": 430
+        }
+      },
+      "768": {
+        "scrollW": 768,
+        "clientW": 768,
+        "scrollH": 6741,
+        "overflow": false,
+        "wideElements": [],
+        "graphBox": {
+          "w": 710,
+          "h": 470
+        }
+      },
+      "1440": {
+        "scrollW": 1440,
+        "clientW": 1440,
+        "scrollH": 4904,
+        "overflow": false,
+        "wideElements": [],
+        "graphBox": {
+          "w": 806,
+          "h": 560
+        }
+      }
+    },
+    "errors": [
+      "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+      "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED"
+    ]
+  },
+  "static-snapshot": {
+    "title": "CodeGraph MCP — 让 AI 真正读懂你的 Java 仓库",
+    "ready": "complete",
+    "badge": "在线图谱数据 · 快照模式",
+    "badgeClass": "live-badge online",
+    "nodes": 14,
+    "edges": 13,
+    "stats": [
+      "auto",
+      "53 / 53",
+      "2",
+      "10 files"
+    ],
+    "modeNote": "SQLite 图谱快照 · 浏览器本地实时计算",
+    "inspectorName": "placeOrder",
+    "initialError": [
+      "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+      "LOG: Failed to load resource: net::ERR_FAILED"
+    ],
+    "modes": {
+      "jdt": {
+        "active": "jdt",
+        "resolver": "jdt",
+        "exact": "53 / 53",
+        "unres": "2",
+        "note": "Eclipse JDT 绑定解析"
+      },
+      "scip": {
+        "active": "scip",
+        "resolver": "scip",
+        "exact": "53 / 53",
+        "unres": "0",
+        "note": "导入 scip-java 索引"
+      },
+      "auto": {
+        "active": "auto",
+        "resolver": "symbol-solver",
+        "exact": "53 / 53",
+        "unres": "2",
+        "note": "启发式 + Symbol Solver"
+      }
+    },
+    "filters": [
+      {
+        "kind": "CALLS",
+        "pressed": "false",
+        "off": 13
+      }
+    ],
+    "nodeClick": {
+      "found": true,
+      "label": "METHOD OrderService#placeOrder",
+      "name": "placeOrder",
+      "sections": [
+        6,
+        2
+      ],
+      "hasSource": true,
+      "hasExpand": true
+    },
+    "relClick": {
+      "found": true,
+      "before": "placeOrder",
+      "after": "nextId"
+    },
+    "expand": {
+      "found": true,
+      "name": "nextId"
+    },
+    "clearSel": {
+      "found": true,
+      "name": "仓库概览",
+      "ov": true
+    },
+    "ovJump": {
+      "found": true,
+      "name": "nextId",
+      "key": "com.acme.shop.util.Ids#nextId()"
+    },
+    "tabs": [
+      {
+        "tab": "cli",
+        "panel": "cli",
+        "len": 374,
+        "activeCount": 1
+      },
+      {
+        "tab": "json",
+        "panel": "json",
+        "len": 332,
+        "activeCount": 1
+      },
+      {
+        "tab": "scip",
+        "panel": "scip",
+        "len": 513,
+        "activeCount": 1
+      }
+    ],
+    "copy": {
+      "before": "复制",
+      "after": "复制",
+      "hasClipboard": true
+    },
+    "queryDefault": {
+      "badge": "在线图谱数据 · 快照模式",
+      "name": "nextId",
+      "nodes": 2,
+      "depth": "SNAPSHOT · 2 nodes · 1 edges"
+    },
+    "actions": {
+      "callers": {
+        "name": "nextId()",
+        "text": "快照中直接/间接调用方共 3 个符号（点击条目可展开子图）：",
+        "items": 3,
+        "first": "placeOrder"
+      },
+      "impact": {
+        "name": "nextId()",
+        "text": "快照中影响 3 个内部符号（点击条目可展开子图）：",
+        "items": 3,
+        "first": "placeOrder"
+      },
+      "affected-tests": {
+        "name": "nextId()",
+        "text": "建议运行 2 个测试方法（点击条目可展开子图）：",
+        "items": 2,
+        "first": "shouldPlaceOrder"
+      }
+    },
+    "queryEdge": {
+      "(empty)": {
+        "name": "placeOrder",
+        "items": 8,
+        "nodes": 14
+      },
+      "nonexistent_xyz_999": {
+        "name": "nonexistent_xyz_999",
+        "text": "图谱快照中没有匹配的符号。试试 placeOrder、createOrder、calculate、OrderService 或 save。",
+        "items": 0,
+        "nodes": 14
+      },
+      "<script>alert(1)</script>": {
+        "name": "<script>alert(1)</script>",
+        "text": "图谱快照中没有匹配的符号。试试 placeOrder、createOrder、calculate、OrderService 或 save。",
+        "items": 0,
+        "nodes": 14
+      },
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx": {
+        "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "text": "图谱快照中没有匹配的符号。试试 placeOrder、createOrder、calculate、OrderService 或 save。",
+        "items": 0,
+        "nodes": 14
+      }
+    },
+    "liveSymClick": {
+      "found": false
+    },
+    "liveSymAfter": {
+      "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "nodes": 14,
+      "depth": "SNAPSHOT · 14 nodes · 13 edges"
+    },
+    "liveBack": {
+      "found": true,
+      "name": "placeOrder"
+    },
+    "retryBadge": "内置演示（API 未连接）",
+    "viewports": {
+      "375": {
+        "scrollW": 375,
+        "clientW": 375,
+        "scrollH": 9110,
+        "overflow": false,
+        "wideElements": [
+          {
+            "tag": "CODE",
+            "cls": "",
+            "right": 598,
+            "left": 39
+          },
+          {
+            "tag": "SPAN",
+            "cls": "s",
+            "right": 440,
+            "left": 299
+          },
+          {
+            "tag": "SPAN",
+            "cls": "s",
+            "right": 538,
+            "left": 79
+          },
+          {
+            "tag": "SPAN",
+            "cls": "p",
+            "right": 585,
+            "left": 356
+          },
+          {
+            "tag": "SPAN",
+            "cls": "p",
+            "right": 382,
+            "left": 322
+          },
+          {
+            "tag": "SPAN",
+            "cls": "c",
+            "right": 516,
+            "left": 39
+          },
+          {
+            "tag": "SPAN",
+            "cls": "fl",
+            "right": 551,
+            "left": 187
+          }
+        ],
+        "graphBox": {
+          "w": 337,
+          "h": 430
+        }
+      },
+      "768": {
+        "scrollW": 768,
+        "clientW": 768,
+        "scrollH": 7334,
+        "overflow": false,
+        "wideElements": [],
+        "graphBox": {
+          "w": 710,
+          "h": 470
+        }
+      },
+      "1440": {
+        "scrollW": 1440,
+        "clientW": 1440,
+        "scrollH": 4904,
+        "overflow": false,
+        "wideElements": [],
+        "graphBox": {
+          "w": 806,
+          "h": 560
+        }
+      }
+    },
+    "errors": [
+      "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+      "LOG: Failed to load resource: net::ERR_FAILED",
+      "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+      "LOG: Failed to load resource: net::ERR_FAILED"
+    ]
+  },
+  "__allErrors": [
+    "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+    "LOG: Failed to load resource: net::ERR_FAILED",
+    "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+    "LOG: Failed to load resource: net::ERR_FAILED",
+    "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+    "LOG: Failed to load resource: net::ERR_FAILED",
+    "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "LOG: Failed to load resource: net::ERR_CONNECTION_REFUSED",
+    "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+    "LOG: Failed to load resource: net::ERR_FAILED",
+    "LOG: Access to fetch at 'file:///F:/api/health' from origin 'null' has been blocked by CORS policy: Cross origin requests are only supported for protocol schemes: chrome-experimental-site-token-provider, chrome-extension, chrome-untrusted, data, edge, http, https, isolated-app.",
+    "LOG: Failed to load resource: net::ERR_FAILED"
+  ]
+}

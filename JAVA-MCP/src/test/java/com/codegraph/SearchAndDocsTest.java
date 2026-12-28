@@ -1,0 +1,169 @@
+package com.codegraph;
+
+import com.codegraph.analysis.AnalysisService;
+import com.codegraph.graph.Database;
+import com.codegraph.graph.GraphQueryService;
+import com.codegraph.graph.GraphStore;
+import com.codegraph.indexer.ProjectIndexer;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * v0.6.0 B3 回归：Schema v5 FTS 检索（M-1）、Javadoc/Markdown 文档节点（M-2）、
+ * memory/ADR（M-3）与外部父类型记录（M-9）。
+ */
+class SearchAndDocsTest {
+
+    @TempDir
+    Path tmp;
+
+    private Path writeDemoRepo() throws Exception {
+        Path repo = tmp.resolve("demo");
+        Path src = Files.createDirectories(repo.resolve("src/main/java/demo"));
+        Files.writeString(src.resolve("Pricing.java"), """
+                package demo;
+
+                /** Calculates the final price including tax and rounding rules. */
+                public class Pricing {
+                    /** Applies the tax rate for a given amount. */
+                    public double applyTax(double amount) {
+                        return amount * 1.1;
+                    }
+                }
+                """, StandardCharsets.UTF_8);
+        Files.writeString(src.resolve("MyJpaRepo.java"), """
+                package demo;
+
+                import org.springframework.data.jpa.repository.JpaRepository;
+
+                public interface MyJpaRepo extends JpaRepository<Pricing, Long> {
+                    Pricing applyTax(double amount);
+                }
+                """, StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("README.md"), """
+                # Demo Architecture
+
+                The pricing flow is handled by Pricing.applyTax; see architecture notes for details about rounding.
+                """, StandardCharsets.UTF_8);
+        return repo;
+    }
+
+    private Path index(Path repo) throws Exception {
+        Path dbFile = tmp.resolve("graph-" + System.nanoTime() + ".db");
+        new ProjectIndexer().index(repo, dbFile, false);
+        return dbFile;
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ftsModeSearchesIdentifiersAndJavadoc() throws Exception {
+        Path repo = writeDemoRepo();
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphStore store = new GraphStore(d);
+            GraphQueryService svc = new GraphQueryService(store, dbFile.toString());
+            Map<String, Object> r = svc.explore("applyTax", 5, false, "brief", "fts", 0, false);
+            List<Map<String, Object>> matches = (List<Map<String, Object>>) r.get("matches");
+            assertFalse(matches.isEmpty(), r.toString());
+            assertTrue(matches.stream().anyMatch(m -> String.valueOf(m.get("key")).contains("applyTax")), matches.toString());
+
+            Map<String, Object> byDoc = svc.explore("calculates", 5, false, "brief", "fts", 0, false);
+            List<Map<String, Object>> docMatches = (List<Map<String, Object>>) byDoc.get("matches");
+            assertTrue(docMatches.stream().anyMatch(m -> String.valueOf(m.get("key")).contains("Pricing")),
+                    "FTS 应能按 Javadoc 命中类: " + docMatches);
+            assertEquals("fts", byDoc.get("mode"));
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void docsModeReturnsMarkdownAndJavadocWithSymbolLinks() throws Exception {
+        Path repo = writeDemoRepo();
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphStore store = new GraphStore(d);
+            GraphQueryService svc = new GraphQueryService(store, dbFile.toString());
+            Map<String, Object> md = svc.explore("architecture", 5, false, "brief", "docs", 0, false);
+            List<Map<String, Object>> docs = (List<Map<String, Object>>) md.get("documents");
+            assertFalse(docs.isEmpty(), md.toString());
+            Map<String, Object> first = docs.get(0);
+            assertEquals("markdown", first.get("kind"));
+            assertTrue(String.valueOf(first.get("file")).endsWith("README.md"));
+            assertNotNull(first.get("symbolKey"), "Markdown 应关联到内容中出现的仓库类型: " + first);
+
+            Map<String, Object> jd = svc.explore("rounding", 5, false, "brief", "docs", 0, false);
+            List<Map<String, Object>> jdocs = (List<Map<String, Object>>) jd.get("documents");
+            assertTrue(jdocs.stream().anyMatch(x -> "javadoc".equals(x.get("kind"))), jdocs.toString());
+
+            Map<String, Integer> counts = store.documentCounts();
+            assertTrue(((Number) counts.getOrDefault("javadoc", 0)).intValue() >= 2, counts.toString());
+            assertTrue(((Number) counts.getOrDefault("markdown", 0)).intValue() >= 1, counts.toString());
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void externalParentsAreRecordedAndOverviewSummarizes() throws Exception {
+        Path repo = writeDemoRepo();
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphStore store = new GraphStore(d);
+            GraphQueryService svc = new GraphQueryService(store, dbFile.toString());
+            @SuppressWarnings("unchecked")
+            Map<String, Object> ext = (Map<String, Object>) svc.stats().get("externalParents");
+            assertTrue(((Number) ext.get("count")).intValue() >= 1, ext.toString());
+            assertTrue(String.valueOf(ext.get("byParent")).contains("JpaRepository"), ext.toString());
+
+            Map<String, Object> ov = new AnalysisService(store, dbFile.toString()).overview(10);
+            assertTrue(ov.containsKey("documents"), "overview 应含 documents");
+            assertTrue(ov.containsKey("externalParents"), "overview 应含 externalParents");
+        }
+    }
+
+    @Test
+    void memoryAdrCliCreatesIndexesAndSearches() throws Exception {
+        Path repo = writeDemoRepo();
+        Path dbFile = index(repo);
+        String out = runMain("memory", "add", "Use tax rounding rule", "--content",
+                "We decided to round tax to two decimals in pricing flows.", "--symbols", "demo.Pricing", "--repo", repo.toString(), "--db", dbFile.toString());
+        assertTrue(out.contains("\"action\": \"created\""), out);
+        Path adr = repo.resolve(".codegraph/adr/0001-use-tax-rounding-rule.md");
+        assertTrue(Files.isRegularFile(adr), "ADR 文件应写入仓库内 .codegraph/adr: " + adr);
+
+        String list = runMain("memory", "list", "--repo", repo.toString(), "--db", dbFile.toString());
+        assertTrue(list.contains("Use tax rounding rule"), list);
+        String show = runMain("memory", "show", "0001", "--repo", repo.toString(), "--db", dbFile.toString());
+        assertTrue(show.contains("round tax"), show);
+        String search = runMain("memory", "search", "rounding", "--repo", repo.toString(), "--db", dbFile.toString());
+        assertTrue(search.contains("adr:") || search.contains("0001"), search);
+        try (Database d = Database.open(dbFile)) {
+            assertTrue(new GraphStore(d).documentCounts().getOrDefault("adr", 0) >= 1);
+        }
+    }
+
+    private static String runMain(String... args) throws Exception {
+        PrintStream old = System.out;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        try {
+            System.setOut(new PrintStream(buf, true, StandardCharsets.UTF_8));
+            int rc = Main.run(args);
+            assertEquals(0, rc, "command rc: " + String.join(" ", args));
+        } finally {
+            System.setOut(old);
+        }
+        return buf.toString(StandardCharsets.UTF_8);
+    }
+}

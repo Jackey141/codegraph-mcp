@@ -1,0 +1,474 @@
+package com.codegraph.graph;
+
+import com.codegraph.util.Json;
+import com.codegraph.util.MiniJson;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+
+/**
+ * v0.7.1 / v0.7.2：多仓 workspace 清单（{@code <root>/.codegraph/workspace.json}）。
+ *
+ * <p>格式：{@code {"version":1,"repos":[{"name":"liba","path":"liba"}, ...],"exclude":["appb/src/.../Util.java"]}}。
+ * 清单描述「同一父目录下有哪些仓库」以及需要排除的文件模式（glob，相对 workspace 根，例如 appb 下的全部文件或任意目录下的 Util.java）；
+ * 索引对父目录执行一次（跨仓调用在同一个图谱内解析），存在清单时只索引清单内仓库。
+ * 同时提供索引元数据（meta）读写与摘要：{@code workspace_manifest / workspace_repos / workspace_excludes /
+ * workspace_conflict_count / workspace_conflicts}。
+ */
+public final class Workspace {
+
+    private Workspace() {
+    }
+
+    public static final String MANIFEST_REL = ".codegraph/workspace.json";
+    public static final String META_MANIFEST = "workspace_manifest";
+    public static final String META_REPOS = "workspace_repos";
+    public static final String META_EXCLUDES = "workspace_excludes";
+    public static final String META_CONFLICTS = "workspace_conflicts";
+    public static final String META_CONFLICT_COUNT = "workspace_conflict_count";
+    /** v0.7.3：跨仓冲突符号的命名空间隔离结果（{@code {"count":N,"items":[{key,repo,scoped}]}}）。 */
+    public static final String META_SCOPE = "workspace_scope";
+    /** v0.7.3：隔离决策签名（全量隔离条目；用于增量索引时判断是否需要自动全量重建）。 */
+    public static final String META_SCOPE_SIG = "workspace_scope_sig";
+
+    private static final Set<String> SKIP_DIRS = Set.of(
+            ".git", ".codegraph", ".idea", ".vscode", "target", "build", "out", "dist",
+            "node_modules", "临时产物");
+
+    /** 清单中的一个仓库：name 为展示名，path 为相对 workspace 根的路径（/ 分隔）。 */
+    public record Repo(String name, String path) {
+    }
+
+    public record Manifest(List<Repo> repos, List<String> excludes) {
+        public Manifest(List<Repo> repos) {
+            this(repos, List.of());
+        }
+    }
+
+    public static Path manifestPath(Path root) {
+        return root.toAbsolutePath().normalize().resolve(".codegraph").resolve("workspace.json");
+    }
+
+    /** 读取清单；不存在或格式错误返回空。 */
+    public static Optional<Manifest> read(Path root) {
+        if (root == null) {
+            return Optional.empty();
+        }
+        Path file = manifestPath(root);
+        if (!Files.isRegularFile(file)) {
+            return Optional.empty();
+        }
+        try {
+            Object parsed = MiniJson.parse(Files.readString(file, StandardCharsets.UTF_8));
+            if (!(parsed instanceof Map<?, ?> m) || !(m.get("repos") instanceof List<?> list)) {
+                return Optional.empty();
+            }
+            List<Repo> repos = new ArrayList<>();
+            for (Object o : list) {
+                if (o instanceof Map<?, ?> rm) {
+                    String path = rm.get("path") == null ? "" : String.valueOf(rm.get("path")).trim();
+                    String name = rm.get("name") == null ? path : String.valueOf(rm.get("name")).trim();
+                    if (!path.isEmpty()) {
+                        repos.add(new Repo(name.isEmpty() ? path : name, normPath(path)));
+                    }
+                } else if (o instanceof String s && !s.isBlank()) {
+                    String p = normPath(s.trim());
+                    repos.add(new Repo(p, p));
+                }
+            }
+            List<String> excludes = new ArrayList<>();
+            if (m.get("exclude") instanceof List<?> ex) {
+                for (Object e : ex) {
+                    if (e != null && !String.valueOf(e).isBlank()) {
+                        excludes.add(normPath(String.valueOf(e).trim()));
+                    }
+                }
+            }
+            return Optional.of(new Manifest(List.copyOf(repos), List.copyOf(excludes)));
+        } catch (Exception e) {
+            return Optional.empty();
+        }
+    }
+
+    /** 写入清单（覆盖）。 */
+    public static void write(Path root, List<Repo> repos, List<String> excludes) throws IOException {
+        Path file = manifestPath(root);
+        if (file.getParent() != null) {
+            Files.createDirectories(file.getParent());
+        }
+        List<Object> items = new ArrayList<>();
+        for (Repo r : repos) {
+            items.add(Json.obj("name", r.name(), "path", r.path()));
+        }
+        List<Object> ex = new ArrayList<>();
+        if (excludes != null) {
+            ex.addAll(excludes);
+        }
+        String json = Json.pretty(Json.obj("version", 1, "repos", items, "exclude", ex));
+        Files.writeString(file, json + "\n", StandardCharsets.UTF_8);
+    }
+
+    /** 扫描 root 的直接子目录，挑出「像 Java 仓库」的目录（pom/build.gradle/src/main/java/浅层有 .java）。 */
+    public static List<Repo> discover(Path root) {
+        return discover(root, 1);
+    }
+
+    /**
+     * v0.7.4：按最大相对层级深度递归发现仓库（depth=1 等价于只扫描直接子目录）。
+     *
+     * <p>遇到「像 Java 仓库」的目录即记录为仓库并停止向下深入（其子目录视为该仓库内部结构，如 Maven 模块）；
+     * 不像仓库的分组目录继续向下扫描，直到 depth 层。跳过隐藏目录与 {@code SKIP_DIRS}。
+     * 仓库展示名取最后一段目录名，重名时退化为相对路径。
+     */
+    public static List<Repo> discover(Path root, int depth) {
+        List<Repo> out = new ArrayList<>();
+        Path dir = root.toAbsolutePath().normalize();
+        if (!Files.isDirectory(dir)) {
+            return out;
+        }
+        int maxDepth = Math.max(1, Math.min(depth, 5));
+        Set<String> usedNames = new LinkedHashSet<>();
+        scanRepos(dir, dir, 1, maxDepth, out, usedNames);
+        return out;
+    }
+
+    private static void scanRepos(Path root, Path dir, int childLevel, int maxDepth, List<Repo> out,
+                                  Set<String> usedNames) {
+        if (childLevel > maxDepth) {
+            return;
+        }
+        try (Stream<Path> children = Files.list(dir)) {
+            for (Path child : children.filter(Files::isDirectory).sorted().toList()) {
+                String name = child.getFileName().toString();
+                if (name.startsWith(".") || SKIP_DIRS.contains(name)) {
+                    continue;
+                }
+                String rel = root.relativize(child).toString().replace('\\', '/');
+                if (isRepoDir(child)) {
+                    String display = name;
+                    if (!usedNames.add(display)) {
+                        display = rel;
+                        usedNames.add(display);
+                    }
+                    out.add(new Repo(display, rel));
+                } else {
+                    scanRepos(root, child, childLevel + 1, maxDepth, out, usedNames);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            // 单个目录不可读时跳过该子树
+        }
+    }
+
+    /** 直接构建标记（pom/build.gradle/src/main/java）或浅层（≤2）有 .java；避免把嵌套分组目录误当仓库。 */
+    public static boolean isRepoDir(Path dir) {
+        for (String marker : List.of("pom.xml", "build.gradle", "build.gradle.kts")) {
+            if (Files.isRegularFile(dir.resolve(marker))) {
+                return true;
+            }
+        }
+        if (Files.isDirectory(dir.resolve("src").resolve("main").resolve("java"))) {
+            return true;
+        }
+        try (Stream<Path> walk = Files.walk(dir, 2)) {
+            return walk.anyMatch(p -> {
+                if (!Files.isRegularFile(p) || !p.getFileName().toString().endsWith(".java")) {
+                    return false;
+                }
+                for (Path part : dir.relativize(p)) {
+                    if (SKIP_DIRS.contains(part.toString())) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    /** 规范化相对路径：反斜杠转 /、去掉 ./ 与前导 /、折叠尾部 /（保留通配符原样）。 */
+    public static String normPath(String p) {
+        String s = p == null ? "" : p.trim().replace('\\', '/');
+        while (s.startsWith("./")) {
+            s = s.substring(2);
+        }
+        while (s.startsWith("/")) {
+            s = s.substring(1);
+        }
+        while (s.length() > 1 && s.endsWith("/")) {
+            s = s.substring(0, s.length() - 1);
+        }
+        return s;
+    }
+
+    /**
+     * 判断相对路径是否命中排除模式。支持：
+     * <ul>
+     *   <li>精确相对路径（{@code appb/src/main/java/demo/Util.java}）；</li>
+     *   <li>目录前缀（{@code appb/legacy} 或 {@code appb/legacy/} 排除整棵子树）；</li>
+     *   <li>glob（如 {@code *.java} 或带 ** 的通配模式，走 JDK PathMatcher）。</li>
+     * </ul>
+     */
+    public static boolean isExcluded(String relPath, List<String> patterns) {
+        if (patterns == null || patterns.isEmpty()) {
+            return false;
+        }
+        String rel = normPath(relPath);
+        Path relP = Path.of(rel);
+        for (String raw : patterns) {
+            String pat = normPath(raw);
+            if (pat.isEmpty()) {
+                continue;
+            }
+            String base = pat.endsWith("/**") ? pat.substring(0, pat.length() - 3) : pat;
+            if (rel.equals(base) || rel.startsWith(base + "/")) {
+                return true;
+            }
+            try {
+                String g = pat.endsWith("/**") || !pat.contains("*") ? pat + "/**" : pat;
+                if (FileSystems.getDefault().getPathMatcher("glob:" + g).matches(relP)) {
+                    return true;
+                }
+            } catch (RuntimeException ignored) {
+                // 非法 glob：忽略该模式
+            }
+        }
+        return false;
+    }
+
+    /** 相对路径是否落在清单内某个仓库下（repos 为空视为不限制范围）。 */
+    private static boolean underRepos(String rel, List<Repo> repos) {
+        if (repos == null || repos.isEmpty()) {
+            return true;
+        }
+        for (Repo r : repos) {
+            String p = normPath(r.path());
+            if (p.isEmpty() || ".".equals(p)) {
+                return true;
+            }
+            if (rel.equals(p) || rel.startsWith(p + "/")) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 该相对路径是否属于索引范围：清单为空（单仓库模式）→ 仅受 excludes 约束；
+     * 有清单 → 必须在清单列出的仓库路径下且未被 excludes 命中。
+     */
+    public static boolean inScope(String relPath, Manifest manifest) {
+        if (manifest == null) {
+            return true;
+        }
+        String rel = normPath(relPath);
+        if (isExcluded(rel, manifest.excludes())) {
+            return false;
+        }
+        return underRepos(rel, manifest.repos());
+    }
+
+    /** 按清单范围过滤扫描结果（manifest 为 null 时原样返回）。 */
+    public static List<Path> filterScoped(Path root, List<Path> files, Manifest manifest) {
+        if (manifest == null || files == null || files.isEmpty()) {
+            return files;
+        }
+        return files.stream()
+                .filter(p -> inScope(root.relativize(p).toString().replace('\\', '/'), manifest))
+                .toList();
+    }
+
+    public static String reposJson(List<Repo> repos) {
+        List<Object> items = new ArrayList<>();
+        for (Repo r : repos) {
+            items.add(Json.obj("name", r.name(), "path", r.path()));
+        }
+        return Json.compact(items);
+    }
+
+    public static String excludesJson(List<String> excludes) {
+        return Json.compact(excludes == null ? List.of() : new ArrayList<Object>(excludes));
+    }
+
+    /**
+     * 图谱库中的 workspace 摘要（{@code stats.workspace} / {@code index} / {@code workspace status} 输出）：
+     * {@code {configured, repos:[{name,path,files,symbols,edges}], excludes:[...], conflictCount, conflicts:[...]}}。
+     * 冲突最多列 50 条；逐仓计数按 file_path 前缀统计（只统计当前索引内的文件）。
+     */
+    @SuppressWarnings("unchecked")
+    public static Map<String, Object> summary(GraphStore store) {
+        boolean configured = store.getMeta(META_MANIFEST).isPresent();
+        List<Object> repos = new ArrayList<>();
+        store.getMeta(META_REPOS).ifPresent(json -> {
+            try {
+                Object parsed = MiniJson.parse(json);
+                if (parsed instanceof List<?> list) {
+                    for (Object o : list) {
+                        if (o instanceof Map<?, ?> rm) {
+                            Map<String, Object> item = new LinkedHashMap<>();
+                            String name = rm.get("name") == null ? "" : String.valueOf(rm.get("name"));
+                            String path = rm.get("path") == null ? "" : normPath(String.valueOf(rm.get("path")));
+                            item.put("name", name);
+                            item.put("path", path);
+                            String prefix = path.isEmpty() ? "" : (path.endsWith("/") ? path : path + "/");
+                            item.put("files", store.countFilesUnder(prefix));
+                            item.put("symbols", store.countSymbolsUnder(prefix));
+                            item.put("edges", store.countEdgesUnder(prefix));
+                            repos.add(item);
+                        } else {
+                            repos.add(o);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                // 元数据损坏时按空清单展示
+            }
+        });
+        List<Object> excludes = new ArrayList<>();
+        store.getMeta(META_EXCLUDES).ifPresent(json -> {
+            try {
+                Object parsed = MiniJson.parse(json);
+                if (parsed instanceof List<?> list) {
+                    excludes.addAll(list);
+                }
+            } catch (Exception ignored) {
+                // ignore
+            }
+        });
+        int conflictCount = 0;
+        try {
+            conflictCount = Integer.parseInt(store.getMeta(META_CONFLICT_COUNT).orElse("0"));
+        } catch (NumberFormatException ignored) {
+            conflictCount = 0;
+        }
+        List<Object> conflicts = new ArrayList<>();
+        if (conflictCount > 0) {
+            store.getMeta(META_CONFLICTS).ifPresent(json -> {
+                try {
+                    Object parsed = MiniJson.parse(json);
+                    if (parsed instanceof List<?> list) {
+                        conflicts.addAll(list);
+                    }
+                } catch (Exception ignored) {
+                    // ignore
+                }
+            });
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("configured", configured);
+        out.put("repos", repos);
+        if (!excludes.isEmpty()) {
+            out.put("excludes", excludes);
+        }
+        out.put("conflictCount", conflictCount);
+        if (!conflicts.isEmpty()) {
+            out.put("conflicts", conflicts);
+        }
+        // v0.7.3：跨仓冲突符号命名空间隔离结果
+        int[] scopedCount = {0};
+        List<Object> scoped = new ArrayList<>();
+        store.getMeta(META_SCOPE).ifPresent(json -> {
+            try {
+                Object parsed = MiniJson.parse(json);
+                if (parsed instanceof Map<?, ?> m) {
+                    if (m.get("count") instanceof Number n) {
+                        scopedCount[0] = n.intValue();
+                    }
+                    if (m.get("items") instanceof List<?> items) {
+                        for (Object item : items) {
+                            if (scoped.size() >= 50) {
+                                break;
+                            }
+                            scoped.add(item);
+                        }
+                    }
+                }
+            } catch (Exception ignored) {
+                // ignore
+            }
+        });
+        out.put("isolated", scopedCount[0] > 0);
+        if (scopedCount[0] > 0) {
+            out.put("scopedCount", scopedCount[0]);
+            out.put("scoped", scoped);
+        }
+        return out;
+    }
+
+    /** v0.7.3：图谱中已隔离的符号数量（供 doctor 等只读展示）。 */
+    public static int isolatedCount(GraphStore store) {
+        String json = store.getMeta(META_SCOPE).orElse(null);
+        if (json == null) {
+            return 0;
+        }
+        try {
+            Object parsed = MiniJson.parse(json);
+            if (parsed instanceof Map<?, ?> m && m.get("count") instanceof Number n) {
+                return n.intValue();
+            }
+        } catch (Exception ignored) {
+            // ignore
+        }
+        return 0;
+    }
+
+    /** 合并去重后追加一个仓库（按规范化 path 判重，返回新 Manifest）。 */
+    public static Manifest withRepo(Manifest base, String relPath) {
+        List<Repo> repos = new ArrayList<>(base == null ? List.of() : base.repos());
+        List<String> excludes = base == null ? List.of() : base.excludes();
+        String p = normPath(relPath);
+        String name = p.contains("/") ? p.substring(p.lastIndexOf('/') + 1) : p;
+        boolean exists = repos.stream().anyMatch(r -> normPath(r.path()).equals(p));
+        if (!exists && !p.isEmpty()) {
+            repos.add(new Repo(name, p));
+        }
+        return new Manifest(List.copyOf(repos), excludes);
+    }
+
+    /** 移除仓库（按 name 或 path 匹配）。 */
+    public static Manifest withoutRepo(Manifest base, String nameOrPath) {
+        List<Repo> repos = new ArrayList<>();
+        String key = normPath(nameOrPath);
+        for (Repo r : base.repos()) {
+            if (r.name().equals(nameOrPath) || normPath(r.path()).equals(key)) {
+                continue;
+            }
+            repos.add(r);
+        }
+        return new Manifest(List.copyOf(repos), base.excludes());
+    }
+
+    /** 追加排除模式（去重）。 */
+    public static Manifest withExclude(Manifest base, String pattern) {
+        Set<String> set = new LinkedHashSet<>(base == null ? List.of() : base.excludes());
+        String p = normPath(pattern);
+        if (!p.isEmpty()) {
+            set.add(p);
+        }
+        return new Manifest(base == null ? List.of() : base.repos(), List.copyOf(set));
+    }
+
+    /** 移除排除模式。 */
+    public static Manifest withoutExclude(Manifest base, String pattern) {
+        String p = normPath(pattern);
+        List<String> out = new ArrayList<>();
+        for (String e : base == null ? List.<String>of() : base.excludes()) {
+            if (!e.equals(p)) {
+                out.add(e);
+            }
+        }
+        return new Manifest(base == null ? List.of() : base.repos(), List.copyOf(out));
+    }
+}

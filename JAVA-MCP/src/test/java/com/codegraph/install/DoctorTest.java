@@ -95,6 +95,36 @@ class DoctorTest {
         assertFalse(res.get("checks") == null);
     }
 
+    @Test
+    void emptyGraphFailsAndCoverageDataCheckExists() throws Exception {
+        Path repo = tmp.resolve("empty-graph");
+        Files.createDirectories(repo.resolve("src"));
+        Path db = repo.resolve(".codegraph").resolve("graph.db");
+        new ProjectIndexer().index(repo, db, true);
+
+        Map<String, Object> res = new Doctor().check(repo, db);
+        assertEquals(Boolean.FALSE, res.get("ok"), "空图谱应判失败: " + res);
+        assertEquals("error", check(res, "graph").get("level"));
+        assertEquals("warn", check(res, "coverageData").get("level"));
+        assertTrue(String.valueOf(check(res, "coverageData").get("message")).contains("未导入覆盖率"));
+    }
+
+    @Test
+    void coverageDataCheckReportsImportedRows() throws Exception {
+        Path repo = tmp.resolve("with-cov");
+        copyDir(FIXTURE, repo, ".codegraph");
+        Path db = repo.resolve(".codegraph").resolve("graph.db");
+        new ProjectIndexer().index(repo, db, true);
+        try (com.codegraph.graph.Database d = com.codegraph.graph.Database.open(db)) {
+            com.codegraph.coverage.CoverageLoader.importFile(new com.codegraph.graph.GraphStore(d),
+                    Path.of("src/test/resources/jacoco/jacoco.xml").toAbsolutePath(), "", false);
+        }
+
+        Map<String, Object> res = new Doctor().check(repo, db);
+        assertEquals("ok", check(res, "coverageData").get("level"), res.toString());
+        assertTrue(((Number) map(check(res, "coverageData").get("details")).get("rows")).intValue() > 0);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     @SuppressWarnings("unchecked")

@@ -143,7 +143,13 @@ public final class CoverageLoader {
         if (!Files.isRegularFile(file)) {
             throw new IllegalArgumentException("覆盖率文件不存在: " + xml);
         }
-        JaCoCoXml.Report report = JaCoCoXml.parse(file);
+        JaCoCoXml.Report report;
+        try {
+            report = JaCoCoXml.parse(file);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("覆盖率文件无效: " + file.toString().replace('\\', '/') + "（" + e.getMessage()
+                    + "）；请确认文件完整且为标准 JaCoCo <report> XML，可用 mvn jacoco:report 重新生成", e);
+        }
         String rawLabel = testLabel == null ? "" : testLabel.trim();
         String labelKey = rawLabel.isEmpty() ? "" : resolveLabel(store, rawLabel);
         CoverageMapper.Mapped mapped = CoverageMapper.map(store, report.methodCoverages(), labelKey);

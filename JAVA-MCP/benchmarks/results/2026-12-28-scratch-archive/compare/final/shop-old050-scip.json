@@ -1,0 +1,23 @@
+{
+  "repoRoot": "F:/WWProJect/JAVA-MCP/fixtures/shop",
+  "dbPath": "F:/WWProJect/¡Ÿ ±≤˙ŒÔ/scratch/compare/final/shop-old050-scip.db",
+  "filesScanned": 10,
+  "filesIndexed": 10,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 44,
+  "edges": 47,
+  "edgesWritten": 55,
+  "edgesPruned": 0,
+  "unresolvedRefs": 0,
+  "durationMs": 827,
+  "resolverMode": "scip",
+  "precise": {
+    "documents": 10,
+    "file": "shop-index.scip",
+    "tool": "scip",
+    "callFacts": 112,
+    "occurrences": 373
+  }
+}

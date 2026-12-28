@@ -1,0 +1,441 @@
+package com.codegraph;
+
+import com.codegraph.graph.Database;
+import com.codegraph.graph.FreshnessManager;
+import com.codegraph.graph.GraphQueryService;
+import com.codegraph.graph.GraphStore;
+import com.codegraph.graph.Workspace;
+import com.codegraph.install.Doctor;
+import com.codegraph.util.MiniJson;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * v0.7.1：多仓 workspace 清单（init / list / status）与跨仓同名 FQN 冲突检测。
+ */
+class WorkspaceTest {
+
+    @TempDir
+    Path tmp;
+
+    private static void write(Path root, String rel, String content) throws Exception {
+        Path f = root.resolve(rel);
+        Files.createDirectories(f.getParent());
+        Files.writeString(f, content, StandardCharsets.UTF_8);
+    }
+
+    private static String runMain(String... args) throws Exception {
+        PrintStream old = System.out;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
+        try {
+            System.setOut(new PrintStream(buf, true, StandardCharsets.UTF_8));
+            int rc = Main.run(args);
+            assertEquals(0, rc, "command rc: " + String.join(" ", args));
+        } finally {
+            System.setOut(old);
+        }
+        return buf.toString(StandardCharsets.UTF_8);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> json(String s) {
+        return (Map<String, Object>) MiniJson.parse(s);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> check(Map<String, Object> doctorRes, String name) {
+        List<Object> checks = (List<Object>) doctorRes.get("checks");
+        for (Object o : checks) {
+            Map<String, Object> c = (Map<String, Object>) o;
+            if (name.equals(c.get("name"))) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    @Test
+    void initListIndexAndReportCrossRepoFqnConflicts() throws Exception {
+        Path ws = tmp.resolve("ws");
+        write(ws, "liba/src/main/java/demo/Util.java",
+                "package demo;\npublic class Util {\n    public static String hi() { return \"a\"; }\n}\n");
+        write(ws, "appb/src/main/java/demo/Util.java",
+                "package demo;\npublic class Util {\n    public static String hi() { return \"b\"; }\n}\n");
+
+        // init 扫描直接子目录
+        Map<String, Object> init = json(runMain("workspace", "init", ws.toString()));
+        assertEquals("created", init.get("action"), init.toString());
+        assertTrue(Files.isRegularFile(ws.resolve(".codegraph/workspace.json")));
+        assertEquals(2, ((List<?>) init.get("repos")).size(), init.toString());
+        // 重复 init 不覆盖（exists），--force 才 updated
+        assertEquals("exists", json(runMain("workspace", "init", ws.toString())).get("action"));
+        assertEquals("updated", json(runMain("workspace", "init", ws.toString(), "--force")).get("action"));
+
+        Map<String, Object> list = json(runMain("workspace", "list", ws.toString()));
+        assertEquals(2, ((List<?>) list.get("repos")).size());
+        assertTrue(list.get("repos").toString().contains("liba") && list.get("repos").toString().contains("appb"));
+
+        // 索引父目录：输出含 workspace 摘要与冲突计数
+        Map<String, Object> idx = json(runMain("index", ws.toString(), "--full"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> wsInfo = (Map<String, Object>) idx.get("workspace");
+        assertNotNull(wsInfo, "index 输出应含 workspace: " + idx.keySet());
+        assertEquals(Boolean.TRUE, wsInfo.get("configured"), wsInfo.toString());
+        assertTrue(((Number) wsInfo.get("conflictCount")).intValue() >= 1, wsInfo.toString());
+        assertTrue(String.valueOf(wsInfo.get("conflicts")).contains("demo.Util"), wsInfo.toString());
+
+        // workspace status 汇总清单 + 索引状态 + 冲突
+        Map<String, Object> status = json(runMain("workspace", "status", ws.toString()));
+        assertEquals(2, ((List<?>) status.get("repos")).size());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> idxInfo = (Map<String, Object>) status.get("index");
+        assertEquals(Boolean.TRUE, idxInfo.get("configured"));
+        assertTrue(((Number) idxInfo.get("conflictCount")).intValue() >= 1);
+        assertTrue(String.valueOf(idxInfo.get("conflicts")).contains("demo.Util"), status.toString());
+
+        // stats / overview 含 workspace 块
+        Path db = ws.resolve(".codegraph").resolve("graph.db");
+        try (Database d = Database.open(db)) {
+            GraphStore store = new GraphStore(d);
+            @SuppressWarnings("unchecked")
+            Map<String, Object> statsWs = (Map<String, Object>) new GraphQueryService(store, db.toString()).stats().get("workspace");
+            assertEquals(Boolean.TRUE, statsWs.get("configured"));
+            assertTrue(((Number) statsWs.get("conflictCount")).intValue() >= 1);
+            assertTrue(store.getMeta(Workspace.META_MANIFEST).isPresent());
+
+            // doctor：workspace 检查为 warn，提示冲突
+            Map<String, Object> doctor = new Doctor().check(ws, db);
+            Map<String, Object> wsCheck = check(doctor, "workspace");
+            assertNotNull(wsCheck, "doctor 应含 workspace 检查项: " + doctor.get("checks"));
+            assertEquals("warn", wsCheck.get("level"), wsCheck.toString());
+            assertTrue(String.valueOf(wsCheck.get("message")).contains("冲突"), wsCheck.toString());
+        }
+    }
+
+    @Test
+    void cleanWorkspaceHasNoConflictsAndDoctorOk() throws Exception {
+        Path ws = tmp.resolve("ws-clean");
+        write(ws, "liba/src/main/java/com/acme/lib/Greeter.java",
+                "package com.acme.lib;\npublic class Greeter {\n    public String greet(String n) { return \"hi \" + n; }\n}\n");
+        write(ws, "appb/src/main/java/com/acme/app/Main.java",
+                "package com.acme.app;\nimport com.acme.lib.Greeter;\npublic class Main {\n    public static void main(String[] a) { System.out.println(new Greeter().greet(\"x\")); }\n}\n");
+        assertEquals("created", json(runMain("workspace", "init", ws.toString())).get("action"));
+        Map<String, Object> idx = json(runMain("index", ws.toString(), "--full"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> wsInfo = (Map<String, Object>) idx.get("workspace");
+        assertNotNull(wsInfo);
+        assertEquals(0, ((Number) wsInfo.get("conflictCount")).intValue(), wsInfo.toString());
+        assertFalse(wsInfo.containsKey("conflicts"), "无冲突时不应输出 conflicts 列表");
+
+        Path db = ws.resolve(".codegraph").resolve("graph.db");
+        // 跨仓调用解析仍为 EXACT
+        try (Database d = Database.open(db)) {
+            GraphStore store = new GraphStore(d);
+            @SuppressWarnings("unchecked")
+            var callers = new GraphQueryService(store, db.toString()).callers("com.acme.lib.Greeter#greet", 1, 10, 4000, false, true);
+            assertEquals("EXACT", String.valueOf(((Map<?, ?>) ((List<?>) callers.get("callers")).get(0)).get("tier")));
+            Map<String, Object> doctor = new Doctor().check(ws, db);
+            Map<String, Object> wsCheck = check(doctor, "workspace");
+            assertNotNull(wsCheck, doctor.get("checks").toString());
+            assertEquals("ok", wsCheck.get("level"), wsCheck.toString());
+            assertTrue(String.valueOf(wsCheck.get("message")).contains("无相同 FQN 冲突"), wsCheck.toString());
+        }
+    }
+
+    @Test
+    void workspaceCommandsValidateInputs() {
+        Path empty = tmp.resolve("empty-ws");
+        try {
+            Files.createDirectories(empty);
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+        Exception initEx = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "init", empty.toString()));
+        assertTrue(initEx.getMessage().contains("未在") || initEx.getMessage().contains("未发现"), initEx.getMessage());
+        Exception listEx = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "list", empty.toString()));
+        assertTrue(listEx.getMessage().contains("workspace init"), listEx.getMessage());
+    }
+
+    @Test
+    void manifestScopesIndexingAndExcludeResolvesConflicts() throws Exception {
+        Path ws = tmp.resolve("ws-scope");
+        write(ws, "liba/src/main/java/demo/Util.java",
+                "package demo;\npublic class Util {\n    public static String hi() { return \"a\"; }\n}\n");
+        write(ws, "appb/src/main/java/demo/Util.java",
+                "package demo;\npublic class Util {\n    public static String hi() { return \"b\"; }\n}\n");
+        write(ws, "appb/src/main/java/demo/App.java",
+                "package demo;\npublic class App {\n    public static void main(String[] a) { Util.hi(); }\n}\n");
+        assertEquals("created", json(runMain("workspace", "init", ws.toString())).get("action"));
+        // 清单之外的目录（init 之后新增）不在索引范围内
+        write(ws, "stray/src/main/java/x/Stray.java", "package x;\npublic class Stray { public void go() { } }\n");
+
+        Map<String, Object> idx = json(runMain("index", ws.toString(), "--full"));
+        assertEquals(3, ((Number) idx.get("filesIndexed")).intValue(), "只应索引清单内仓库文件: " + idx);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> wsInfo = (Map<String, Object>) idx.get("workspace");
+        assertTrue(((Number) wsInfo.get("conflictCount")).intValue() >= 1, wsInfo.toString());
+        List<?> repos = (List<?>) wsInfo.get("repos");
+        assertEquals(2, repos.size());
+        Map<?, ?> liba = repos.stream().map(o -> (Map<?, ?>) o)
+                .filter(m -> "liba".equals(m.get("name"))).findFirst().orElseThrow();
+        assertEquals(1, ((Number) liba.get("files")).intValue(), "逐仓 files 计数: " + liba);
+
+        Path db = ws.resolve(".codegraph").resolve("graph.db");
+        // 排除文件前：清单外 stray 不应让图谱一直 stale
+        try (Database d = Database.open(db)) {
+            FreshnessManager fm = new FreshnessManager(new GraphStore(d), db);
+            assertFalse(fm.isStale(), "清单外的 stray 文件不应被当作待同步改动: " + fm.status());
+        }
+
+        // exclude 冲突文件后重建：冲突消失，且被排除文件已从图谱移除
+        Map<String, Object> ex = json(runMain("workspace", "exclude", "appb/src/main/java/demo/Util.java", ws.toString()));
+        assertEquals("added", ex.get("action"), ex.toString());
+        assertTrue(String.valueOf(ex.get("excludes")).contains("Util.java"), ex.toString());
+        Map<String, Object> idx2 = json(runMain("index", ws.toString(), "--full"));
+        assertEquals(2, ((Number) idx2.get("filesIndexed")).intValue(), "排除后应只剩 liba/Util.java 与 appb/App.java: " + idx2);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> ws2 = (Map<String, Object>) idx2.get("workspace");
+        assertEquals(0, ((Number) ws2.get("conflictCount")).intValue(), ws2.toString());
+        assertTrue(String.valueOf(ws2.get("excludes")).contains("Util.java"));
+        try (Database d = Database.open(db)) {
+            GraphStore store = new GraphStore(d);
+            assertFalse(store.loadFiles().containsKey("appb/src/main/java/demo/Util.java"), "被排除文件应从图谱移除");
+            assertFalse(new FreshnessManager(store, db).isStale(), "排除文件/清单外文件不应导致 stale");
+        }
+
+        // unexclude 后恢复冲突
+        assertEquals("removed", json(runMain("workspace", "unexclude", "appb/src/main/java/demo/Util.java", ws.toString())).get("action"));
+        Map<String, Object> idx3 = json(runMain("index", ws.toString(), "--full"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> ws3 = (Map<String, Object>) idx3.get("workspace");
+        assertTrue(((Number) ws3.get("conflictCount")).intValue() >= 1, "取消排除后冲突应再次出现");
+    }
+
+    @Test
+    void nestedReposCanBeAddedRemovedAndAreScoped() throws Exception {
+        Path ws = tmp.resolve("ws-nested");
+        write(ws, "group/liba/src/main/java/com/acme/lib/Greeter.java",
+                "package com.acme.lib;\npublic class Greeter {\n    public String greet(String n) { return \"hi \" + n; }\n}\n");
+        write(ws, "group/appb/src/main/java/com/acme/app/Main.java",
+                "package com.acme.app;\nimport com.acme.lib.Greeter;\npublic class Main {\n    public static void main(String[] a) { System.out.println(new Greeter().greet(\"x\")); }\n}\n");
+
+        // 嵌套目录（group/liba）不会被 init 自动发现（group 不是仓库，也无直接 pom/src/main/java）
+        Exception initEx = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "init", ws.toString()));
+        assertTrue(initEx.getMessage().contains("下发现"), initEx.getMessage());
+        // 清单之外散落的源码目录（之后新增，不属于任何清单仓库）
+        write(ws, "loose/Other.java", "package loose;\npublic class Other { }\n");
+
+        // 用 workspace add 显式加入嵌套仓库
+        assertEquals("added", json(runMain("workspace", "add", "group/liba", ws.toString())).get("action"));
+        assertEquals("added", json(runMain("workspace", "add", "group/appb", ws.toString())).get("action"));
+        assertEquals("exists", json(runMain("workspace", "add", "group/liba", ws.toString())).get("action"));
+        Map<String, Object> list = json(runMain("workspace", "list", ws.toString()));
+        assertEquals(2, ((List<?>) list.get("repos")).size());
+        assertTrue(String.valueOf(list.get("repos")).contains("group/liba"), list.toString());
+
+        Map<String, Object> idx = json(runMain("index", ws.toString(), "--full"));
+        assertEquals(2, ((Number) idx.get("filesIndexed")).intValue(), "只应索引清单中的两个嵌套仓库（loose/ 被忽略）: " + idx);
+        assertEquals(3, ((Number) idx.get("edges")).intValue(), idx.toString());
+        assertEquals(0, ((Number) idx.get("unresolvedRefs")).intValue(), idx.toString());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> wsInfo = (Map<String, Object>) idx.get("workspace");
+        List<?> repos = (List<?>) wsInfo.get("repos");
+        for (Object o : repos) {
+            assertEquals(1, ((Number) ((Map<?, ?>) o).get("files")).intValue(), "逐仓 files 计数: " + o);
+        }
+
+        Path db = ws.resolve(".codegraph").resolve("graph.db");
+        try (Database d = Database.open(db)) {
+            GraphStore store = new GraphStore(d);
+            @SuppressWarnings("unchecked")
+            var callers = new GraphQueryService(store, db.toString()).callers("com.acme.lib.Greeter#greet", 1, 10, 4000, false, true);
+            assertEquals("EXACT", String.valueOf(((Map<?, ?>) ((List<?>) callers.get("callers")).get(0)).get("tier")));
+        }
+
+        // remove 后重建：只剩一个仓库的文件
+        Map<String, Object> rm = json(runMain("workspace", "remove", "liba", ws.toString()));
+        assertEquals("removed", rm.get("action"), rm.toString());
+        Map<String, Object> idx2 = json(runMain("index", ws.toString(), "--full"));
+        assertEquals(1, ((Number) idx2.get("filesIndexed")).intValue(), idx2.toString());
+        Exception rmEx = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "remove", "nope", ws.toString()));
+        assertTrue(rmEx.getMessage().contains("清单中没有仓库"), rmEx.getMessage());
+    }
+
+    @Test
+    void excludePatternsSupportPathsDirsAndGlobs() {
+        assertTrue(Workspace.isExcluded("appb/src/main/java/demo/Util.java", List.of("appb/src/main/java/demo/Util.java")));
+        assertTrue(Workspace.isExcluded("appb/src/main/java/demo/Util.java", List.of("appb/**")));
+        assertTrue(Workspace.isExcluded("appb/src/main/java/demo/Util.java", List.of("appb/")));
+        assertTrue(Workspace.isExcluded("appb/src/main/java/demo/Util.java", List.of("appb/src/main/java/demo")));
+        assertTrue(Workspace.isExcluded("appb/src/main/java/demo/Util.java", List.of("**/Util.java")));
+        assertFalse(Workspace.isExcluded("liba/src/main/java/demo/Util.java", List.of("appb/**")));
+        assertFalse(Workspace.isExcluded("appb/src/main/java/demo/App.java", List.of("appb/src/main/java/demo/Util.java")));
+        assertFalse(Workspace.isExcluded("liba/src/main/java/demo/App.java", List.of()));
+    }
+
+    @Test
+    void conflictingSymbolsAreIsolatedPerRepoNamespace() throws Exception {
+        // 清单按目录名排序发现：pa 在 pb 之前 → pa 保留原名（canonical），pb 的冲突符号加 pb:: 前缀
+        Path ws = tmp.resolve("ws-isolate");
+        write(ws, "pa/src/main/java/demo/Util.java",
+                "package demo;\npublic class Util {\n    public static String hi() { return \"a\"; }\n}\n");
+        write(ws, "pa/src/main/java/demo/UseA.java",
+                "package demo;\npublic class UseA {\n    public static void main(String[] a) { Util.hi(); }\n}\n");
+        write(ws, "pb/src/main/java/demo/Util.java",
+                "package demo;\npublic class Util {\n    public static String hi() { return \"b\"; }\n    public static String onlyB() { return \"only\"; }\n}\n");
+        write(ws, "pb/src/main/java/demo/UseB.java",
+                "package demo;\npublic class UseB {\n    public static void main(String[] a) { Util.hi(); Util.onlyB(); }\n}\n");
+        Map<String, Object> init = json(runMain("workspace", "init", ws.toString()));
+        assertEquals("created", init.get("action"), init.toString());
+
+        Map<String, Object> idx = json(runMain("index", ws.toString(), "--full"));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> wsInfo = (Map<String, Object>) idx.get("workspace");
+        assertNotNull(wsInfo, idx.toString());
+        assertEquals(Boolean.TRUE, wsInfo.get("isolated"), wsInfo.toString());
+        assertTrue(((Number) wsInfo.get("scopedCount")).intValue() >= 2, wsInfo.toString());
+        assertTrue(((Number) wsInfo.get("conflictCount")).intValue() >= 1, wsInfo.toString());
+        String conflictsText = String.valueOf(wsInfo.get("conflicts"));
+        assertTrue(conflictsText.contains("demo.Util"), conflictsText);
+        assertTrue(conflictsText.contains("pb::demo.Util"), conflictsText);
+        assertTrue(conflictsText.contains("canonicalRepo"), conflictsText);
+
+        Path db = ws.resolve(".codegraph").resolve("graph.db");
+        try (Database d = Database.open(db)) {
+            GraphStore store = new GraphStore(d);
+            List<com.codegraph.model.Symbol> syms = store.allSymbols();
+            java.util.Set<String> keys = syms.stream().map(com.codegraph.model.Symbol::key)
+                    .collect(java.util.stream.Collectors.toSet());
+            assertTrue(keys.contains("demo.Util"), keys.toString());
+            assertTrue(keys.contains("pb::demo.Util"), keys.toString());
+            assertTrue(keys.contains("pb::demo.Util#hi()"), keys.toString());
+            assertTrue(keys.contains("pb::demo.Util#onlyB()"), "仅 pb 声明的成员也应跟随所属类型隔离: " + keys);
+            assertFalse(keys.contains("demo.Util#onlyB()"), "非 canonical 仓库的成员不应占用原名: " + keys);
+            Map<String, com.codegraph.model.Symbol> byKey = new java.util.HashMap<>();
+            for (com.codegraph.model.Symbol s : syms) {
+                byKey.put(s.key(), s);
+            }
+            assertEquals("pa/src/main/java/demo/Util.java", byKey.get("demo.Util").filePath());
+            assertEquals("pb/src/main/java/demo/Util.java", byKey.get("pb::demo.Util").filePath());
+
+            GraphQueryService q = new GraphQueryService(store, db.toString());
+            String callersCanonical = String.valueOf(q.callers("demo.Util#hi()", 1, 10, 4000, false, true).get("callers"));
+            assertTrue(callersCanonical.contains("demo.UseA#main(String[])"), callersCanonical);
+            assertFalse(callersCanonical.contains("demo.UseB"), "pb 的调用不应归到 canonical 符号: " + callersCanonical);
+            String callersScoped = String.valueOf(q.callers("pb::demo.Util#hi()", 1, 10, 4000, false, true).get("callers"));
+            assertTrue(callersScoped.contains("demo.UseB#main(String[])"), callersScoped);
+            assertFalse(callersScoped.contains("demo.UseA"), "pa 的调用不应归到 pb 的隔离符号: " + callersScoped);
+            String callersOnly = String.valueOf(q.callers("pb::demo.Util#onlyB()", 1, 10, 4000, false, true).get("callers"));
+            assertTrue(callersOnly.contains("demo.UseB#main(String[])"), callersOnly);
+
+            // doctor 提示冲突已隔离（仍为 warn，可供人工决定是否 exclude）
+            Map<String, Object> wsCheck = check(new Doctor().check(ws, db), "workspace");
+            assertNotNull(wsCheck, "doctor 应含 workspace 检查项");
+            assertEquals("warn", wsCheck.get("level"), wsCheck.toString());
+            assertTrue(String.valueOf(wsCheck.get("message")).contains("隔离"), wsCheck.toString());
+        }
+
+        // 增量索引：清单移除 pb 后（隔离集合变化）应自动全量重建，隔离消失且 pb 符号被清掉
+        assertEquals("removed", json(runMain("workspace", "remove", "pb", ws.toString())).get("action"));
+        Map<String, Object> idx2 = json(runMain("index", ws.toString()));
+        @SuppressWarnings("unchecked")
+        Map<String, Object> ws2 = (Map<String, Object>) idx2.get("workspace");
+        assertEquals(0, ((Number) ws2.get("conflictCount")).intValue(), ws2.toString());
+        assertEquals(Boolean.FALSE, ws2.get("isolated"), ws2.toString());
+        assertEquals(2, ((Number) idx2.get("filesIndexed")).intValue(), idx2.toString());
+        try (Database d = Database.open(db)) {
+            GraphStore store = new GraphStore(d);
+            boolean hasScoped = store.allSymbols().stream().anyMatch(s -> s.key().contains("::"));
+            assertFalse(hasScoped, "消除冲突后应恢复未隔离的符号 key");
+            assertFalse(store.loadFiles().containsKey("pb/src/main/java/demo/Util.java"), "被移除仓库的文件应从图谱移除");
+        }
+    }
+
+    @Test
+    void deepDiscoveryFindsNestedReposAndAddValidates() throws Exception {
+        Path ws = tmp.resolve("ws-deep");
+        write(ws, "group/liba/src/main/java/com/acme/lib/Greeter.java",
+                "package com.acme.lib;\npublic class Greeter {\n    public String greet(String n) { return \"hi \" + n; }\n}\n");
+        write(ws, "group/appb/src/main/java/com/acme/app/Main.java",
+                "package com.acme.app;\nimport com.acme.lib.Greeter;\npublic class Main {\n    public static void main(String[] a) { System.out.println(new Greeter().greet(\"x\")); }\n}\n");
+        write(ws, "deep/a/b/src/main/java/p/C.java", "package p;\npublic class C { }\n");
+        write(ws, "notes/readme.txt", "hello");
+
+        // 默认只扫描直接子目录：group/deep 都不是仓库 → 报错并提示 --deep
+        Exception plain = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "init", ws.toString()));
+        assertTrue(plain.getMessage().contains("--deep"), plain.getMessage());
+
+        // --deep（等价 --depth 3）发现 group/liba、group/appb 与 deep/a/b（遇到仓库目录停止深入）
+        Map<String, Object> init = json(runMain("workspace", "init", ws.toString(), "--deep"));
+        assertEquals("created", init.get("action"), init.toString());
+        assertEquals(3, ((List<?>) init.get("repos")).size(), init.toString());
+        assertEquals(3, ((Number) init.get("depth")).intValue(), init.toString());
+        String reposText = String.valueOf(init.get("repos"));
+        assertTrue(reposText.contains("group/liba") && reposText.contains("group/appb") && reposText.contains("deep/a/b"), reposText);
+
+        // --depth 2 只到第二层：不含 deep/a/b
+        Map<String, Object> init2 = json(runMain("workspace", "init", ws.toString(), "--depth", "2", "--force"));
+        assertEquals("updated", init2.get("action"), init2.toString());
+        assertEquals(2, ((List<?>) init2.get("repos")).size(), init2.toString());
+        assertFalse(String.valueOf(init2.get("repos")).contains("deep/a/b"), init2.toString());
+
+        // 深度越界
+        Exception badDepth = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "init", ws.toString(), "--depth", "9"));
+        assertTrue(badDepth.getMessage().contains("--depth"), badDepth.getMessage());
+
+        // add 校验：非 Java 目录被拒（--force 可跳过）、根目录被拒、与已有仓库路径重叠被拒
+        Exception nonJava = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "add", "notes", ws.toString()));
+        assertTrue(nonJava.getMessage().contains("不像 Java 仓库"), nonJava.getMessage());
+        Exception dot = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "add", ".", ws.toString()));
+        assertTrue(dot.getMessage().contains("根目录"), dot.getMessage());
+        write(ws, "group/liba/sub/src/main/java/p/Sub.java", "package p;\npublic class Sub { }\n");
+        Exception overlap = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "add", "group/liba/sub", ws.toString()));
+        assertTrue(overlap.getMessage().contains("重叠"), overlap.getMessage());
+        // 已在清单中的仓库仍返回 exists（不误报重叠）
+        assertEquals("exists", json(runMain("workspace", "add", "group/liba", ws.toString())).get("action"));
+        // --force 允许加入非 Java 目录
+        Map<String, Object> forced = json(runMain("workspace", "add", "notes", ws.toString(), "--force"));
+        assertEquals("added", forced.get("action"), forced.toString());
+        assertTrue(String.valueOf(forced.get("repos")).contains("notes"), forced.toString());
+    }
+
+    @Test
+    void statusReportsUnlistedReposAndSuggestsAdd() throws Exception {
+        Path ws = tmp.resolve("ws-unlisted");
+        write(ws, "liba/src/main/java/com/acme/lib/Greeter.java",
+                "package com.acme.lib;\npublic class Greeter {\n    public String greet(String n) { return \"hi \" + n; }\n}\n");
+        assertEquals("created", json(runMain("workspace", "init", ws.toString())).get("action"));
+        // init 之后新增的仓库不在清单中 → status 的 unlisted 提示
+        write(ws, "appb/src/main/java/com/acme/app/Main.java",
+                "package com.acme.app;\npublic class Main {\n    public static void main(String[] a) { }\n}\n");
+        Map<String, Object> status = json(runMain("workspace", "status", ws.toString()));
+        assertTrue(String.valueOf(status.get("unlisted")).contains("appb"), status.toString());
+        assertTrue(String.valueOf(status.get("hint")).contains("unlisted"), status.toString());
+        // add 之后 unlisted 消失
+        assertEquals("added", json(runMain("workspace", "add", "appb", ws.toString())).get("action"));
+        Map<String, Object> status2 = json(runMain("workspace", "status", ws.toString()));
+        assertFalse(status2.containsKey("unlisted"), status2.toString());
+    }
+}

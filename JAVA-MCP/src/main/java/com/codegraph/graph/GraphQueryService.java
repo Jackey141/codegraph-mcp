@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -135,6 +136,9 @@ public final class GraphQueryService {
             out.put("error", "query 不能为空");
             return finish(out, maxTokens, compact, "matches", null, exploreTrimmer());
         }
+        if ("docs".equals(md)) {
+            return exploreDocs(query, lim, out, maxTokens, compact);
+        }
         String q = query.trim().toLowerCase(Locale.ROOT);
         List<String> tokens = tokens(query);
         List<String> terms = new ArrayList<>(tokens);
@@ -163,10 +167,31 @@ public final class GraphQueryService {
 
         String qLast = q.contains(".") ? q.substring(q.lastIndexOf('.') + 1) : q;
         List<Scored> scored = new ArrayList<>();
-        for (Symbol s : candidates) {
-            double score = score(q, qLast, tokens, s);
-            if (score > 0) {
-                scored.add(new Scored(s, score));
+        Map<String, String> ftsSnippets = null;
+        if ("fts".equals(md)) {
+            ftsSnippets = new LinkedHashMap<>();
+            List<GraphStore.FtsHit> hits = store.searchSymbolFts(query, lim * 3 + 5);
+            if (!hits.isEmpty()) {
+                Map<String, Symbol> byKey = new HashMap<>();
+                for (Symbol s : store.findByKeys(hits.stream().map(GraphStore.FtsHit::symbolKey).toList())) {
+                    byKey.put(s.key(), s);
+                }
+                int rank = 0;
+                for (GraphStore.FtsHit h : hits) {
+                    Symbol s = byKey.get(h.symbolKey());
+                    if (s != null) {
+                        scored.add(new Scored(s, 1000.0 - rank));
+                        ftsSnippets.put(s.key(), h.snippet() == null ? "" : h.snippet());
+                        rank++;
+                    }
+                }
+            }
+        } else {
+            for (Symbol s : candidates) {
+                double score = score(q, qLast, tokens, s);
+                if (score > 0) {
+                    scored.add(new Scored(s, score));
+                }
             }
         }
         scored.sort((a, b) -> {
@@ -202,6 +227,9 @@ public final class GraphQueryService {
                 }
             }
             m.put("score", round1(scored.get(i).score));
+            if (ftsSnippets != null && !ftsSnippets.getOrDefault(s.key(), "").isEmpty()) {
+                m.put("snippet", ftsSnippets.get(s.key()));
+            }
             m.put("relations", relations(s.key(), maxRel));
             if (wantSource && repoRoot != null) {
                 String src = readSource(repoRoot, s, maxSrcLines);
@@ -223,11 +251,15 @@ public final class GraphQueryService {
             }
             if (!md.equals("symbol")) {
                 List<Object> steps = new ArrayList<>();
-                if (!sample.isEmpty()) {
+                if (sample.isEmpty()) {
+                    String repoHint = store.getMeta("repo_root").orElse("<repo>");
+                    steps.add("codegraph index " + repoHint + " --full");
+                    steps.add("codegraph stats");
+                } else {
                     steps.add("codegraph explore \"" + sanitizeForHint(sample.get(0).key()) + "\" --mode area --detail brief");
+                    steps.add("codegraph stats");
+                    steps.add("codegraph explore \"" + sanitizeForHint(query) + "\" --mode symbol --detail brief --max-tokens 8000");
                 }
-                steps.add("codegraph stats");
-                steps.add("codegraph explore \"" + sanitizeForHint(query) + "\" --mode symbol --detail brief --max-tokens 8000");
                 out.put("nextSteps", steps);
             }
         } else if (!md.equals("symbol")) {
@@ -240,6 +272,31 @@ public final class GraphQueryService {
         String next = "codegraph explore \"" + sanitizeForHint(query) + "\" --detail brief --limit " + Math.min(lim, 3)
                 + " --max-tokens " + Math.max(maxTokens * 2, 8000);
         return finish(out, maxTokens, compact, "matches", next, exploreTrimmer());
+    }
+
+    /** v0.6.0：文档检索（Javadoc / Markdown / ADR），返回文档片段与关联符号。 */
+    private Map<String, Object> exploreDocs(String query, int lim, Map<String, Object> out, int maxTokens, boolean compact) {
+        List<Map<String, Object>> docs = store.searchDocuments(query, lim);
+        out.put("documents", docs);
+        out.put("documentCount", docs.size());
+        List<Object> matches = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        for (Map<String, Object> d : docs) {
+            Object sk = d.get("symbolKey");
+            if (sk instanceof String key && !key.isBlank() && seen.add(key)) {
+                List<Symbol> found = store.findByKeys(List.of(key));
+                if (!found.isEmpty()) {
+                    Map<String, Object> m = symbolMap(found.get(0));
+                    m.put("document", d.get("docKey"));
+                    matches.add(m);
+                }
+            }
+        }
+        out.put("matches", matches);
+        if (docs.isEmpty()) {
+            out.put("hint", "没有匹配的文档（Javadoc / Markdown / ADR 在 index 时写入 documents 表）；可先执行 codegraph index <repo> --full，或用 --mode auto 检索符号。");
+        }
+        return finish(out, maxTokens, compact, "documents", null);
     }
 
     // ------------------------------------------------------------------ P0-3 context pack
@@ -1265,6 +1322,9 @@ public final class GraphQueryService {
         out.put("unresolvedRefs", st.unresolvedRefs());
         out.put("unresolvedByReason", st.unresolvedByReason());
         out.put("danglingEdges", st.danglingEdges());
+        out.put("documents", store.documentCounts());
+        out.put("externalParents", store.externalTypeSummary(8));
+        out.put("workspace", Workspace.summary(store));
         out.put("coverage", Json.obj(
                 "parsed", st.files() - st.parseFailures(),
                 "failed", st.parseFailures(),
@@ -1854,8 +1914,9 @@ public final class GraphQueryService {
         if (m.isEmpty()) {
             return "auto";
         }
-        if (!m.equals("auto") && !m.equals("symbol") && !m.equals("flow") && !m.equals("area")) {
-            throw new IllegalArgumentException("mode 必须是 auto / symbol / flow / area，实际为: " + mode);
+        if (!m.equals("auto") && !m.equals("symbol") && !m.equals("flow") && !m.equals("area")
+                && !m.equals("fts") && !m.equals("docs")) {
+            throw new IllegalArgumentException("mode 必须是 auto / symbol / flow / area / fts / docs，实际为: " + mode);
         }
         return m;
     }

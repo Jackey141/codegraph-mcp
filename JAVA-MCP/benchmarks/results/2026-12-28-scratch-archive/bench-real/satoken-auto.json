@@ -1,0 +1,16 @@
+{
+  "repoRoot": "F:/WWProJect/临时产物/bench-repos/Sa-Token-master",
+  "dbPath": "F:/WWProJect/临时产物/scratch/bench-real/satoken-auto.db",
+  "filesScanned": 1034,
+  "filesIndexed": 1034,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 6647,
+  "edges": 11983,
+  "edgesWritten": 14166,
+  "edgesPruned": 0,
+  "unresolvedRefs": 2527,
+  "durationMs": 121964,
+  "resolverMode": "auto"
+}

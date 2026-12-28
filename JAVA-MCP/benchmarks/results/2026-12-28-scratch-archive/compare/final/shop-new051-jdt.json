@@ -1,0 +1,24 @@
+{
+  "repoRoot": "F:/WWProJect/JAVA-MCP/fixtures/shop",
+  "dbPath": "F:/WWProJect/¡Ÿ ±≤˙ŒÔ/scratch/compare/final/shop-new051-jdt.db",
+  "filesScanned": 10,
+  "filesIndexed": 10,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 44,
+  "edges": 53,
+  "edgesWritten": 55,
+  "edgesPruned": 0,
+  "unresolvedRefs": 2,
+  "durationMs": 1287,
+  "resolverMode": "jdt",
+  "precise": {
+    "parsedFiles": 10,
+    "tool": "eclipse-jdt",
+    "callFacts": 35,
+    "sourceRoots": 2,
+    "batchParse": true,
+    "classpathEntries": 2
+  }
+}

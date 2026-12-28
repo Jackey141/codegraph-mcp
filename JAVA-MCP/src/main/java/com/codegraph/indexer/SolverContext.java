@@ -69,7 +69,10 @@ public final class SolverContext {
     private static final Logger log = LoggerFactory.getLogger(SolverContext.class);
     private static final Pattern PACKAGE = Pattern.compile(
             "(?m)^\\s*package\\s+([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\s*;");
-    private static final int MAX_ROOTS = 128;
+    /** 反推源码根的安全上限（JDT 完整接管会使用全部根，Solver 另受 {@link #MAX_SOLVER_ROOTS} 限制）。 */
+    private static final int MAX_DETECTED_ROOTS = 1024;
+    /** Symbol Solver 的源码根上限：每个根一个 JavaParserTypeSolver，过多会显著增加初始化与内存开销。 */
+    private static final int MAX_SOLVER_ROOTS = 128;
     private static final int MAX_AUTO_CLASSPATH = 64;
 
     private final JavaSymbolSolver symbolSolver;
@@ -103,13 +106,18 @@ public final class SolverContext {
     // ------------------------------------------------------------------ 构建
 
     /**
-     * 为仓库构建 Solver 上下文。
-     *
-     * @param repoRoot      仓库根（绝对路径）
-     * @param javaFiles     仓库内待索引的 .java 文件（用于反推源码根）
-     * @param extraClasspath 额外 classpath 条目（jar 或目录，可为空）
+     * v0.8.0：索引输入（源码根 + classpath 条目），不构建 JavaSymbolSolver。
+     * JDT 完整接管（无 Lombok 的 {@code --resolver jdt}）只需这些输入即可初始化 {@link JdtResolver}，
+     * 不必承担 JavaParser Symbol Solver 的初始化成本。
      */
-    public static SolverContext create(Path repoRoot, List<Path> javaFiles, List<Path> extraClasspath) {
+    public record Inputs(List<Path> sourceRoots, List<Path> jars, List<Path> classDirs, List<String> classpathEntries) {
+    }
+
+    /**
+     * 为仓库准备输入：源码根、classpath jar / 目录与展示用条目列表。
+     * 与 {@link #create} 共用同一套发现逻辑（{@code --classpath} + 仓库内 lib/target + pom/gradle 推断）。
+     */
+    public static Inputs prepareInputs(Path repoRoot, List<Path> javaFiles, List<Path> extraClasspath) {
         Path root = repoRoot.toAbsolutePath().normalize();
         List<Path> roots = detectSourceRoots(javaFiles);
         LinkedHashSet<Path> jars = new LinkedHashSet<>();
@@ -127,7 +135,28 @@ public final class SolverContext {
             }
             jars.add(jar);
         }
+        List<String> entries = new ArrayList<>();
+        for (Path j : jars) {
+            entries.add(display(j));
+        }
+        for (Path d : classDirs) {
+            entries.add(display(d));
+        }
+        return new Inputs(List.copyOf(roots), List.copyOf(jars), List.copyOf(classDirs), List.copyOf(entries));
+    }
 
+    /** 按已准备的输入构建 Solver 上下文（构建 JavaSymbolSolver 与各类 TypeSolver）。 */
+    public static SolverContext fromInputs(Inputs inputs) {
+        List<Path> allRoots = inputs.sourceRoots();
+        List<Path> roots = allRoots;
+        if (allRoots.size() > MAX_SOLVER_ROOTS) {
+            roots = allRoots.subList(0, MAX_SOLVER_ROOTS);
+            log.warn("源码根共 {} 个，Symbol Solver 仅使用前 {} 个（--resolver jdt 完整接管不受此上限限制）",
+                    allRoots.size(), MAX_SOLVER_ROOTS);
+        }
+        List<Path> jarList = inputs.jars();
+        List<Path> classDirList = inputs.classDirs();
+        List<String> entries = inputs.classpathEntries();
         ParserConfiguration sourceCfg = new ParserConfiguration().setLanguageLevel(LanguageLevel.JAVA_21);
         JavaParser sourceParser = new JavaParser(sourceCfg);
         CombinedTypeSolver combined = new CombinedTypeSolver();
@@ -142,16 +171,16 @@ public final class SolverContext {
                 log.warn("忽略无法作为源码根的目录: {} ({})", r, e.toString());
             }
         }
-        for (Path jar : jars) {
+        for (Path jar : jarList) {
             try {
                 combined.add(new JarTypeSolver(jar));
             } catch (IOException | RuntimeException e) {
                 log.warn("忽略无法读取的 classpath jar: {} ({})", jar, e.toString());
             }
         }
-        if (!classDirs.isEmpty()) {
+        if (!classDirList.isEmpty()) {
             List<URL> urls = new ArrayList<>();
-            for (Path d : classDirs) {
+            for (Path d : classDirList) {
                 try {
                     urls.add(d.toUri().toURL());
                 } catch (Exception e) {
@@ -164,15 +193,18 @@ public final class SolverContext {
             }
         }
         combined.add(new ReflectionTypeSolver(true)); // 仅 JDK
-
-        List<String> entries = new ArrayList<>();
-        for (Path j : jars) {
-            entries.add(display(j));
-        }
-        for (Path d : classDirs) {
-            entries.add(display(d));
-        }
         return new SolverContext(new JavaSymbolSolver(combined), roots, entries);
+    }
+
+    /**
+     * 为仓库构建 Solver 上下文。
+     *
+     * @param repoRoot      仓库根（绝对路径）
+     * @param javaFiles     仓库内待索引的 .java 文件（用于反推源码根）
+     * @param extraClasspath 额外 classpath 条目（jar 或目录，可为空）
+     */
+    public static SolverContext create(Path repoRoot, List<Path> javaFiles, List<Path> extraClasspath) {
+        return fromInputs(prepareInputs(repoRoot, javaFiles, extraClasspath));
     }
 
     private static void addClasspathEntry(Path p, LinkedHashSet<Path> jars, LinkedHashSet<Path> classDirs) {
@@ -239,8 +271,8 @@ public final class SolverContext {
             }
             if (p != null && Files.isDirectory(p)) {
                 roots.add(p);
-                if (roots.size() >= MAX_ROOTS) {
-                    log.warn("源码根超过 {} 个，仅使用前 {} 个", MAX_ROOTS, MAX_ROOTS);
+                if (roots.size() >= MAX_DETECTED_ROOTS) {
+                    log.warn("源码根超过 {} 个，仅使用前 {} 个", MAX_DETECTED_ROOTS, MAX_DETECTED_ROOTS);
                     break;
                 }
             }

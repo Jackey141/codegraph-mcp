@@ -103,6 +103,60 @@ class HttpServerRunnerTest {
         assertEquals(405, CLIENT.send(post, HttpResponse.BodyHandlers.ofString()).statusCode());
     }
 
+    @Test
+    void corsHeadersOnPreflightAnd405AndHeadHealth() throws Exception {
+        HttpRequest options = HttpRequest.newBuilder(URI.create(base + "/api/stats"))
+                .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build();
+        HttpResponse<String> pre = CLIENT.send(options, HttpResponse.BodyHandlers.ofString());
+        assertEquals(204, pre.statusCode());
+        assertEquals("*", pre.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
+
+        HttpRequest post = HttpRequest.newBuilder(URI.create(base + "/api/stats"))
+                .POST(HttpRequest.BodyPublishers.noBody()).build();
+        HttpResponse<String> denied = CLIENT.send(post, HttpResponse.BodyHandlers.ofString());
+        assertEquals(405, denied.statusCode());
+        assertEquals("*", denied.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
+
+        HttpRequest head = HttpRequest.newBuilder(URI.create(base + "/api/health")).method("HEAD", HttpRequest.BodyPublishers.noBody()).build();
+        HttpResponse<String> h = CLIENT.send(head, HttpResponse.BodyHandlers.ofString());
+        assertEquals(200, h.statusCode());
+        assertEquals("", h.body());
+    }
+
+    @Test
+    void rejectsOutOfRangeParamsAndReturns404ForUnknownSymbol() throws Exception {
+        assertEquals(400, get("/api/graph?q=placeOrder&depth=-1").statusCode());
+        assertEquals(400, get("/api/graph?q=placeOrder&limit=999999").statusCode());
+        assertEquals(400, get("/api/explore").statusCode());
+        HttpResponse<String> unknown = get("/api/callers?symbol=nonexistent_xyz_999");
+        assertEquals(404, unknown.statusCode());
+        assertTrue(String.valueOf(parse(unknown.body()).get("error")).contains("未找到符号"));
+        assertTrue(parse(unknown.body()).containsKey("hint"));
+    }
+
+    @Test
+    void alignedRestEndpointsAreReadOnlyAndValidated() throws Exception {
+        assertEquals(200, get("/api/coverage").statusCode());
+        assertEquals(200, get("/api/doctor").statusCode());
+        assertEquals(200, get("/api/analysis/coupling").statusCode());
+        assertEquals(200, get("/api/report?format=json").statusCode());
+        assertEquals(200, get("/api/report").statusCode());
+        assertEquals(200, get("/api/change-context?files=src/main/java/com/acme/shop/service/OrderService.java").statusCode());
+        assertEquals(200, get("/api/test-impact?symbol=placeOrder&coverage=@stored").statusCode());
+        assertEquals(400, get("/api/test-impact?symbol=placeOrder&coverage=/etc/passwd").statusCode());
+
+        Map<String, Object> health = parse(get("/api/health").body());
+        assertEquals("ok", health.get("status"));
+        Map<String, Object> report = parse(get("/api/report?format=json").body());
+        assertTrue(report.containsKey("markdown"));
+
+        HttpResponse<String> html = get("/api/report?format=html");
+        assertEquals(200, html.statusCode());
+        assertTrue(String.valueOf(html.headers().firstValue("Content-Type").orElse("")).contains("text/html"));
+        assertTrue(html.body().contains("CodeGraph 依赖图") && html.body().contains("OrderService"));
+        assertEquals(400, get("/api/report?format=html&maxNodes=99999").statusCode());
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> parse(String json) {
         assertNotNull(json);

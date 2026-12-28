@@ -1,0 +1,23 @@
+{
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/¡Ÿ ±≤˙ŒÔ/scratch/compare/self-new051-scip.db",
+  "filesScanned": 89,
+  "filesIndexed": 89,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 1738,
+  "edges": 4395,
+  "edgesWritten": 4552,
+  "edgesPruned": 0,
+  "unresolvedRefs": 0,
+  "durationMs": 12428,
+  "resolverMode": "scip",
+  "precise": {
+    "occurrences": 49700,
+    "callFacts": 23535,
+    "tool": "scip",
+    "file": "index.scip",
+    "documents": 79
+  }
+}

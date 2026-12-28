@@ -1,0 +1,651 @@
+{
+ "generatedAt": "2026-12-27T22:51:42+08:00",
+ "endpoint": "",
+ "model": "mock",
+ "provider": "mock",
+ "mock": true,
+ "servedModels": [
+  "mock"
+ ],
+ "runs": 1,
+ "maxTurns": 6,
+ "tasks": 8,
+ "tasksFile": "benchmarks/llm_ab/tasks.json",
+ "arms": [
+  "read",
+  "graph"
+ ],
+ "armSummary": {
+  "read": {
+   "n": 8,
+   "ok": 8,
+   "errorCount": 0,
+   "meanRecall": 0.0,
+   "stdRecall": 0.0,
+   "minRecall": 0.0,
+   "maxRecall": 0.0,
+   "exactRate": 0.0,
+   "meanTurns": 2,
+   "meanToolCalls": 1,
+   "meanToolChars": 3542,
+   "meanInputTokens": 0,
+   "meanOutputTokens": 0,
+   "meanLatencyMs": 0
+  },
+  "graph": {
+   "n": 8,
+   "ok": 8,
+   "errorCount": 0,
+   "meanRecall": 0.4135,
+   "stdRecall": 0.3561,
+   "minRecall": 0.0,
+   "maxRecall": 0.8889,
+   "exactRate": 0.0,
+   "meanTurns": 2,
+   "meanToolCalls": 1,
+   "meanToolChars": 4017,
+   "meanInputTokens": 0,
+   "meanOutputTokens": 0,
+   "meanLatencyMs": 0
+  }
+ },
+ "results": [
+  {
+   "task": "callers-caesar",
+   "arm": "read",
+   "run": 1,
+   "mock": true,
+   "answer": "无候选",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.codec.CaesarTest#allOffsetTest()",
+     "cn.hutool.core.codec.CaesarTest#caesarTest()",
+     "cn.hutool.core.codec.CaesarTest#encodeDecodeSymmetryTest()",
+     "cn.hutool.core.codec.CaesarTest#encodeNegativeOffsetTest()",
+     "cn.hutool.core.codec.CaesarTest#mixedTextTest()",
+     "cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()",
+     "cn.hutool.core.codec.CaesarTest#nonLetterTextTest()",
+     "cn.hutool.core.codec.CaesarTest#offsetPeriodTest()",
+     "cn.hutool.core.codec.CaesarTest#roundTripTest()"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 3421,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "grep",
+     "args": {
+      "pattern": "\\bencode\\b",
+      "max_results": 30
+     },
+     "chars": 3421
+    }
+   ]
+  },
+  {
+   "task": "callers-caesar",
+   "arm": "graph",
+   "run": 1,
+   "mock": true,
+   "answer": "候选：cn.hutool.core.codec.Caesar#encode(String,int)、cn.hutool.core.codec.CaesarTest#caesarTest()、cn.hutool.core.codec.CaesarTest#encodeNegativeOffsetTest()、cn.hutool.core.codec.CaesarTest#encodeDecodeSymmetryTest()、cn.hutool.core.codec.CaesarTest#roundTripTest()、cn.hutool.core.codec.CaesarTest#offsetPeriodTest()、cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()、cn.hutool.core.codec.CaesarTest#",
+   "error": null,
+   "score": {
+    "matched": 8,
+    "total": 9,
+    "recall": 0.8889,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.codec.CaesarTest#allOffsetTest()"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 4017,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "codegraph_callers",
+     "args": {
+      "symbol": "cn.hutool.core.codec.Caesar#encode(String,int)",
+      "depth": 1
+     },
+     "chars": 4017
+    }
+   ]
+  },
+  {
+   "task": "callers-urlbuilder-addpath",
+   "arm": "read",
+   "run": 1,
+   "mock": true,
+   "answer": "无候选",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest()",
+     "cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest2()",
+     "cn.hutool.core.net.UrlBuilderTest#addPathTest()",
+     "cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPath()",
+     "cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPathAndQuery()",
+     "cn.hutool.core.net.UrlBuilderTest#testMultiQueryWithChinese()",
+     "cn.hutool.core.net.UrlBuilderTest#testPathAndQuery()",
+     "cn.hutool.core.net.UrlBuilderTest#testQueryWithChinese()",
+     "cn.hutool.core.net.url.UrlBuilder#appendPath(CharSequence)"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 1551,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "grep",
+     "args": {
+      "pattern": "\\baddPath\\b",
+      "max_results": 30
+     },
+     "chars": 1551
+    }
+   ]
+  },
+  {
+   "task": "callers-urlbuilder-addpath",
+   "arm": "graph",
+   "run": 1,
+   "mock": true,
+   "answer": "候选：cn.hutool.core.net.url.UrlBuilder#addPath(CharSequence)、cn.hutool.core.net.url.UrlBuilder#appendPath(CharSequence)、cn.hutool.core.net.UrlBuilderTest#testPathAndQuery()、cn.hutool.core.net.UrlBuilderTest#testQueryWithChinese()、cn.hutool.core.net.UrlBuilderTest#testMultiQueryWithChinese()、cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPath()、cn.hutool.core.net.UrlBuilderTest#testChineseF",
+   "error": null,
+   "score": {
+    "matched": 7,
+    "total": 9,
+    "recall": 0.7778,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest2()",
+     "cn.hutool.core.net.UrlBuilderTest#addPathTest()"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 4017,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "codegraph_callers",
+     "args": {
+      "symbol": "cn.hutool.core.net.url.UrlBuilder#addPath(CharSequence)",
+      "depth": 1
+     },
+     "chars": 4017
+    }
+   ]
+  },
+  {
+   "task": "callers-dateutil-between",
+   "arm": "read",
+   "run": 1,
+   "mock": true,
+   "answer": "候选：TemporalUtil#between",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.date.DateUtil#betweenDay(Date,Date,boolean)",
+     "cn.hutool.core.date.DateUtil#betweenWeek(Date,Date,boolean)",
+     "cn.hutool.core.date.DateUtil#formatBetween(Date,Date)",
+     "cn.hutool.core.date.DateUtil#formatBetween(Date,Date,Level)",
+     "cn.hutool.core.date.DateUtilTest#betweenTest()",
+     "cn.hutool.core.date.DateUtilTest#betweenTest2()",
+     "cn.hutool.core.date.DateUtilTest#betweenTest3()",
+     "cn.hutool.core.date.DateUtilTest#endOfWeekTest()",
+     "cn.hutool.core.date.DateUtilTest#formatBetweenTest()"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 3990,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "grep",
+     "args": {
+      "pattern": "\\bbetween\\b",
+      "max_results": 30
+     },
+     "chars": 3990
+    }
+   ]
+  },
+  {
+   "task": "callers-dateutil-between",
+   "arm": "graph",
+   "run": 1,
+   "mock": true,
+   "answer": "候选：cn.hutool.core.date.DateUtil#between(Date,Date,DateUnit)、cn.hutool.core.date.DateUtil#between(Date,Date,DateUnit,boolean)、cn.hutool.core.date.DateUtil#betweenDay(Date,Date,boolean)、cn.hutool.core.date.DateUtil#betweenWeek(Date,Date,boolean)、cn.hutool.core.date.DateUtil#formatBetween(Date,Date,Level)、cn.hutool.core.date.DateUtil#formatBetween(Date,Date)、cn.hutool.core.date.DateUtilTest#betweenTe",
+   "error": null,
+   "score": {
+    "matched": 7,
+    "total": 9,
+    "recall": 0.7778,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.date.DateUtilTest#endOfWeekTest()",
+     "cn.hutool.core.date.DateUtilTest#formatBetweenTest()"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 4017,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "codegraph_callers",
+     "args": {
+      "symbol": "cn.hutool.core.date.DateUtil#between(Date,Date,DateUnit)",
+      "depth": 1
+     },
+     "chars": 4017
+    }
+   ]
+  },
+  {
+   "task": "callees-strjoiner-append",
+   "arm": "read",
+   "run": 1,
+   "mock": true,
+   "answer": "无候选",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 2,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.text.CharSequenceUtil#length(CharSequence)",
+     "cn.hutool.core.text.StrJoiner#append(CharSequence,int,int)"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 3708,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "grep",
+     "args": {
+      "pattern": "\\bappend\\b",
+      "max_results": 30
+     },
+     "chars": 3708
+    }
+   ]
+  },
+  {
+   "task": "callees-strjoiner-append",
+   "arm": "graph",
+   "run": 1,
+   "mock": true,
+   "answer": "候选：cn.hutool.core.text.StrJoiner#append(CharSequence)、cn.hutool.core.builder.CompareToBuilder#append(Object,Object)、cn.hutool.core.builder.CompareToBuilder#append(Object,Object,Comparator)、cn.hutool.core.builder.CompareToBuilder#append(Object[],Object[])、cn.hutool.core.builder.CompareToBuilder#append(Object[],Object[],Comparator)、cn.hutool.core.builder.CompareToBuilder#append(boolean,boolean)、cn.h",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 2,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.text.CharSequenceUtil#length(CharSequence)",
+     "cn.hutool.core.text.StrJoiner#append(CharSequence,int,int)"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 4017,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "codegraph_explore",
+     "args": {
+      "query": "cn.hutool.core.text.StrJoiner#append(CharSequence)",
+      "mode": "auto"
+     },
+     "chars": 4017
+    }
+   ]
+  },
+  {
+   "task": "inheritance-generic-annotation",
+   "arm": "read",
+   "run": 1,
+   "mock": true,
+   "answer": "无候选",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 2,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.annotation.AbstractAnnotationSynthesizer",
+     "cn.hutool.core.annotation.SynthesizedAggregateAnnotation"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 4017,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "grep",
+     "args": {
+      "pattern": "\\bGenericSynthesizedAggregateAnnotation\\b",
+      "max_results": 30
+     },
+     "chars": 4017
+    }
+   ]
+  },
+  {
+   "task": "inheritance-generic-annotation",
+   "arm": "graph",
+   "run": 1,
+   "mock": true,
+   "answer": "候选：cn.hutool.core.annotation.GenericSynthesizedAggregateAnnotation#<init>(Annotation)、cn.hutool.core.annotation.GenericSynthesizedAggregateAnnotation#<init>(List,AnnotationScanner)、cn.hutool.core.annotation.scanner.MetaAnnotationScanner#<init>()、cn.hutool.core.annotation.GenericSynthesizedAggregateAnnotation#<init>(List,SynthesizedAnnotationSelector,SynthesizedAnnotationAttributeProcessor,Collecti",
+   "error": null,
+   "score": {
+    "matched": 1,
+    "total": 2,
+    "recall": 0.5,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.annotation.AbstractAnnotationSynthesizer"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 4017,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "codegraph_explore",
+     "args": {
+      "query": "cn.hutool.core.annotation.GenericSynthesizedAggregateAnnotation",
+      "mode": "auto"
+     },
+     "chars": 4017
+    }
+   ]
+  },
+  {
+   "task": "detail-annotationutil",
+   "arm": "read",
+   "run": 1,
+   "mock": true,
+   "answer": "无候选",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 4,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "AnnotationUtil.java",
+     "623",
+     "655",
+     "7"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 4017,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "grep",
+     "args": {
+      "pattern": "\\bgetSynthesizedAnnotation\\b",
+      "max_results": 30
+     },
+     "chars": 4017
+    }
+   ]
+  },
+  {
+   "task": "detail-annotationutil",
+   "arm": "graph",
+   "run": 1,
+   "mock": true,
+   "answer": "候选：cn.hutool.core.annotation.AnnotationUtil#getSynthesizedAnnotation(AnnotatedElement,Class)、cn.hutool.core.annotation.AnnotationUtil#getSynthesizedAnnotation(Class,Annotation)、cn.hutool.core.annotation.AbstractAnnotationSynthesizer#getSynthesizedAnnotation(Class)、cn.hutool.core.annotation.AnnotationSynthesizer#getSynthesizedAnnotation(Class)、cn.hutool.core.annotation.SynthesizedAnnotationProxy.Sy",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 4,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "AnnotationUtil.java",
+     "623",
+     "655",
+     "7"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 4017,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "codegraph_explore",
+     "args": {
+      "query": "cn.hutool.core.annotation.AnnotationUtil#getSynthesizedAnnotation(AnnotatedElement,Class)",
+      "mode": "auto"
+     },
+     "chars": 4017
+    }
+   ]
+  },
+  {
+   "task": "module-json-util",
+   "arm": "read",
+   "run": 1,
+   "mock": true,
+   "answer": "无候选",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 2,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "hutool-json",
+     "hutool-core"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 3847,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "grep",
+     "args": {
+      "pattern": "\\bJSONUtil\\b",
+      "max_results": 30
+     },
+     "chars": 3847
+    }
+   ]
+  },
+  {
+   "task": "module-json-util",
+   "arm": "graph",
+   "run": 1,
+   "mock": true,
+   "answer": "候选：cn.hutool.ai.model.hutool.HutoolServiceImpl#tts(String,HutoolSpeech)、cn.hutool.ai.model.hutool.HutoolServiceImpl#buildGenerationsTasksRequestBody(String,String,List)、cn.hutool.ai.model.hutool.HutoolService#chatVision(String,List)",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 2,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "hutool-json",
+     "hutool-core"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 4017,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "codegraph_explore",
+     "args": {
+      "query": "cn.hutool.json.JSONUtil",
+      "mode": "auto"
+     },
+     "chars": 4017
+    }
+   ]
+  },
+  {
+   "task": "affected-tests-filetype",
+   "arm": "read",
+   "run": 1,
+   "mock": true,
+   "answer": "无候选",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 11,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.img.ImgTest#scaleTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#fileTypeUtilTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#emptyTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#docTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#ofdTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#inputStreamAndFilenameTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#issueI6MACITest()",
+     "cn.hutool.core.io.FileTypeUtilTest#getTypeFromInputStream()",
+     "cn.hutool.core.io.FileTypeUtilTest#webpTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#issue3024Test()",
+     "cn.hutool.core.img.ImgUtilTest#backgroundRemovalTest()"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 3785,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "grep",
+     "args": {
+      "pattern": "\\bgetType\\b",
+      "max_results": 30
+     },
+     "chars": 3785
+    }
+   ]
+  },
+  {
+   "task": "affected-tests-filetype",
+   "arm": "graph",
+   "run": 1,
+   "mock": true,
+   "answer": "候选：cn.hutool.core.io.FileTypeUtil#getType(File)、cn.hutool.core.io.FileTypeUtil#getType(String)、cn.hutool.core.io.FileTypeUtil#getType(InputStream,int)、cn.hutool.core.io.FileTypeUtil#getType(InputStream,boolean)、cn.hutool.core.io.FileTypeUtil#getType(InputStream)、cn.hutool.core.io.FileTypeUtil#getType(InputStream,String)、cn.hutool.core.img.ImgTest#scaleTest()、cn.hutool.core.io.FileTypeUtilTest#file",
+   "error": null,
+   "score": {
+    "matched": 4,
+    "total": 11,
+    "recall": 0.3636,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.io.FileTypeUtilTest#ofdTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#inputStreamAndFilenameTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#issueI6MACITest()",
+     "cn.hutool.core.io.FileTypeUtilTest#getTypeFromInputStream()",
+     "cn.hutool.core.io.FileTypeUtilTest#webpTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#issue3024Test()",
+     "cn.hutool.core.img.ImgUtilTest#backgroundRemovalTest()"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 4017,
+   "promptTokens": 0,
+   "completionTokens": 0,
+   "latencyMs": 0,
+   "servedModel": "mock",
+   "transcript": [
+    {
+     "tool": "codegraph_affected_tests",
+     "args": {
+      "symbol": "cn.hutool.core.io.FileTypeUtil#getType(File)",
+      "depth": 3
+     },
+     "chars": 4017
+    }
+   ]
+  }
+ ]
+}

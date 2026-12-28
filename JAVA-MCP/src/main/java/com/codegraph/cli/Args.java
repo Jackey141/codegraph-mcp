@@ -13,7 +13,7 @@ public final class Args {
 
     private static final Set<String> BOOLEAN_FLAGS = Set.of("full", "no-source", "compact", "help", "h", "version",
             "markdown", "write-rules", "dry-run", "uninstall", "force", "sync",
-            "check", "json", "include-public", "no-implementations", "shadow", "reset");
+            "check", "json", "include-public", "no-implementations", "shadow", "reset", "deep");
 
     private final List<String> positional = new ArrayList<>();
     private final Map<String, String> options = new LinkedHashMap<>();
@@ -45,6 +45,14 @@ public final class Args {
             }
         }
         return a;
+    }
+
+    public Set<String> optionNames() {
+        return options.keySet();
+    }
+
+    public Set<String> flagNames() {
+        return flags;
     }
 
     public List<String> positional() {

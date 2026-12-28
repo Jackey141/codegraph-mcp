@@ -624,7 +624,92 @@ public final class AnalysisService {
                 "max", cx.get("max"), "over10", cx.get("over10"), "over20", cx.get("over20")));
         quality.put("hotspots", hs.get("items"));
         out.put("quality", quality);
+        out.put("documents", store.documentCounts());
+        out.put("externalParents", store.externalTypeSummary(8));
+        out.put("workspace", com.codegraph.graph.Workspace.summary(store));
         return out;
+    }
+
+    // ================================================================== dependency graph (v0.7.0 M-5)
+
+    /**
+     * 类型级依赖图（供 report --html 交互图使用）：节点为仓库内类型，边按 owner 类型聚合
+     * CALLS / EXTENDS / IMPLEMENTS / REFERENCES_TYPE / DISPATCHES_TO，保留 kinds 计数。
+     */
+    public Map<String, Object> dependencyGraph(int limit) {
+        int lim = Math.max(10, limit);
+        Map<String, Symbol> syms = symbolsByKey();
+        EdgeKind[] tracked = {EdgeKind.CALLS, EdgeKind.EXTENDS, EdgeKind.IMPLEMENTS, EdgeKind.REFERENCES_TYPE, EdgeKind.DISPATCHES_TO};
+        Map<EdgeKind, Integer> kindIdx = new EnumMap<>(EdgeKind.class);
+        for (int i = 0; i < tracked.length; i++) {
+            kindIdx.put(tracked[i], i);
+        }
+        Map<String, int[]> agg = new LinkedHashMap<>();
+        Map<String, Integer> degree = new HashMap<>();
+        for (EdgeKind k : tracked) {
+            for (Edge e : store.edgesByKind(k)) {
+                String a = ownerType(e.srcKey(), syms);
+                String b = ownerType(e.dstKey(), syms);
+                if (a == null || b == null || a.equals(b)) {
+                    continue;
+                }
+                Symbol sa = syms.get(a);
+                Symbol sb = syms.get(b);
+                if (sa == null || sb == null || !sa.isType() || !sb.isType()) {
+                    continue;
+                }
+                int[] c = agg.computeIfAbsent(a + "\u0000" + b, x -> new int[tracked.length]);
+                c[kindIdx.get(k)]++;
+                degree.merge(a, 1, Integer::sum);
+                degree.merge(b, 1, Integer::sum);
+            }
+        }
+        List<String> ranked = new ArrayList<>(degree.keySet());
+        ranked.sort((x, y) -> {
+            int c = Integer.compare(degree.get(y), degree.get(x));
+            return c != 0 ? c : x.compareTo(y);
+        });
+        boolean truncated = ranked.size() > lim;
+        Set<String> keep = new LinkedHashSet<>(ranked.subList(0, Math.min(lim, ranked.size())));
+        Map<String, Integer> in = new HashMap<>();
+        Map<String, Integer> out = new HashMap<>();
+        List<Object> edges = new ArrayList<>();
+        for (Map.Entry<String, int[]> en : agg.entrySet()) {
+            String[] parts = en.getKey().split("\u0000", 2);
+            if (!keep.contains(parts[0]) || !keep.contains(parts[1])) {
+                continue;
+            }
+            int[] c = en.getValue();
+            int total = 0;
+            Map<String, Object> kinds = new LinkedHashMap<>();
+            for (int i = 0; i < tracked.length; i++) {
+                if (c[i] > 0) {
+                    total += c[i];
+                    kinds.put(tracked[i].name(), c[i]);
+                }
+            }
+            out.merge(parts[0], total, Integer::sum);
+            in.merge(parts[1], total, Integer::sum);
+            edges.add(Json.obj("from", parts[0], "to", parts[1], "weight", total, "kinds", kinds));
+        }
+        List<Object> nodes = new ArrayList<>();
+        for (String key : ranked) {
+            if (!keep.contains(key)) {
+                continue;
+            }
+            Symbol s = syms.get(key);
+            if (s == null) {
+                continue;
+            }
+            String pkg = s.qualifiedName() != null && s.qualifiedName().contains(".")
+                    ? s.qualifiedName().substring(0, s.qualifiedName().lastIndexOf('.')) : "(default)";
+            nodes.add(Json.obj("id", key, "name", s.name(), "pkg", pkg, "kind", s.kind().name(),
+                    "file", s.filePath(), "line", s.startLine(), "complexity", s.complexity(),
+                    "in", in.getOrDefault(key, 0), "out", out.getOrDefault(key, 0)));
+        }
+        long totalTypes = syms.values().stream().filter(Symbol::isType).count();
+        return Json.obj("totalTypes", (int) totalTypes, "nodeCount", nodes.size(), "edgeCount", edges.size(),
+                "truncated", truncated, "nodes", nodes, "edges", edges);
     }
 
     // ================================================================== report

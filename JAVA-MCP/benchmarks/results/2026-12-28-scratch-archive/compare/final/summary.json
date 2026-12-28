@@ -1,0 +1,469 @@
+{
+ "self-old040-auto": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/self-old040-auto.db",
+  "filesScanned": 89,
+  "filesIndexed": 89,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 1743,
+  "edges": 4408,
+  "edgesWritten": 4565,
+  "edgesPruned": 0,
+  "unresolvedRefs": 57,
+  "durationMs": 12061,
+  "resolverMode": "auto",
+  "tiers": {
+   "EXACT/symbol-solver": 4396,
+   "INFERRED/java-ast": 12
+  },
+  "dbEdges": 4408,
+  "dbUnres": 57,
+  "reasons": [
+   [
+    "SOLVER_UNRESOLVED",
+    24
+   ],
+   [
+    "TYPE_NOT_IN_GRAPH",
+    23
+   ],
+   [
+    "METHOD_NOT_FOUND",
+    8
+   ],
+   [
+    "AMBIGUOUS",
+    2
+   ]
+  ]
+ },
+ "self-old050-auto": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/self-old050-auto.db",
+  "filesScanned": 89,
+  "filesIndexed": 89,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 1743,
+  "edges": 4408,
+  "edgesWritten": 4565,
+  "edgesPruned": 0,
+  "unresolvedRefs": 57,
+  "durationMs": 12134,
+  "resolverMode": "auto",
+  "tiers": {
+   "EXACT/symbol-solver": 4396,
+   "INFERRED/java-ast": 12
+  },
+  "dbEdges": 4408,
+  "dbUnres": 57,
+  "reasons": [
+   [
+    "SOLVER_UNRESOLVED",
+    24
+   ],
+   [
+    "TYPE_NOT_IN_GRAPH",
+    23
+   ],
+   [
+    "METHOD_NOT_FOUND",
+    8
+   ],
+   [
+    "AMBIGUOUS",
+    2
+   ]
+  ]
+ },
+ "self-old050-jdt": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/self-old050-jdt.db",
+  "filesScanned": 89,
+  "filesIndexed": 89,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 1743,
+  "edges": 4408,
+  "edgesWritten": 4566,
+  "edgesPruned": 0,
+  "unresolvedRefs": 11,
+  "durationMs": 16392,
+  "resolverMode": "jdt",
+  "precise": {
+   "parsedFiles": 79,
+   "tool": "eclipse-jdt",
+   "callFacts": 14037,
+   "sourceRoots": 4,
+   "classpathEntries": 57
+  },
+  "tiers": {
+   "EXACT/jdt": 3954,
+   "EXACT/symbol-solver": 454
+  },
+  "dbEdges": 4408,
+  "dbUnres": 11,
+  "reasons": [
+   [
+    "TYPE_NOT_IN_GRAPH",
+    11
+   ]
+  ]
+ },
+ "self-old050-scip": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/self-old050-scip.db",
+  "filesScanned": 89,
+  "filesIndexed": 89,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 1743,
+  "edges": 4358,
+  "edgesWritten": 4516,
+  "edgesPruned": 0,
+  "unresolvedRefs": 20,
+  "durationMs": 12202,
+  "resolverMode": "scip",
+  "precise": {
+   "file": "index.scip",
+   "documents": 79,
+   "occurrences": 49764,
+   "callFacts": 23558,
+   "tool": "scip"
+  },
+  "tiers": {
+   "EXACT/scip": 3767,
+   "EXACT/symbol-solver": 591
+  },
+  "dbEdges": 4358,
+  "dbUnres": 20,
+  "reasons": [
+   [
+    "SOLVER_UNRESOLVED",
+    12
+   ],
+   [
+    "TYPE_NOT_IN_GRAPH",
+    8
+   ]
+  ]
+ },
+ "self-new051-auto": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/self-new051-auto.db",
+  "filesScanned": 89,
+  "filesIndexed": 89,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 1743,
+  "edges": 4408,
+  "edgesWritten": 4565,
+  "edgesPruned": 0,
+  "unresolvedRefs": 44,
+  "durationMs": 13164,
+  "resolverMode": "auto",
+  "tiers": {
+   "EXACT/symbol-solver": 4396,
+   "INFERRED/java-ast": 12
+  },
+  "dbEdges": 4408,
+  "dbUnres": 44,
+  "reasons": [
+   [
+    "SOLVER_UNRESOLVED",
+    24
+   ],
+   [
+    "TYPE_NOT_IN_GRAPH",
+    10
+   ],
+   [
+    "METHOD_NOT_FOUND",
+    8
+   ],
+   [
+    "AMBIGUOUS",
+    2
+   ]
+  ]
+ },
+ "self-new051-jdt": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/self-new051-jdt.db",
+  "filesScanned": 89,
+  "filesIndexed": 89,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 1743,
+  "edges": 4408,
+  "edgesWritten": 4565,
+  "edgesPruned": 0,
+  "unresolvedRefs": 0,
+  "durationMs": 14856,
+  "resolverMode": "jdt",
+  "precise": {
+   "tool": "eclipse-jdt",
+   "callFacts": 14052,
+   "sourceRoots": 4,
+   "batchParse": true,
+   "classpathEntries": 57,
+   "parsedFiles": 89
+  },
+  "tiers": {
+   "EXACT/jdt": 4092,
+   "EXACT/symbol-solver": 316
+  },
+  "dbEdges": 4408,
+  "dbUnres": 0,
+  "reasons": []
+ },
+ "self-new051-scip": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/self-new051-scip.db",
+  "filesScanned": 89,
+  "filesIndexed": 89,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 1743,
+  "edges": 4408,
+  "edgesWritten": 4565,
+  "edgesPruned": 0,
+  "unresolvedRefs": 0,
+  "durationMs": 12615,
+  "resolverMode": "scip",
+  "precise": {
+   "occurrences": 49764,
+   "callFacts": 23136,
+   "tool": "scip",
+   "file": "index.scip",
+   "documents": 79
+  },
+  "tiers": {
+   "EXACT/scip": 4063,
+   "EXACT/symbol-solver": 345
+  },
+  "dbEdges": 4408,
+  "dbUnres": 0,
+  "reasons": []
+ },
+ "shop-old040-auto": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP/fixtures/shop",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/shop-old040-auto.db",
+  "filesScanned": 10,
+  "filesIndexed": 10,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 44,
+  "edges": 53,
+  "edgesWritten": 55,
+  "edgesPruned": 0,
+  "unresolvedRefs": 2,
+  "durationMs": 798,
+  "resolverMode": "auto",
+  "tiers": {
+   "EXACT/symbol-solver": 53
+  },
+  "dbEdges": 53,
+  "dbUnres": 2,
+  "reasons": [
+   [
+    "METHOD_NOT_FOUND",
+    2
+   ]
+  ]
+ },
+ "shop-old050-auto": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP/fixtures/shop",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/shop-old050-auto.db",
+  "filesScanned": 10,
+  "filesIndexed": 10,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 44,
+  "edges": 53,
+  "edgesWritten": 55,
+  "edgesPruned": 0,
+  "unresolvedRefs": 2,
+  "durationMs": 814,
+  "resolverMode": "auto",
+  "tiers": {
+   "EXACT/symbol-solver": 53
+  },
+  "dbEdges": 53,
+  "dbUnres": 2,
+  "reasons": [
+   [
+    "METHOD_NOT_FOUND",
+    2
+   ]
+  ]
+ },
+ "shop-old050-jdt": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP/fixtures/shop",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/shop-old050-jdt.db",
+  "filesScanned": 10,
+  "filesIndexed": 10,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 44,
+  "edges": 53,
+  "edgesWritten": 55,
+  "edgesPruned": 0,
+  "unresolvedRefs": 2,
+  "durationMs": 1471,
+  "resolverMode": "jdt",
+  "precise": {
+   "tool": "eclipse-jdt",
+   "callFacts": 35,
+   "sourceRoots": 2,
+   "classpathEntries": 2,
+   "parsedFiles": 8
+  },
+  "tiers": {
+   "EXACT/jdt": 29,
+   "EXACT/symbol-solver": 24
+  },
+  "dbEdges": 53,
+  "dbUnres": 2,
+  "reasons": [
+   [
+    "METHOD_NOT_FOUND",
+    2
+   ]
+  ]
+ },
+ "shop-old050-scip": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP/fixtures/shop",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/shop-old050-scip.db",
+  "filesScanned": 10,
+  "filesIndexed": 10,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 44,
+  "edges": 47,
+  "edgesWritten": 55,
+  "edgesPruned": 0,
+  "unresolvedRefs": 0,
+  "durationMs": 827,
+  "resolverMode": "scip",
+  "precise": {
+   "documents": 10,
+   "file": "shop-index.scip",
+   "tool": "scip",
+   "callFacts": 112,
+   "occurrences": 373
+  },
+  "tiers": {
+   "EXACT/symbol-solver": 24,
+   "EXACT/scip": 23
+  },
+  "dbEdges": 47,
+  "dbUnres": 0,
+  "reasons": []
+ },
+ "shop-new051-auto": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP/fixtures/shop",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/shop-new051-auto.db",
+  "filesScanned": 10,
+  "filesIndexed": 10,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 44,
+  "edges": 53,
+  "edgesWritten": 55,
+  "edgesPruned": 0,
+  "unresolvedRefs": 2,
+  "durationMs": 795,
+  "resolverMode": "auto",
+  "tiers": {
+   "EXACT/symbol-solver": 53
+  },
+  "dbEdges": 53,
+  "dbUnres": 2,
+  "reasons": [
+   [
+    "METHOD_NOT_FOUND",
+    2
+   ]
+  ]
+ },
+ "shop-new051-jdt": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP/fixtures/shop",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/shop-new051-jdt.db",
+  "filesScanned": 10,
+  "filesIndexed": 10,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 44,
+  "edges": 53,
+  "edgesWritten": 55,
+  "edgesPruned": 0,
+  "unresolvedRefs": 2,
+  "durationMs": 1287,
+  "resolverMode": "jdt",
+  "precise": {
+   "parsedFiles": 10,
+   "tool": "eclipse-jdt",
+   "callFacts": 35,
+   "sourceRoots": 2,
+   "batchParse": true,
+   "classpathEntries": 2
+  },
+  "tiers": {
+   "EXACT/jdt": 29,
+   "EXACT/symbol-solver": 24
+  },
+  "dbEdges": 53,
+  "dbUnres": 2,
+  "reasons": [
+   [
+    "METHOD_NOT_FOUND",
+    2
+   ]
+  ]
+ },
+ "shop-new051-scip": {
+  "repoRoot": "F:/WWProJect/JAVA-MCP/fixtures/shop",
+  "dbPath": "F:/WWProJect/临时产物/scratch/compare/final/shop-new051-scip.db",
+  "filesScanned": 10,
+  "filesIndexed": 10,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 44,
+  "edges": 53,
+  "edgesWritten": 55,
+  "edgesPruned": 0,
+  "unresolvedRefs": 0,
+  "durationMs": 804,
+  "resolverMode": "scip",
+  "precise": {
+   "documents": 10,
+   "file": "shop-index.scip",
+   "tool": "scip",
+   "callFacts": 112,
+   "occurrences": 373
+  },
+  "tiers": {
+   "EXACT/scip": 29,
+   "EXACT/symbol-solver": 24
+  },
+  "dbEdges": 53,
+  "dbUnres": 0,
+  "reasons": []
+ }
+}

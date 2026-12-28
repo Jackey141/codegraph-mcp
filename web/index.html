@@ -201,6 +201,8 @@ code{font-family:var(--mono)}
   transition:background .2s,color .2s,box-shadow .2s;
 }
 .mode-btn:hover{color:var(--text)}
+.mode-btn:disabled{opacity:.45;cursor:not-allowed}
+.mode-btn:disabled:hover{color:var(--muted)}
 .mode-btn.active{
   color:#b6f7f0;background:rgba(87,224,214,.13);
   box-shadow:inset 0 0 0 1px rgba(87,224,214,.36),0 0 18px -8px rgba(87,224,214,.7);
@@ -379,9 +381,26 @@ code{font-family:var(--mono)}
   color:#aef4ec;font-family:var(--mono);font-size:11px;transition:background .2s;
 }
 .ov-jump:hover{background:rgba(87,224,214,.13)}
+/* B2: narrow-screen scroll hint + live history/depth/export */
+.scroll-hint{display:none}
+.live-depth{width:auto;min-width:86px;flex:0 0 auto}
+.live-history{
+  position:absolute;top:calc(100% - 2px);left:16px;z-index:40;min-width:260px;max-width:420px;
+  background:#0b1426;border:1px solid var(--border-strong);border-radius:10px;padding:8px;
+  box-shadow:0 18px 40px rgba(0,0,0,.5);font-family:var(--mono);font-size:11.5px;
+}
+.live-history .lh-title{color:var(--muted);padding:2px 6px 6px}
+.live-history button{
+  display:block;width:100%;text-align:left;background:transparent;border:0;color:var(--text);
+  padding:6px 8px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:11.5px;
+}
+.live-history button:hover{background:rgba(87,224,214,.12)}
+@media(max-width:640px){
+  .scroll-hint{display:block;color:var(--muted);font-size:10.5px;padding:6px 14px 0;text-align:right;letter-spacing:.02em}
+}
 /* Live API bar */
 .live-bar{
-  display:flex;align-items:center;flex-wrap:wrap;gap:8px;
+  position:relative;display:flex;align-items:center;flex-wrap:wrap;gap:8px;
   padding:9px 16px;border-bottom:1px solid var(--border);
   background:rgba(6,11,22,.55);
   font-family:var(--mono);font-size:11px;
@@ -783,7 +802,7 @@ footer{
       <a href="#start" data-spy="start">快速开始</a>
     </nav>
     <div class="nav-cta">
-      <span class="ver-pill"><i></i>v0.5.1</span>
+      <span class="ver-pill"><i></i>v0.8.1</span>
       <a class="btn btn-sm btn-primary" href="#start">立即接入
         <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M2.5 6h7M6.5 3l3 3-3 3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </a>
@@ -810,7 +829,7 @@ footer{
         </a>
       </div>
       <div class="hero-meta">
-        <span>8 个 MCP 工具</span><span>3 种解析模式</span><span>100 项测试全部通过</span><span>Apache-2.0</span>
+        <span>8 个 MCP 工具</span><span>3 种解析模式</span><span>145 项测试全部通过</span><span>Apache-2.0</span>
       </div>
     </div>
   </section>
@@ -838,12 +857,18 @@ footer{
           <input class="live-input" id="liveInput" type="text" value="placeOrder" maxlength="120" autocomplete="off" placeholder="输入符号/方法，如 placeOrder 或 OrderService" aria-label="在线图谱查询关键字">
           <button class="live-btn primary" type="submit">在线查询</button>
         </form>
+        <select class="live-input live-depth" id="liveDepth" aria-label="子图展开深度" title="子图展开深度">
+          <option value="1">depth 1</option><option value="2">depth 2</option><option value="3">depth 3</option>
+        </select>
         <div class="live-actions">
           <button class="live-btn" type="button" data-live-act="callers">调用方</button>
           <button class="live-btn" type="button" data-live-act="impact">影响面</button>
           <button class="live-btn" type="button" data-live-act="affected-tests">相关测试</button>
+          <button class="live-btn" type="button" id="liveHistoryBtn" title="最近查询历史">历史</button>
+          <button class="live-btn" type="button" id="liveExportBtn" title="导出当前子图 JSON">导出</button>
           <button class="live-btn ghost" type="button" id="liveRetry" title="重新连接线上后端（免费实例冷启动约需 30–60 秒）">连接/重试 API</button>
         </div>
+        <div class="live-history" id="liveHistory" hidden></div>
       </div>
 
       <div class="win-body">
@@ -882,7 +907,7 @@ footer{
 
   <!-- ================= STATS BAND ================= -->
   <div class="wrap">
-    <section class="stats" aria-label="v0.5.1 实测指标">
+    <section class="stats" aria-label="解析器对比：v0.5.1 自身工程实测指标">
       <div class="stat">
         <div class="stat-num">4408<small>条边</small></div>
         <div class="stat-label">自身工程图谱</div>
@@ -1101,7 +1126,7 @@ footer{
               <span class="step-num">1</span>
               <div class="step-body">
                 <h3>拿到程序</h3>
-                <p>从源码打包执行 <code>Start\start.cmd build</code>，或直接解压 <code>dist/codegraph-mcp-0.5.1.zip</code>；Windows 用 <code>start.cmd</code>，Git Bash / Linux 用 <code>start.sh</code>。</p>
+                <p>从源码打包执行 <code>Start\start.cmd build</code>，或直接解压 <code>dist/codegraph-mcp-0.8.1.zip</code>；Windows 用 <code>start.cmd</code>，Git Bash / Linux 用 <code>start.sh</code>。</p>
               </div>
             </div>
             <div class="step">
@@ -1136,6 +1161,7 @@ footer{
               <span>复制</span>
             </button>
           </div>
+          <div class="scroll-hint">← 左右滑动查看完整命令 →</div>
           <div class="term-body">
             <div class="term-panel active" data-panel="cli">
 <pre><code><span class="c"># 1 · 索引仓库（默认 auto，可换 jdt / scip）</span>
@@ -1200,7 +1226,7 @@ footer{
         </svg>
         <span class="brand-name">CodeGraph<span class="brand-sub">MCP</span></span>
       </a>
-      <p>把 Java 仓库变成 AI 可查询的本地代码图谱。<br>codegraph-mcp 0.5.1 · Apache-2.0</p>
+      <p>把 Java 仓库变成 AI 可查询的本地代码图谱。<br>codegraph-mcp 0.8.1 · Apache-2.0</p>
       <div class="f-badges"><span>LOCAL-FIRST</span><span>STDIO MCP</span><span>SQLITE</span><span>JDK 21</span></div>
     </div>
     <div class="f-col">
@@ -1212,19 +1238,30 @@ footer{
     <div class="f-col">
       <h4>报告</h4>
       <span>word/09-v0.5.1-优化与对比报告.md</span>
+      <span>word/10-真实仓库压测报告.md</span>
+      <span>word/12-全量体验测试报告.md</span>
+      <span>word/13-后续排期与路线图.md</span>
+      <span>word/14-B3-检索与精度增强报告.md</span>
+      <span>word/15-B4-生态与Agent评估报告.md</span>
+      <span>word/16-v0.7.1-JDT类型绑定与workspace清单.md</span>
+      <span>word/17-v0.7.2-workspace清单增强.md</span>
+      <span>word/18-v0.7.3-冲突符号命名空间隔离.md</span>
+      <span>word/19-v0.7.4-workspace收尾与嵌套发现.md</span>
+      <span>word/20-v0.8.0-JDT完整接管.md</span>
+      <span>word/21-v0.8.1-JDT限制修复.md</span>
       <span>word/05-基准测试报告.md</span>
       <span>word/06-自主执行日志.md</span>
     </div>
     <div class="f-col">
       <h4>产物</h4>
-      <span>dist/codegraph-mcp-0.5.1.zip</span>
+      <span>dist/codegraph-mcp-0.8.1.zip</span>
       <span>JAVA-MCP/README.md</span>
       <span>web/index.html</span>
     </div>
   </div>
   <div class="f-bottom">
-    <span>本页为单文件静态展示页（无外部依赖）。图谱使用 fixtures/shop 的真实符号与边；性能数据来自 v0.5.1 自身工程实测。</span>
-    <span class="mono">v0.5.1 · 2026-12-26</span>
+    <span>本页为单文件静态展示页（无外部依赖）。图谱使用 fixtures/shop 的真实符号与边；解析器对比为 v0.5.1 自身工程实测；真实多模块仓库压测见 `word/10-真实仓库压测报告.md`（v0.5.2）。</span>
+    <span class="mono">v0.8.1 · 2026-12-28</span>
   </div>
 </footer>
 
@@ -1338,7 +1375,7 @@ footer{
 
   var N = [], E = [];
   var byId = {}, outMap = {}, inMap = {};
-  var liveMode = false, liveStats = null, livePanelHtml = '', liveOnline = false;
+  var liveMode = false, liveStats = null, livePanelHtml = '', liveOnline = false, liveHistory = [];
   var selected = 'placeOrder';
   var mode = 'auto';
   var activeKinds = {};
@@ -1625,6 +1662,7 @@ footer{
 
   function select(id) {
     selected = id;
+    if (id && byId[id] && liveInput) liveInput.value = byId[id].key;
     livePanelHtml = '';
     if (id && byId[id]) gNodes.appendChild(byId[id].el);
     applyState();
@@ -1638,6 +1676,14 @@ footer{
     if (actBtn) { runLiveAction(actBtn.getAttribute('data-live-act')); return; }
     var symBtn = ev.target.closest('[data-live-sym]');
     if (symBtn) { queryLive(symBtn.getAttribute('data-live-sym')); return; }
+    var back = ev.target.closest('[data-back]');
+    if (back) {
+      if (back.getAttribute('data-back') === 'overview') { selected = null; livePanelHtml = ''; }
+      else { livePanelHtml = ''; }
+      renderInspector();
+      if (windowNote) windowNote.innerHTML = defaultNoteHtml;
+      return;
+    }
     if (ev.target.closest('#liveBack')) { livePanelHtml = ''; renderInspector(); return; }
     var rel = ev.target.closest('.rel, .ov-jump');
     if (rel) { select(rel.getAttribute('data-id')); return; }
@@ -1666,8 +1712,15 @@ footer{
     node.classList.toggle('ok', state === 'ok');
     node.classList.toggle('warn', state === 'warn');
   }
+  function syncModeLock(locked) {
+    Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function (b) {
+      b.disabled = locked;
+      b.title = locked ? '线上只读模式：解析器由后端决定；断开 API 后可查看内置演示对比' : '';
+    });
+  }
   function setMode(m) {
     if (!RES[m]) return;
+    if (liveMode || liveOnline) return;  /* 线上统计由后端 /api/stats 决定，不覆写为演示数据 */
     mode = m;
     Array.prototype.forEach.call(document.querySelectorAll('.mode-btn'), function (b) {
       var on = b.getAttribute('data-mode') === m;
@@ -1786,6 +1839,7 @@ footer{
   var metaApiEl = document.querySelector('meta[name="codegraph-api"]');
   var urlParams = new URLSearchParams(location.search);
   var API_BASE = (urlParams.get('api') || window.CODEGRAPH_API || (metaApiEl && metaApiEl.content) || '').replace(/\/+$/, '');
+  var CAN_REACH_API = !!API_BASE || /^https?:$/.test(location.protocol);
   var liveBadge = document.getElementById('liveBadge');
   var liveInput = document.getElementById('liveInput');
   var depthChip = document.querySelector('.depth-chip');
@@ -1804,7 +1858,12 @@ footer{
     return fetch(API_BASE + path, { headers: { 'Accept': 'application/json' }, signal: ctrl.signal })
       .then(function (res) {
         clearTimeout(timer);
-        if (!res.ok) throw new Error('HTTP ' + res.status);
+        if (!res.ok) {
+          return res.json().then(function (j) {
+            throw new Error((j && j.error ? j.error : 'HTTP ' + res.status)
+              + (j && j.hint ? '（' + j.hint + '）' : ''));
+          }, function () { throw new Error('HTTP ' + res.status); });
+        }
         return res.json();
       })
       .catch(function (err) {
@@ -1813,7 +1872,42 @@ footer{
       });
   }
 
+  function offlineGuideHtml() {
+    var isLocal = /^https?:\/\/(127\.0\.0\.1|localhost)(:|\/|$)/i.test(API_BASE || location.origin);
+    var why = !CAN_REACH_API ? '当前为内置演示数据（未配置线上 API）。'
+      : (isLocal ? '本地后端未启动或端口不一致。'
+        : '线上服务暂不可达（免费实例冷启动约需 30–60 秒，或地址有误）。');
+    var cmd = (!CAN_REACH_API || isLocal)
+      ? '<code>codegraph serve --db &lt;repo&gt;/.codegraph/graph.db --web web --port 7860</code><br>然后访问 <code>http://127.0.0.1:7860/</code>，或给本页 URL 加 <code>?api=http://127.0.0.1:7860</code>。'
+      : '请稍后点击「连接/重试 API」，或确认 <code>meta[name="codegraph-api"]</code> / <code>?api=</code> 指向正确后端。';
+    return '<div class="insp-top"><span class="insp-kind" style="--c:#ffcd7e">OFFLINE</span></div>' +
+      '<h3 class="insp-name" style="font-size:17px">尚未连上线上后端</h3>' +
+      '<p class="insp-text">' + why + '<br>本地体验：' + cmd + '</p>' +
+      '<button class="ov-jump" type="button" id="liveReconnectBtn">重新连接线上 API</button>';
+  }
+  function renderLiveHistory() {
+    var box = document.getElementById('liveHistory');
+    if (!box) return;
+    box.innerHTML = '<div class="lh-title">最近查询</div>' + (liveHistory.length
+      ? liveHistory.map(function (q) { return '<button type="button" data-history="' + esc(q) + '">' + esc(q) + '</button>'; }).join('')
+      : '<div class="lh-title">暂无记录</div>');
+    box.hidden = false;
+  }
+  function exportLiveGraph() {
+    var q = (liveInput.value || '').trim() || 'graph';
+    var payload = { query: q, stats: liveStats || null, nodes: N, edges: E, exportedAt: new Date().toISOString() };
+    var blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'codegraph-' + q.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40) + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
   function connectLive(manual) {
+    if (!CAN_REACH_API) {
+      setLiveBadge('内置演示（未配置 API）', 'demo');
+      return Promise.resolve(false);
+    }
     setLiveBadge('连接线上图谱中…', 'loading');
     return apiFetch('/api/health', manual ? 50000 : 9000)
       .then(function () { return apiFetch('/api/stats', 15000); })
@@ -1826,13 +1920,23 @@ footer{
         setStat('stExact', exact + ' / ' + st.edges);
         setStat('stUnres', String(st.unresolvedRefs || 0), st.unresolvedRefs === 0 ? 'ok' : 'warn');
         setStat('stTime', st.files + ' files');
-        document.getElementById('stModeNote').textContent = '线上 REST API · SQLite 实时查询';
+        var scaleLabel = document.querySelectorAll('.win-status .st-k')[3];
+        if (scaleLabel) scaleLabel.textContent = 'files';
+        syncModeLock(true);
+        document.getElementById('stModeNote').textContent = '线上 REST API · SQLite 实时查询 · resolver=' + (st.resolverMode || 'auto');
         return true;
       })
       .catch(function () {
         setLiveBadge(liveOnline ? '在线图谱 · 连接不稳定' : '内置演示（API 未连接）', liveOnline ? 'loading' : 'demo');
         if (!liveOnline) {
           liveMode = false;
+          if (windowNote) windowNote.innerHTML = '当前为<strong>内置演示</strong>：'
+            + (CAN_REACH_API ? '线上 API 未连接，' : '未配置 API，')
+            + '本地体验可执行 <code>codegraph serve --db &lt;repo&gt;/.codegraph/graph.db --web web --port 7860</code>'
+            + '，再访问 <code>http://127.0.0.1:7860/</code> 或给本页加 <code>?api=http://127.0.0.1:7860</code>。';
+          var scaleLabel = document.querySelectorAll('.win-status .st-k')[3];
+          if (scaleLabel) scaleLabel.textContent = '--full';
+          syncModeLock(false);
           document.getElementById('stModeNote').textContent = RES[mode].note;
           if (windowNote) windowNote.innerHTML = defaultNoteHtml;
         }
@@ -1846,7 +1950,8 @@ footer{
     liveInput.value = q;
     var run = function () {
       queryChipText.textContent = q + ' …';
-      return apiFetch('/api/graph?q=' + encodeURIComponent(q) + '&depth=1&limit=36', 30000)
+      var depthVal = (document.getElementById('liveDepth') || {}).value || '1';
+      return apiFetch('/api/graph?q=' + encodeURIComponent(q) + '&depth=' + encodeURIComponent(depthVal) + '&limit=36', 30000)
         .then(function (data) {
           if (data.stats) liveStats = data.stats;
           if (!data.nodeCount) {
@@ -1854,6 +1959,7 @@ footer{
               .then(function (exp) { renderExploreFallback(q, exp); });
           }
           liveMode = true;
+          liveHistory = [q].concat(liveHistory.filter(function (x) { return x !== q; })).slice(0, 8);
           livePanelHtml = '';
           rebuildGraph(data.nodes, data.edges, data.hubKey);
           queryChipText.textContent = q;
@@ -1865,10 +1971,7 @@ footer{
     var promise = liveOnline ? Promise.resolve(true) : connectLive(true);
     return promise.then(function (ok) {
       if (!ok) {
-        livePanelHtml = '<div class="insp-top"><span class="insp-kind" style="--c:#ffcd7e">OFFLINE</span></div>' +
-          '<h3 class="insp-name" style="font-size:17px">尚未连上线上后端</h3>' +
-          '<p class="insp-text">免费云实例闲置休眠后首次唤醒通常需要 30–60 秒。请点击下方重试，或确认 <code>meta[name="codegraph-api"]</code> 指向后端地址。</p>' +
-          '<button class="ov-jump" type="button" id="liveReconnectBtn">重新连接线上 API</button>';
+        livePanelHtml = offlineGuideHtml();
         renderInspector();
         return;
       }
@@ -1893,12 +1996,17 @@ footer{
       '<h3 class="insp-name" style="font-size:17px">' + esc(q) + '</h3>' +
       '<p class="insp-text">' + (matches.length ? '找到 ' + matches.length + ' 个候选符号（点击展开子图）：' : esc(exp.hint || '没有匹配的符号')) + '</p>' +
       (rows ? '<ul class="rel-list" style="margin-top:10px">' + rows + '</ul>' : '') +
-      '<button class="ov-jump" type="button" id="liveBack">返回图谱</button>';
+      '<button class="ov-jump" type="button" id="liveBack" data-back="overview">返回图谱</button>';
     renderInspector();
   }
 
   function runLiveAction(act) {
-    var key = (selected && byId[selected]) ? byId[selected].key : liveInput.value.trim();
+    var key = (liveInput.value || '').trim() || ((selected && byId[selected]) ? byId[selected].key : '');
+    if (!key) {
+      livePanelHtml = '<p class="insp-text">请先输入符号名，或点击图谱中的节点后再试。</p>';
+      renderInspector();
+      return;
+    }
     var labels = { callers: '调用方', impact: '影响面', 'affected-tests': '受影响测试' };
     var title = labels[act] || act;
     livePanelHtml = '<p class="insp-text">正在查询线上后端「' + esc(title) + '」…</p>';
@@ -1906,12 +2014,15 @@ footer{
     var afterConnect = liveOnline ? Promise.resolve(true) : connectLive(true);
     afterConnect.then(function (ok) {
       if (!ok) {
-        livePanelHtml = '<p class="insp-text">未连上线上后端，请稍候点击「连接/重试 API」。</p><button class="ov-jump" type="button" id="liveBack">返回</button>';
+        livePanelHtml = '<p class="insp-text">未连上线上后端，请稍候点击「连接/重试 API」。</p><button class="ov-jump" type="button" id="liveBack" data-back="overview">返回</button>';
         renderInspector();
         return;
       }
       var url = '/api/' + act + '?symbol=' + encodeURIComponent(key) + (act === 'affected-tests' ? '&depth=3' : '&depth=2') + '&limit=40';
       return apiFetch(url, 30000).then(function (res) {
+        if (res && res.error) {
+          throw new Error(res.error + (res.hint ? '（' + res.hint + '）' : ''));
+        }
         var itemsHtml = '', summary = '', extra = '';
         if (act === 'callers') {
           summary = '找到 ' + (res.callerCount || 0) + ' 个调用方（含间接调用）';
@@ -1942,10 +2053,10 @@ footer{
           '<code class="insp-key">' + esc(key).replace('#', '#<wbr>') + '</code>' +
           '<p class="insp-text">' + esc(summary + extra) + '（点击条目可展开对应图谱子图）：</p>' +
           (itemsHtml ? '<ul class="rel-list" style="margin-top:10px">' + itemsHtml + '</ul>' : '<div class="insp-empty" style="margin-top:8px">无结果</div>') +
-          '<button class="ov-jump" type="button" id="liveBack">返回当前节点</button>';
+          '<button class="ov-jump" type="button" id="liveBack" data-back="node">返回当前节点</button>';
         renderInspector();
       }).catch(function (e) {
-        livePanelHtml = '<p class="insp-text">查询出错：' + esc(e.message || e) + '</p><button class="ov-jump" type="button" id="liveBack">返回</button>';
+        livePanelHtml = '<p class="insp-text">查询出错：' + esc(e.message || e) + '</p><button class="ov-jump" type="button" id="liveBack" data-back="overview">返回</button>';
         renderInspector();
       });
     });
@@ -1955,6 +2066,21 @@ footer{
     ev.preventDefault();
     queryLive(liveInput.value);
   });
+  var liveDepthEl = document.getElementById('liveDepth');
+  if (liveDepthEl) liveDepthEl.addEventListener('change', function () {
+    if (liveOnline || window.SNAPSHOT_GRAPH) queryLive(liveInput.value);
+  });
+  document.getElementById('liveHistoryBtn').addEventListener('click', function () {
+    renderLiveHistory();
+  });
+  document.getElementById('liveExportBtn').addEventListener('click', exportLiveGraph);
+  var liveHistoryBox = document.getElementById('liveHistory');
+  if (liveHistoryBox) liveHistoryBox.addEventListener('click', function (ev) {
+    var b = ev.target.closest('[data-history]');
+    if (!b) return;
+    liveHistoryBox.hidden = true;
+    queryLive(b.getAttribute('data-history'));
+  });
   document.getElementById('liveRetry').addEventListener('click', function () {
     connectLive(true).then(function (ok) { if (ok) queryLive(liveInput.value); });
   });
@@ -1962,7 +2088,10 @@ footer{
     btn.addEventListener('click', function () { runLiveAction(btn.getAttribute('data-live-act')); });
   });
   inspector.addEventListener('click', function (ev) {
-    if (ev.target.closest('#liveReconnectBtn')) { connectLive(true).then(function (ok) { if (ok) queryLive(liveInput.value); }); }
+    if (ev.target.closest('#liveReconnectBtn')) {
+      if (!CAN_REACH_API) { livePanelHtml = offlineGuideHtml(); renderInspector(); return; }
+      connectLive(true).then(function (ok) { if (ok) queryLive(liveInput.value); });
+    }
   });
 
   /* ---- Initial paint ---- */

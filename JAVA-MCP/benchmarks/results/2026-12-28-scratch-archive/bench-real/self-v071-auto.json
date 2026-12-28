@@ -1,0 +1,16 @@
+{
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/临时产物/scratch/bench-real/self-v071-auto.db",
+  "filesScanned": 103,
+  "filesIndexed": 103,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 2067,
+  "edges": 5565,
+  "edgesWritten": 5751,
+  "edgesPruned": 0,
+  "unresolvedRefs": 49,
+  "durationMs": 14930,
+  "resolverMode": "auto"
+}

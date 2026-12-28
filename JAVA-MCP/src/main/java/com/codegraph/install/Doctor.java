@@ -3,6 +3,7 @@ package com.codegraph.install;
 import com.codegraph.graph.Database;
 import com.codegraph.graph.FreshnessManager;
 import com.codegraph.graph.GraphStore;
+import com.codegraph.graph.Workspace;
 import com.codegraph.util.Json;
 import com.codegraph.util.MiniJson;
 
@@ -23,7 +24,7 @@ import java.util.Map;
  */
 public final class Doctor {
 
-    public static final String VERSION = "0.5.2";
+    public static final String VERSION = "0.8.1";
 
     public Map<String, Object> check(Path repoOption, Path dbPath) {
         List<Map<String, Object>> checks = new ArrayList<>();
@@ -114,7 +115,7 @@ public final class Doctor {
             if (!repoOk) {
                 add(checks, "graph", "error", "图谱记录的仓库目录不存在: " + repoRootStr + "；请重新执行 codegraph index <repo> --full");
             } else if (st.files() == 0) {
-                add(checks, "graph", "warn", "图谱为空（仓库下没有可索引的 .java 文件）");
+                add(checks, "graph", "error", "图谱为空（仓库下没有可索引的 .java 文件）；请先执行 codegraph index <repo> --full");
             } else if (st.parseFailures() > 0) {
                 add(checks, "graph", "warn", "已索引 " + st.files() + " 文件 / " + st.symbols() + " 符号 / "
                         + st.edges() + " 边；有 " + st.parseFailures() + " 个文件解析失败", graphInfo);
@@ -136,6 +137,66 @@ public final class Doctor {
                     Json.obj("edgesByTier", st.edgesByTier(), "edgesByResolver", st.edgesByResolver(),
                             "resolverMode", store.getMeta("resolver_mode").orElse("fast"),
                             "unresolvedRefs", unresolved));
+
+            // 覆盖率数据落库检查（M-8）
+            List<com.codegraph.model.CoverageRecord> covRows = store.allCoverage();
+            java.util.Set<String> labels = new java.util.TreeSet<>();
+            for (com.codegraph.model.CoverageRecord cr : covRows) {
+                labels.add(cr.testLabel() == null || cr.testLabel().isEmpty() ? "(aggregate)" : cr.testLabel());
+            }
+            int dangling = store.danglingCoverageCount();
+            String covLevel;
+            String covMsg;
+            if (covRows.isEmpty()) {
+                covLevel = "warn";
+                covMsg = "库内未导入覆盖率数据；affected-tests --coverage @stored 不可用，可执行 codegraph coverage import <jacoco.xml>";
+            } else if (dangling > 0) {
+                covLevel = "warn";
+                covMsg = "库内 " + covRows.size() + " 条覆盖率（" + labels.size() + " 个标签），其中 " + dangling
+                        + " 条指向已不存在的符号，可能已过期；建议 coverage import --reset 重新导入";
+            } else {
+                covLevel = "ok";
+                covMsg = "库内 " + covRows.size() + " 条覆盖率（" + labels.size() + " 个标签），与当前符号表一致";
+            }
+            add(checks, "coverageData", covLevel, covMsg,
+                    Json.obj("rows", covRows.size(), "labels", new ArrayList<>(labels), "dangling", dangling));
+
+            // 多仓 workspace 清单与跨仓同名（FQN）冲突（v0.7.2）
+            Workspace.Manifest wsManifest = Workspace.read(repo).orElse(null);
+            boolean wsIndexed = store.getMeta(Workspace.META_MANIFEST).isPresent();
+            int wsConflicts = 0;
+            try {
+                wsConflicts = Integer.parseInt(store.getMeta(Workspace.META_CONFLICT_COUNT).orElse("0"));
+            } catch (NumberFormatException ignored) {
+                wsConflicts = 0;
+            }
+            if (wsManifest != null) {
+                Map<String, Object> wd = new LinkedHashMap<>();
+                wd.put("manifest", Workspace.MANIFEST_REL);
+                wd.put("repos", wsManifest.repos().stream().map(Workspace.Repo::name).toList());
+                wd.put("conflicts", wsConflicts);
+                int n = wsManifest.repos().size();
+                if (!wsIndexed) {
+                    add(checks, "workspace", "warn", "发现 " + Workspace.MANIFEST_REL + "（" + n
+                            + " 个仓库），但图谱未按 workspace 清单建立；请重新执行 codegraph index " + Installer.display(repo) + " --full", wd);
+                } else if (wsConflicts > 0) {
+                    wd.put("excludes", wsManifest.excludes().size());
+                    int scoped = Workspace.isolatedCount(store);
+                    wd.put("scoped", scoped);
+                    add(checks, "workspace", "warn", "workspace 清单 " + n + " 个仓库，存在 " + wsConflicts
+                            + " 个相同 FQN 的跨仓冲突（" + (scoped > 0
+                            ? "已按仓库命名空间隔离：非首个仓库的符号加 <repo>:: 前缀，共 " + scoped + " 个隔离符号"
+                            : "图谱以最后写入的声明为准")
+                            + "）；详情见 codegraph stats 的 workspace.conflicts；"
+                            + "如需消除冲突可用 codegraph workspace exclude <相对路径/glob> 排除重复声明后重新索引", wd);
+                } else {
+                    add(checks, "workspace", "ok", "workspace 清单 " + n + " 个仓库（" + String.join(", ", wsManifest.repos().stream().map(Workspace.Repo::name).toList())
+                            + "），无相同 FQN 冲突", wd);
+                }
+            } else if (wsIndexed) {
+                add(checks, "workspace", "warn", "图谱按 workspace 清单建立，但 " + Installer.display(repo) + " 下找不到 "
+                        + Workspace.MANIFEST_REL + "；请确认清单未被删除或重新执行 codegraph workspace init");
+            }
 
             // 新鲜度
             Map<String, Object> status = fm.status();

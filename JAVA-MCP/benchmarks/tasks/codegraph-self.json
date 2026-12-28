@@ -1,0 +1,14 @@
+{
+  "_comment": "CodeGraph 自身（JAVA-MCP 源码）基准任务集：更接近中小型真实 Java 工程的规模，用于验证查询延迟不随 fixture 过拟合。",
+  "tasks": [
+    {"name": "explore: explore (auto, limit 8)", "tool": "explore", "query": "explore", "mode": "auto", "limit": 8},
+    {"name": "explore: callers (auto, limit 5)", "tool": "explore", "query": "callers", "mode": "auto", "limit": 5},
+    {"name": "explore: com.codegraph.graph (area)", "tool": "explore", "query": "com.codegraph.graph", "mode": "area", "limit": 10},
+    {"name": "callers: GraphQueryService#explore (depth 1)", "tool": "callers", "symbol": "GraphQueryService#explore", "depth": 1},
+    {"name": "impact: GraphStore#findByKeys (depth 3)", "tool": "impact", "symbol": "com.codegraph.graph.GraphStore#findByKeys", "depth": 3},
+    {"name": "affected-tests: ChangeContextService#changeContext", "tool": "affected-tests", "symbol": "ChangeContextService#changeContext", "depth": 4},
+    {"name": "change-context: Bench.java (compact)", "tool": "change-context", "files": ["src/main/java/com/codegraph/bench/Bench.java"], "compact": true},
+    {"name": "index-status", "tool": "index-status"},
+    {"name": "stats", "tool": "stats"}
+  ]
+}

@@ -1,0 +1,73 @@
+# CodeGraph CI 门禁模板（由 `codegraph install --ci` 写入目标仓库 .github/workflows/codegraph.yml）
+# 说明：
+#   1. 需要提供 codegraph-mcp.jar：设置仓库变量 CODEGRAPH_JAR_URL 指向发布包/制品库中的 jar（zip 内 JAVA-MCP/target/codegraph-mcp.jar），
+#      或仓库内已有 JAVA-MCP/target/codegraph-mcp.jar（例如把本模板放进本项目的 CI）。
+#   2. 门禁阈值（--max-cycles / --min-exact-ratio / --max-unresolved / --max-complexity）请按自己仓库调整；
+#      首次接入建议先不设 --check 跑一遍 report 看基线数字。
+#   3. report --check 不通过时进程退出码为 1，Actions 作业失败。
+name: codegraph-gate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  codegraph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: 准备 codegraph-mcp.jar
+        env:
+          CODEGRAPH_JAR_URL: ${{ vars.CODEGRAPH_JAR_URL }}
+        run: |
+          mkdir -p .codegraph-ci
+          if [ -n "$CODEGRAPH_JAR_URL" ]; then
+            curl -fsSL "$CODEGRAPH_JAR_URL" -o .codegraph-ci/codegraph-mcp.jar
+          elif [ -f JAVA-MCP/target/codegraph-mcp.jar ]; then
+            cp JAVA-MCP/target/codegraph-mcp.jar .codegraph-ci/codegraph-mcp.jar
+          else
+            echo "::error::未找到 codegraph-mcp.jar：请在仓库 Variables 设置 CODEGRAPH_JAR_URL（指向发布包内 JAVA-MCP/target/codegraph-mcp.jar）"
+            exit 1
+          fi
+          java -jar .codegraph-ci/codegraph-mcp.jar version
+
+      - name: 建立图谱（全量）
+        run: |
+          java -jar .codegraph-ci/codegraph-mcp.jar index . --db .codegraph/graph.db --full --resolver auto
+
+      - name: 生成 Markdown 报告与交互依赖图
+        if: always()
+        run: |
+          java -jar .codegraph-ci/codegraph-mcp.jar report --db .codegraph/graph.db --out codegraph-report.md || true
+          java -jar .codegraph-ci/codegraph-mcp.jar report --db .codegraph/graph.db --html --out codegraph-report.html || true
+
+      - name: 质量门禁（阈值可按仓库调整）
+        run: |
+          java -jar .codegraph-ci/codegraph-mcp.jar report --db .codegraph/graph.db --check \
+            --max-cycles 3 \
+            --min-exact-ratio 0.8 \
+            --max-unresolved 100 \
+            --max-complexity 25 \
+            --out codegraph-report.md
+
+      - name: 上传报告与依赖图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: codegraph-report
+          path: |
+            codegraph-report.md
+            codegraph-report.html
+          if-no-files-found: ignore

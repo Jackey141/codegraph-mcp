@@ -44,19 +44,23 @@ public final class McpServerRunner {
 
     private static final Logger log = LoggerFactory.getLogger(McpServerRunner.class);
 
-    private static final String VERSION = "0.5.2";
+    static final String VERSION = "0.8.1";
     private static final String SKILL_URI = "codegraph://skill";
     private static final String SKILL_CLASSPATH = "/skill/codegraph-skill.md";
     private static final int DEFAULT_MAX_TOKENS = 4000;
+    /** 与下方 .tools(...) 注册的工具名保持一致（供 stdio 层未知工具拦截使用）。 */
+    private static final java.util.Set<String> TOOL_NAMES = java.util.Set.of(
+            "explore", "callers", "impact", "affected-tests",
+            "change-context", "index-status", "sync", "overview");
 
-    private static final String INSTRUCTIONS = """
+    static final String INSTRUCTIONS = """
             CodeGraph 提供本地 Java 代码图谱（符号/调用/依赖/测试映射）。
             何时用：问「某功能在哪/谁调用 X/改 X 影响什么/该跑哪些测试/这次 git 改动看什么」；
             何时不用：非 Java 文件（配置/文档/前端）或纯文本搜索，以及图谱覆盖率不足时——先看 graph.coverage.unresolvedRefs，再退回 Read/Grep 核实；没查到不等于不存在。
             流程：先用 explore 定位并拿 symbol key（mode=auto 给源码+调用链+影响+测试，flow 看调用链，area 看包概览）；再用 callers / impact / affected-tests；
             看 git 改动用 change-context；不确定图谱是否过期先看 index-status，必要时 sync（查询前会自动轻量同步）。
             symbol 支持全限定名、Class#method、Class.method 或唯一简单名。callers/impact/affected-tests 默认沿 DISPATCHES_TO 分发边扩展接口/实现（includeImplementations=false 可关闭）；
-            要仓库全景（规模/覆盖率/构建模块/包分布/Spring 路由与组件/JPA 实体/环与热点）用 overview 工具。
+            要仓库全景（规模/覆盖率/构建模块/包分布/Spring 路由与组件/JPA 实体/环与热点/文档与外部父类型摘要）用 overview 工具；文档/ADR 用 explore mode=docs，全文检索用 mode=fts。
             affected-tests 可选 coverage=JaCoCo XML/按测试拆分的报告目录/@stored（用已导入库的覆盖率）与 shadow=true（建议集 vs 全量测试差异）；注意 runAllFallback 与 confidence：证据不足时不要跳过全量测试。
             结果自带 graph 状态块（stale/coverage/edgesByTier）与 tier（EXACT/INFERRED/HEURISTIC/NAME_ONLY）；
             默认输出预算 maxTokens=4000，被裁剪时看 budget.truncated/budget.next 再取，或改用 compact/detail=brief。详细用法见资源 codegraph://skill。图谱数据来自本地 SQLite，不访问网络。""";
@@ -96,7 +100,8 @@ public final class McpServerRunner {
             t.start();
         });
 
-        StdioServerTransportProvider transport = new StdioServerTransportProvider(McpJsonDefaults.getMapper(), stdin, System.out);
+        InputStream guarded = new UnknownToolGuardInputStream(stdin, TOOL_NAMES, System.out);
+        StdioServerTransportProvider transport = new StdioServerTransportProvider(McpJsonDefaults.getMapper(), guarded, System.out);
 
         McpSyncServer server = McpServer.sync(transport)
                 .serverInfo("codegraph-mcp", VERSION)
@@ -135,7 +140,7 @@ public final class McpServerRunner {
                 "type", "object",
                 "properties", Json.obj(
                         "query", Json.obj("type", "string", "description", "关键字/符号名（带英文标识符）"),
-                        "mode", Json.obj("type", "string", "enum", List.of("auto", "symbol", "flow", "area"), "default", "auto",
+                        "mode", Json.obj("type", "string", "enum", List.of("auto", "symbol", "flow", "area", "fts", "docs"), "default", "auto",
                                 "description", "auto=符号+上下文包/symbol=仅匹配/flow=调用链/area=包概览"),
                         "limit", Json.obj("type", "integer", "minimum", 1, "maximum", 50, "default", 8, "description", "上限，默认 8"),
                         "includeSource", Json.obj("type", "boolean", "default", true, "description", "返回源码"),
@@ -147,7 +152,7 @@ public final class McpServerRunner {
                 "required", List.of("query"),
                 "additionalProperties", false);
         Tool tool = Tool.builder("explore", schema)
-                .description("入口工具：按关键字/符号检索，mode=auto 返回源码+调用链+影响+测试；先拿 symbol key 再用其他工具。")
+                .description("入口工具：按关键字/符号检索，mode=auto 返回源码+调用链+影响+测试，mode=fts 用 FTS5 全文检索（含 Javadoc），mode=docs 检索 Javadoc/Markdown/ADR 文档；先拿 symbol key 再用其他工具。")
                 .build();
         return SyncToolSpecification.builder().tool(tool).callHandler((exchange, request) -> {
             try {
@@ -392,7 +397,7 @@ public final class McpServerRunner {
         });
     }
 
-    private static String loadSkill() {
+    static String loadSkill() {
         try (InputStream in = McpServerRunner.class.getResourceAsStream(SKILL_CLASSPATH)) {
             if (in == null) {
                 return "# CodeGraph 使用技能\n\n（技能文件缺失：classpath 中未找到 " + SKILL_CLASSPATH + "）\n";

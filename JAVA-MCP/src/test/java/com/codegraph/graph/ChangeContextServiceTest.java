@@ -217,6 +217,30 @@ class ChangeContextServiceTest {
         assertEquals(null, ChangeContextService.normalizeRel(repo, "../outside/A.java"));
     }
 
+    @Test
+    void markdownFormatsChangedLinesReadably() throws Exception {
+        Path target = repo.resolve("src/main/java/com/acme/shop/service/OrderService.java");
+        Files.writeString(target, Files.readString(target, StandardCharsets.UTF_8) + "\n// b1 line format\n", StandardCharsets.UTF_8);
+        Map<String, Object> res = ccs.changeContext("", "", List.of(), 0, false, true);
+        String md = String.valueOf(res.get("markdown"));
+        assertFalse(md.contains("[["), "改动行不应输出嵌套数组: " + md);
+        assertTrue(md.matches("(?s).*改动行 L\\d+.*"), "应格式化为 L<行> 或 L<起>–<止>: " + md);
+    }
+
+    @Test
+    void filesModeScoresChangedSymbolsWithDiffOrHeuristic() throws Exception {
+        Path target = repo.resolve("src/main/java/com/acme/shop/service/OrderService.java");
+        Files.writeString(target, Files.readString(target, StandardCharsets.UTF_8) + "\n// b2 diff line\n", StandardCharsets.UTF_8);
+        Map<String, Object> res = ccs.changeContext("", "", List.of("src/main/java/com/acme/shop/service/OrderService.java"), 0, false, false);
+        List<Map<String, Object>> syms = (List<Map<String, Object>>) res.get("changedSymbols");
+        assertFalse(syms.isEmpty(), res.toString());
+        assertTrue(syms.stream().anyMatch(m -> ((Number) m.get("score")).intValue() > 0),
+                "--files 模式不应所有 changedSymbols score=0: " + syms);
+        assertTrue(syms.stream().anyMatch(m -> String.valueOf(m.get("reasons")).contains("整文件模式")
+                        || String.valueOf(m.get("reasons")).contains("git diff")),
+                "应说明评分口径: " + syms);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static void assertArrayEquals(int[] expected, int[] actual) {

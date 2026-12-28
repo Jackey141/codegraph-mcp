@@ -5,3 +5,8 @@ services:
     plan: free
     healthCheckPath: /api/health
     autoDeploy: true
+    envVars:
+      - key: JAVA_TOOL_OPTIONS
+        value: "-XX:MaxRAMPercentage=60.0 -XX:+UseSerialGC"
+      - key: PORT
+        value: "7860"

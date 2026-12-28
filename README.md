@@ -1,78 +1,97 @@
----
-title: CodeGraph MCP
-emoji: 🕸️
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-app_port: 7860
-pinned: false
-license: apache-2.0
-short_description: Java code graph REST API, live graph explorer and SQLite snapshot
----
+# 工作区说明（ShadowBlade / JAVA-MCP 项目大文件夹）
 
-# CodeGraph MCP — Live Demo（前后端 + SQLite 数据）
+本目录（`F:\WWProJect`）是整个项目的大文件夹，各目录职责固定：
 
-- **前端**：`web/index.html`（单文件静态页，优先调用同源 `/api/*` 在线接口；未连接 API 时自动回退内置演示数据）。
-- **后端**：Java 21 `codegraph serve`（JDK 内置 `HttpServer`，零额外框架，只读 REST API + CORS + 限流 + 静态托管）。
-- **数据**：SQLite 图谱快照 `shop.db` 在 Docker 构建阶段由 `fixtures/shop` 全量索引生成，内嵌进镜像，**无需外部数据库、不会过期、不需要持久卷**。
+| 目录 | 职责 |
+|---|---|
+| `JAVA-MCP/` | **项目系统代码放置地**：Java 代码图谱 + MCP Server 的全部源码、测试、脚本、样例仓库 |
+| `DLC/` | **依赖 / 插件**：目前是 Maven 本地仓库 `DLC/m2-repository`（`临时产物/tools/settings.xml` 的 `localRepository` 指向这里），后续下载的依赖/插件也放这里 |
+| `word/` | **需求与错误文档**：项目蓝图、架构设计、开发日志与踩坑记录、同类调研（04）、基准报告（05）、自主执行日志（06） |
+| `临时产物/` | **临时下载仓库**：所有下载物先放这里（当前有 `tools/`：便携 JDK 21、Maven 3.9.16、settings.xml、下载包）。后续看系统发展决定去留；脚本会自动优先使用这里面的工具链 |
+| `Start/` | **启动脚本**：工作区级启动入口 `start.cmd`（Windows）与 `start.sh`（Git Bash），自动定位便携 JDK 21、缺 jar 自动构建、缺图谱自动建索引，默认启动 MCP stdio server |
+| `web/` | **产品展示页**：单文件静态页 `web/index.html`（无外部依赖，浏览器直接打开；含可交互代码图谱浏览器、解析器对比与接入示例，数据为 fixtures/shop 真实符号/边与 v0.5.1 实测） |
 
-## REST API 一览
+注意：Windows 路径大小写不敏感，`F:/WWProject` 与 `F:/WWProJect` 是同一个目录。
 
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/api/health` | 健康检查与图谱概要 |
-| GET | `/api/stats` | 文件/符号/边/EXACT 覆盖率统计 |
-| GET | `/api/graph?q=placeOrder&depth=1` | 前端图谱可视化子图（节点、边、布局坐标、源码片段） |
-| GET | `/api/explore?q=...` | 符号检索与上下文包 |
-| GET | `/api/callers?symbol=...` | 调用方分析 |
-| GET | `/api/impact?symbol=...` | 影响面分析 |
-| GET | `/api/affected-tests?symbol=...` | 受影响测试选择 |
-| GET | `/api/overview` | 仓库全景（模块/路由/环/热点） |
-| GET | `/api/analysis/cycles\|dead-code\|hotspots\|complexity` | 静态结构分析 |
+## 启动方式（`Start/`）
 
-本地运行：
+```bat
+rem 默认：需要时构建 + 需要时建索引（fixtures/shop）+ 启动 MCP stdio server
+Start\start.cmd
 
-```bash
-cd JAVA-MCP
-mvn package -DskipTests
-java -jar target/codegraph-mcp.jar index fixtures/shop --db /tmp/shop.db --full
-java -jar target/codegraph-mcp.jar serve --db /tmp/shop.db --web ../web --port 7860
-# 打开 http://localhost:7860/
+rem 指定仓库：建索引（若缺）并启动 MCP
+Start\start.cmd D:\work\my-java-repo
+
+rem 其他入口
+Start\start.cmd index D:\work\my-java-repo     rem 建/增量同步图谱
+Start\start.cmd install --repo D:\work\my-java-repo --write-rules   rem 写仓库内 .mcp.json + AGENTS.md 规则段（不碰全局目录）
+Start\start.cmd doctor --repo D:\work\my-java-repo                  rem 只读自检：JDK/图谱/新鲜度/配置/规则
+Start\start.cmd cli explore "place order" --db D:\work\my-java-repo\.codegraph\graph.db
+Start\start.cmd change --base main --markdown  rem git 改动上下文报告（变更符号→影响→测试→最小阅读集→风险）
+Start\start.cmd sync / status                  rem 增量同步 / 查看新鲜度（也可 Start\start.cmd cli sync|status|stats|bench ...）
+Start\start.cmd build                          rem 重新构建 jar
+Start\start.cmd env                            rem 查看解析到的 JDK / jar / 默认库路径
 ```
 
-## 免费部署方式
+Git Bash 用 `Start/start.sh`（参数相同）。脚本环境变量：`CODEGRAPH_JAVA_HOME`（指定 JDK 21+）、`CODEGRAPH_REPO`（默认仓库）、`CODEGRAPH_DB`（覆盖默认图谱库）。脚本自身日志全部走 stderr，stdout 只留给 MCP JSON-RPC。
+MCP 客户端接入推荐用 `codegraph install --repo <仓库> --write-rules`（默认只写仓库内 `.mcp.json`，不修改 `~/.claude*`、`%APPDATA%` 等全局个人目录；`--client cursor|vscode` 写对应仓库内配置，`--dry-run` 可预览，`--uninstall` 可卸载）；也可手动把命令配置为 `Start\start.cmd mcp --db <repo>\.codegraph\graph.db`。
 
-### 方案 A：Hugging Face Spaces（推荐，16GB 内存、48 小时才休眠）
+完整使用教程（命令详解、MCP 接入配置、演示、FAQ、已知限制）见 [`Start/使用教程.md`](Start/使用教程.md)。
+同类项目调研与开发借鉴（GitHub 20+ 项目对比、设计模式、v0.2/v0.3/v0.4 路线图）见 [`word/04-同类项目调研与借鉴.md`](word/04-同类项目调研与借鉴.md)。
+基准测试报告见 [`word/05-基准测试报告.md`](word/05-基准测试报告.md)；变更历史见 [`CHANGELOG.md`](CHANGELOG.md)；自主执行日志见 [`word/06-自主执行日志.md`](word/06-自主执行日志.md)（P0-3~P0-8、P1、P2 与 v0.5.1 进度）；更新与对比报告见 [`word/07-更新说明-v0.3至v0.4.md`](word/07-更新说明-v0.3至v0.4.md)、[`word/08-更新说明-v0.5.md`](word/08-更新说明-v0.5.md)、[`word/09-v0.5.1-优化与对比报告.md`](word/09-v0.5.1-优化与对比报告.md)。
+产品展示页见 [`web/index.html`](web/index.html)（单文件静态页，无需服务端，浏览器直接打开；图谱视图取 fixtures/shop 的真实符号与边，解析器对比与指标为 v0.5.1 实测）。
+真实多模块仓库压测报告见 [`word/10-真实仓库压测报告.md`](word/10-真实仓库压测报告.md)（Hutool / Sa-Token，v0.5.2）；LLM A/B 量化实验见 [`word/11-LLM-AB量化实验报告.md`](word/11-LLM-AB量化实验报告.md)（`JAVA-MCP/benchmarks/llm_ab/`）；B3 检索与精度报告见 [`word/14-B3-检索与精度增强报告.md`](word/14-B3-检索与精度增强报告.md)（v0.6.0）；B4 生态与 Agent 评估见 [`word/15-B4-生态与Agent评估报告.md`](word/15-B4-生态与Agent评估报告.md)（v0.7.0，含 jlink 运行时、Streamable HTTP、多仓/worktree、Agent A/B）；v0.7.1 的 JDT 类型绑定与 workspace 清单见 [`word/16-v0.7.1-JDT类型绑定与workspace清单.md`](word/16-v0.7.1-JDT类型绑定与workspace清单.md)；v0.7.2 的 workspace 增强见 [`word/17-v0.7.2-workspace清单增强.md`](word/17-v0.7.2-workspace清单增强.md)；v0.7.3 的冲突符号命名空间隔离见 [`word/18-v0.7.3-冲突符号命名空间隔离.md`](word/18-v0.7.3-冲突符号命名空间隔离.md)；v0.7.4 的 workspace 收尾见 [`word/19-v0.7.4-workspace收尾与嵌套发现.md`](word/19-v0.7.4-workspace收尾与嵌套发现.md)；v0.8.0 的 M-10 完整接管见 [`word/20-v0.8.0-JDT完整接管.md`](word/20-v0.8.0-JDT完整接管.md)；v0.8.1 的 JDT 限制修复见 [`word/21-v0.8.1-JDT限制修复.md`](word/21-v0.8.1-JDT限制修复.md)；全量体验测试与 P1 修复见 [`word/12-全量体验测试报告.md`](word/12-全量体验测试报告.md)（v0.5.3）。
 
-1. 注册 <https://huggingface.co/join>（无需信用卡），在 <https://huggingface.co/new-space> 创建 Space：
-   - Space SDK 选 **Docker**（镜像内已带 `README.md` YAML frontmatter，`app_port: 7860`）
-   - Hardware 选 **CPU basic (FREE)**（2 vCPU / 16 GB RAM）
-2. 在 <https://huggingface.co/settings/tokens> 创建 **Write** 权限 token。
-3. 在本目录执行：
+## 当前进度
 
-```bash
-git remote add hf https://huggingface.co/spaces/<你的用户名>/<space名称>
-git push hf main
-# 用户名密码提示：用户名填 HF 用户名，密码粘贴 Write token
-```
-
-推送后 HF 自动构建 Docker 镜像并上线，公网地址形如 `https://<用户名>-<space名>.hf.space`。
-
-### 方案 B：Render 免费 Web Service（前后端合一）
-
-1. 把本目录推到一个 GitHub 仓库（Render 部署需要关联 GitHub/GitLab 仓库）。
-2. 在 <https://dashboard.render.com/blueprint> 选择 **New Blueprint Instance**，选中该仓库（仓库已带 `render.yaml`，默认 `plan: free`）。
-3. 部署完成后得到 `https://codegraph-mcp.onrender.com`。
-   - 免费额度：750 小时/月、512MB 内存、无需信用卡；15 分钟无访问休眠，唤醒约 1 分钟。
-   - 说明：Render 免费 Postgres 30 天会过期，因此本项目采用镜像内嵌 SQLite 快照规避这一限制。
-
-### 方案 C：前后端分开（前端 Cloudflare Pages / Vercel + 后端 Render 或 HF Spaces）
-
-1. 先按方案 A 或 B 部署后端，拿到 HTTPS 后端地址 `https://<backend-url>`。
-2. 前端静态托管配置：
-   - **Cloudflare Pages**：Framework preset = None，Build command = 留空，Output directory = `web`
-   - **Vercel**：Framework Preset = Other，Output Directory = `web`
-3. 让独立前端找到后端 API（二选一）：
-   - 编辑 `web/index.html` 的 `<meta name="codegraph-api" content="https://<backend-url>">`；或
-   - 访问前端时带参数 `https://<frontend-url>/?api=https://<backend-url>`。
-   后端已开启 CORS（默认 `*`），跨域直接可用。
+- 2026-12-26：完成 JAVA-MCP **v0.1.0** 第一块基底（索引器 + SQLite 图谱 + 四个 MCP 工具 + 技能资源 + 测试 + 文档）。
+  详见 `JAVA-MCP/README.md` 与 `word/01-项目蓝图与需求.md`。
+- 2026-12-26：完成 **v0.2.0（P0 全套 P0-1 ~ P0-8）**，见 `word/06-自主执行日志.md` 与 `CHANGELOG.md`：
+  - **P0-1 边溯源与覆盖率**：Schema v2（`edges.tier/resolver`、`files.mtime/parse_ok`、`unresolved_refs` 表、`meta` 的 git/indexed_at/resolver_mode）+ 旧库自动迁移；每个查询结果带 `graph{indexedAt,stale,commit,coverage}`；`stats` 输出 `edgesByTier / unresolvedByReason / parseFailures / coverage`。
+  - **P0-2 输出预算/精简**：`TokenBudget`（字节/3）；四工具 `maxTokens`（MCP 默认 4000）与 `compact`；`explore --detail brief|normal|full`；超预算按 源码→关系→尾部条目 裁剪并返回 `budget{truncated,omitted,next}`。
+  - **P0-3 explore context pack**：`mode=auto|symbol|flow|area`，auto 返回源码分组 + 调用链 + 影响摘要 + 相关测试 + nextSteps。
+  - **P0-4 change-context**：git diff / `--files` → 变更符号 → 影响面 → 测试（risk/reason/via）→ 最小阅读集 → 风险分级，可出 Markdown；`affected-tests` 增风险与口径提示。
+  - **P0-5 新鲜度**：查询前自动轻量 catch-up（30s 冷却）、`index-status` / `sync` 工具与 CLI、`index.lock` 单写者锁、journalMode。
+  - **P0-6 采用套件**：`install`（只写仓库内配置，幂等合并、冲突不覆盖、`--dry-run`/`--uninstall`/`--write-rules`）+ `doctor`（12 项只读自检）+ 规则围栏模板 + 7 工具描述重写。
+  - **P0-7 基准**：`codegraph bench` + `benchmarks/run_bench.py` + `word/05-基准测试报告.md`（fixtures/shop 与自身源码两份基线：P50 合计 20.3 ms / 87.8 ms，默认 4000 预算有效约束输出；诚实披露 EXACT 边少、unresolved 高的精度现状）。
+  - **P0-8 文档与发布**：`CHANGELOG.md`、README/教程/word 同步、`scripts/mcp_probe.py` 覆盖 7 工具、`scripts/release.sh|release.cmd` 生成 `dist/codegraph-mcp-0.2.0.zip`；测试 **63 个全绿**；**LICENSE 已补：Apache-2.0**（根 `LICENSE` + `NOTICE` + `pom.xml` `<licenses>`）。
+  详见 `JAVA-MCP/README.md`、`Start/使用教程.md`、`word/03-开发日志与踩坑记录.md`、`word/05-基准测试报告.md`、`word/06-自主执行日志.md`。
+- 2026-12-26：完成 **v0.3.0 第一步（P1-1 精度）**：接入 **JavaParser Symbol Solver + classpath 自动推断**，把声明级解析成功的边标为 `EXACT`（`resolver=symbol-solver`）：
+  - `index --resolver fast|auto|solver`（默认 **auto**：Solver 优先 + 启发式兜底）、`--classpath <jars>`；classpath 来源含仓库内 `lib/libs`、`target/classes`、pom/gradle 直接依赖（本地仓 `DLC/m2-repository` 或 `CODEGRAPH_M2_REPOSITORY`）与 JDK 反射；`meta.resolver_mode` 变化时自动全量重建。
+  - 实测：fixtures/shop **51/51 边全部 EXACT**（未解析 7 → 2）；自身工程（63 文件 / 1063 符号）带完整 classpath 时 **EXACT 2618/2625 = 99.7%**，未解析 5557 → 29（`fast` 模式仍保留可对照）。
+  - record 隐藏成员（组件访问器 / 规范构造器）补齐符号；`auto` 不再生成 `NAME_ONLY` 兜底假边（改记 `SOLVER_UNRESOLVED`）；修正 `java.util.List` 与仓库内同名类型的撞名误连。
+  - 测试 63 → **70 个全绿**；`stats`/`status`/`doctor` 增加 `edgesByResolver`、`coverage.exactRatio`、`resolverMode`；P1 基准 `benchmarks/results/2026-12-26-p1-*.{json,md}`；发布包 `dist/codegraph-mcp-0.3.0.zip`。
+  详见 `word/06-自主执行日志.md`（P1 节）、`CHANGELOG.md` 0.3.0、`JAVA-MCP/README.md`。
+- 2026-12-26：完成 **v0.4.0（P1-2 ~ P1-4 收尾 + 传递依赖 + watch）**，见 `word/06-自主执行日志.md`（第二阶段）与 `CHANGELOG.md` 0.4.0：
+  - **P1-2 分发边**：新边 `DISPATCHES_TO`（接口/父类方法 → 实现/覆写方法，EXACT；Solver 覆写解析 + 结构级兜底），`callers/impact/affected-tests` 默认 `includeImplementations=true`（`--no-implementations`/MCP 参数可关）；fixtures/shop 53/53 EXACT。
+  - **P1-3 构建模型 / 框架语义 / Lombok**：Maven/Gradle 模块与依赖入 `modules/module_deps`（report 出 Mermaid 图）；Spring 路由/组件注入、JPA 实体/仓库从注解表推导；Lombok 合成 getter/setter/构造器/Builder（`origin=lombok`，`auto` 与 `fast` 均 EXACT）。
+  - **P1-4 图分析 + report + watch**：`cycles` / `dead-code` / `hotspots` / `coupling` / `complexity` / `overview`（新增第 8 个 MCP 工具）/ `report [--check]`（Markdown + 门禁退出码）/ `watch` 轮询同步。
+  - **classpath 传递依赖**：`ClasspathInference` 读取本地仓 jar 的发布 pom（含 parent properties/dependencyManagement）BFS 展开 compile/runtime 依赖；自身工程仅 pom 推断未解析 **855 → 47**，EXACT 3503/3512（99.7%）。
+  - Schema 升至 **v3**（自动迁移），测试 70 → **82 全绿**，基准 `benchmarks/results/2026-12-26-p2-*.{json,md}`，发布包 `dist/codegraph-mcp-0.4.0.zip`，MCP 探针 8 工具 PROBE OK。
+- 2026-12-26：完成 **v0.5.0（P2 首批：`--resolver jdt|scip` 精确模式 + JaCoCo 覆盖率驱动测试选择）**，见 `word/06-自主执行日志.md`（第三阶段）、`word/08-更新说明-v0.5.md` 与 `CHANGELOG.md` 0.5.0：
+  - **精确模式**：`--resolver jdt` 内嵌 `org.eclipse.jdt.core 3.40.0`（EPL-2.0，已补 `NOTICE`）用 `ASTParser` 绑定解析；`--resolver scip` 自带 protobuf wire 读取器导入 `index.scip`（`--scip` > `meta.scip_file` > `<repo>/index.scip`）；失败自动回退 `auto`/`fast` 并 warning；命中边标 `EXACT`、`resolver=jdt|scip`。
+  - **JaCoCo 覆盖率（Schema v4）**：新表 `coverage_methods`；`coverage import|show|clear` 导入聚合或 per-test 报告（目录按文件名归因 / `标签=路径`）；`affected-tests --coverage [spec] --shadow` 与 MCP 同名参数输出 `reason=static|coverage|both`、`why`、`evidence`、数值 `confidence`、顶层 `confidence{level,score,basis}`、`runAllFallback`、`caveat`、`coverage`、`shadow`；`test-impact select|publish`。**聚合报告不归因到测试**（`runAllFallback` 保持 true），仅 per-test 报告才标 `both`/`coverage` 并可能关闭 `runAllFallback`；先 `--shadow` 再 gating。
+  - 实测：fixtures/shop `jdt`/合成 `scip` 均 53/53 EXACT；自身工程 89 文件 / 1717 符号 / 4304 边：`auto` EXACT 4118（未解析 1834，9154 ms）→ `jdt` EXACT **4300（99.9%）**、未解析 1745、15658 ms；fat jar 25.8 → **40.4 MB**；覆盖率聚合场景 `medium/static+aggregate-coverage`、per-test 场景 2 条 `both`/`high`/`runAllFallback=false`/shadow 2/3。
+  - 测试 82 → **98 全绿**；基准 `benchmarks/results/2026-12-26-p3-{shop,self,self-jdt}.*`；MCP 探针 `PROBE OK`（8 工具 + 覆盖率选测/shadow + 错误路径）；发布包 `dist/codegraph-mcp-0.5.0.zip`；`word/08-更新说明-v0.5.md`、`word/01/02/03/04/05/06`、README/教程/skill 同步。
+  - 诚实披露：SCIP 用合成索引验证（无 scip-java 环境）；JDT 代价为体积与索引耗时；聚合覆盖率不可归因到测试；`word/04` §7.4 其余 P2 项（FTS5、文档节点、memory/ADR、多仓库/HTTP、HTML 图、CI Action、jlink）与真实仓库压测、LLM A/B 实验仍未做。
+- 2026-12-26：完成 **v0.5.1（P2 收尾：真实 scip-java 验证 + JDT 批量解析优化 + 精确层未解析清零）**，见 `word/09-v0.5.1-优化与对比报告.md`、`word/06-自主执行日志.md`（第四阶段）与 `CHANGELOG.md` 0.5.1：
+  - **真实 scip-java 0.12.3**：打通「内嵌 semanticdb 插件编译 → `ScipJava index-semanticdb` → `index.scip` → `--resolver scip`」链路；修复反引号转义（`` `#`<init>` ``）、重载消歧 `(+90)`、构造同行 owner 过滤、多行链式调用 `nameLine` 对齐、形参符号 `method().param.` 误判、同行同名调用游标；真实夹具 `src/test/resources/scip/shop-index.scip` 入库（得 53 边全 EXACT、未解析 0）。
+  - **精度结果（带 `CODEGRAPH_M2_REPOSITORY`，89 文件 / 1743 符号 / 4408 边）**：`auto` 未解析 57 → 44；`--resolver jdt` 未解析 11 → **0**（EXACT 4408 = jdt 4092 + solver 316）；`--resolver scip`（真实 scip-java，79 文档 / 49,764 occurrence）0 未解析（EXACT 4408 = scip 4063 + solver 345）；`auto`/`jdt`/`scip` 边集合逐条一致；0.5.0 `scip` 跑同一真实索引仅 4358 边、20 未解析（shop 仅 47 边）。
+  - **JDT 优化**：批量 `ASTParser.createASTs` + 行索引 + JDT 生效且仓库未用 Lombok 时跳过逐调用点 Solver 解析（Lombok 保留 Solver 回退）；`--full` 16.4–17.4 s → **14.9–15.8 s**（约 −10%，阶段分解：初始化 1.15 s / analyze 10.88 s / JDT prepare 2.91 s / 调用边 0.30 s；早期 7.5 s 单次观察不可复现，已如实披露）。
+  - 测试 98 → **100 全绿**，`mcp_probe.py` PROBE OK（0.5.1），基准 `2026-12-26-p4-{shop,self,self-jdt,self-scip}.*`，jar 40,424,425 B，发布包 `dist/codegraph-mcp-0.5.1.zip`。
+  - 诚实披露：`word/05` §9 的 p3 数据未设 `CODEGRAPH_M2_REPOSITORY`（未解析 1834/1745）不可与 v0.5.1 横比；SCIP 索引需与源码同步重新生成；JDT 进一步提速需让 JDT 接管类型/继承绑定（未做）。
+- 2026-12-26：产品展示页 `web/index.html` 归档——写入根 README / `Start/使用教程.md` / `JAVA-MCP/README.md`，并纳入发布包（`release.sh`/`release.cmd` 复制 `web/index.html`），重新生成 `dist/codegraph-mcp-0.5.1.zip` 与 sha256。
+- 2026-12-28：完成 **v0.8.0（M-10 完整接管：`--resolver jdt` 接管继承/调用/类型引用/覆写分发，无 Lombok 仓库不再启用 Symbol Solver；Sa-Token jdt 55.7 s → 22.3 s；143 测试全绿）**，见 `word/20-v0.8.0-JDT完整接管.md` 与 `CHANGELOG.md` 0.8.0。
+- 2026-12-28：完成 **v0.8.1（v0.8.0 披露限制修复：JDT varargs 覆写参数口径、JDT 使用全部源码根、Lombok 全仓只扫描一次；145 测试全绿）**，见 `word/21-v0.8.1-JDT限制修复.md` 与 `CHANGELOG.md` 0.8.1。
+- 2026-12-28：完成 **v0.7.4（workspace 收尾：`workspace init --deep/--depth` 递归发现嵌套仓库、`workspace add` 仓库类型与路径重叠校验、`workspace status` 未列入清单仓库 `unlisted` 提示；141 测试全绿）**，见 `word/19-v0.7.4-workspace收尾与嵌套发现.md` 与 `CHANGELOG.md` 0.7.4。
+- 2026-12-28：完成 **v0.7.3（跨仓冲突符号命名空间隔离：同名 FQN 非首个仓库加 `<repo>::` 前缀、边/未解析/外部父类型/注解同步改写、隔离集合变化自动全量重建；139 测试全绿）**，见 `word/18-v0.7.3-冲突符号命名空间隔离.md` 与 `CHANGELOG.md` 0.7.3。
+- 2026-12-28：完成 **v0.7.2（workspace 清单增强：清单范围索引、`workspace exclude/unexclude` 排除同名冲突文件、`add/remove` 嵌套仓库、逐仓 files/symbols/edges 统计；138 测试全绿）**，见 `word/17-v0.7.2-workspace清单增强.md` 与 `CHANGELOG.md` 0.7.2。\n- 2026-12-28：完成 **v0.7.1（M-10 部分：JDT 类型/继承绑定生成精确继承边与外部父类型 FQN；多仓 workspace 清单 `workspace init|list|status` 与跨仓同名 FQN 冲突检测；135 测试全绿）**，见 `word/16-v0.7.1-JDT类型绑定与workspace清单.md` 与 `CHANGELOG.md` 0.7.1。\n- 2026-12-27：完成 **v0.7.0（B4 批次：`report --html` 交互依赖图 + CI 门禁模板、jlink 精简运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B；130 测试全绿）**，见 `word/15-B4-生态与Agent评估报告.md` 与 `CHANGELOG.md` 0.7.0。\n- 2026-12-27：完成 **v0.6.0（B3 批次：Schema v5 + FTS5 全文检索、Javadoc/Markdown 文档节点、memory/ADR、外部父类型、bench 内存/GC 与 SCIP 真实模块验证；124 测试全绿）**，见 `word/14-B3-检索与精度增强报告.md` 与 `CHANGELOG.md` 0.6.0。
+- 2026-12-27：完成 **v0.5.5（B2 批次：HTTP 与 MCP 能力对齐、Web depth/历史/导出与本地后端引导、Windows UTF-8、change --files 评分；120 测试全绿）**，见 `word/13-后续排期与路线图.md` 与 `CHANGELOG.md` 0.5.5。
+- 2026-12-27：完成 **v0.5.5（B2 批次：HTTP 与 MCP 能力对齐、Web depth/历史/导出与本地后端引导、Windows UTF-8、change --files 评分；120 测试全绿）**，见 `word/13-后续排期与路线图.md` 与 `CHANGELOG.md` 0.5.5。
+- 2026-12-27：完成 **v0.5.4（B1 批次：CLI/MCP/HTTP 三端校验与错误码一致性、doctor 覆盖率检查、watch 事件、start.cmd 修复；118 测试全绿）**，见 `word/13-后续排期与路线图.md` 与 `CHANGELOG.md` 0.5.4。
+- 2026-12-27：完成 **v0.5.3（全量体验测试 P1-1~P1-4 修复 + 版本文案同步）**：修复 Web 在线解析器统计污染与动作按钮取错符号、MCP 未知工具错误名硬编码、`install` 绑死便携 JDK 绝对路径（新增 `--launcher`）；109 测试全绿，页面与技能资源文案同步至 0.5.3，发布包 `dist/codegraph-mcp-0.5.3.zip`；详见 `word/12-全量体验测试报告.md` 与 `CHANGELOG.md` 0.5.3。
+- 2026-12-27：完成 **v0.5.2（真实多模块仓库压测 + 4 个修复 + LLM A/B 量化实验框架）**，见 [`word/10-真实仓库压测报告.md`](word/10-真实仓库压测报告.md)、[`word/11-LLM-AB量化实验报告.md`](word/11-LLM-AB量化实验报告.md)、`word/06-自主执行日志.md`（第五阶段）与 `CHANGELOG.md` 0.5.2：
+  - **真实仓库**：Hutool 5.8.48（23 模块 / 2,277 文件 / 26,945 符号 / 42,235–42,346 边）与 Sa-Token（134 模块 / 1,034 文件 / 6,647 符号）；`mvn dependency:go-offline` 预取依赖后 Hutool 未解析 9,844 → 2,377（auto）/ 1,637（jdt），EXACT 97.2% / 99.7%；无 Lombok 仓库 JDT 比 auto 快约 **2.0×**（Sa-Token 55.8 s vs 110.3 s）。
+  - **修复**：`LombokSupport.isSynthetic` 未 `containsData` 崩溃（Hutool 索引 ~60 s 处必崩）+ `@AllArgsConstructor` 被跳过；`PreciseTargets` 构造器重载按实参简单类型消歧（Hutool auto/jdt 边差 2,095/2,208 → 773/884）；`BuildModel`/`ClasspathInference` 扫描上限放宽（Sa-Token 模块 64 → 134、module_deps 0 → 260）；`Main` 增加 `-Dcodegraph.debug` 堆栈开关。
+  - **LLM A/B 实验与首轮实测**：`benchmarks/llm_ab/`（8 题三臂：A 朴素 grep / C 类名限定轮转 grep / B 图谱上下文，支持 `--resume` 续跑）。匿名免费模型（非 GLM）下 24/24 成功：macro 平均召回 A **3.1%** / C **15.6%** / B **65.3%**，全对率 0% / 12.5% / **62.5%**，平均上下文 **756** vs ~3,000 字符、prompt tokens 省约 59%；B 上下文含答案率 100%（48/48），失分来自弱模型回显符号。详见 `word/11`。
+  - 测试 100 → **102 全绿**，版本 0.5.2，`mcp_probe.py` PROBE OK，发布包 `dist/codegraph-mcp-0.5.2.zip`；诚实披露见 `word/10` §4/§6、`word/11`。

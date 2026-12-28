@@ -78,9 +78,29 @@
 - 近似口径提醒：静态分析与 LSP 级语义不同，`symbol` 解析到声明类型（非运行时虚分派）；`cycles`/`dead-code`/`hotspots`/`coupling`/`complexity` 都是启发式（反射、动态代理、框架回调不可见）。
 - `note` / `hint`：没有命中或没有调用方时给出的下一步建议（如增大 `depth`、换关键字、先 sync）。
 
-## 边界与限制（v0.4：Symbol Solver + 分发边 + Lombok + 框架/构建模型 + 图分析）
+## 文档检索与 ADR（v0.6.0，Schema v5）
 
-- 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 4）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
+- `explore` 新增两个 mode：`fts`（SQLite FTS5 全文检索：符号名/限定名/签名/Javadoc，返回 `matches[].snippet`）与 `docs`（检索 `documents` 表：Javadoc / 仓库 Markdown / `.codegraph/adr/*.md`，返回 `documents[]` 与关联 `matches`）。`mode=fts` 支持英文标识符前缀 + 中文短语（unicode61 tokenizer）；中文长句建议拆词或直接用 `docs`。
+- `index` 结束时自动刷新：`symbols_fts`（由 symbols 重建）、`documents` + `documents_fts`（Javadoc 来自 `symbols.javadoc`；README/docs 下 `.md` 与 `.codegraph/adr/*.md` 会入表并尝试关联内容中出现的仓库类型）、`external_types`（classpath 外的父类/父接口，如 `JpaRepository`）。
+- ADR/memory：`codegraph memory add "<title>" --content "<text>" [--symbols k1,k2] [--repo <dir>]` 写 `.codegraph/adr/NNNN-slug.md`（仅仓库内目录）；`memory list|show <id>|search <query>` 查看与检索；`stats`/`overview` 含 `documents` 与 `externalParents` 摘要。
+- `bench` 输出新增 `memory` 块：`peakHeapUsedBytes`（每次查询后堆 used 最大值，非 OS RSS）、`maxHeapBytes`、`gcCount`/`gcTimeMs`（全部 GarbageCollectorMXBean 增量）。
+
+## 传输、报告与生态（v0.7.0）
+
+- MCP 传输：默认 stdio；`codegraph mcp --http [--host 127.0.0.1] [--port 8765] [--path /mcp] [--token T]` 提供 **Streamable HTTP**（POST /mcp，单条/批量 JSON-RPC；initialize 返回 `Mcp-Session-Id`，后续请求须携带；通知 202；DELETE 结束会话；GET 405 无 SSE 推送；Bearer 鉴权；工具与资源语义同 stdio）。
+- 交互依赖图：`codegraph report --html [--out file.html] [--max-nodes N] [--check]` 生成单文件 HTML（类型级依赖图、缩放/平移/搜索/边过滤/节点详情/门禁徽标）；HTTP `GET /api/report?format=html`。
+- CI 门禁：`codegraph install --ci` 写入 `.github/workflows/codegraph.yml`（index → report → `report --check --max-cycles --min-exact-ratio --max-unresolved --max-complexity` → 上传产物）；已有工作流默认不覆盖（`--force`）。
+- jlink 运行时：`scripts/runtime.sh|.cmd` 生成 `dist/codegraph-mcp-<ver>-jre.zip`（包内 `runtime/`；Start 脚本优先用它，无需外部 JDK）。
+- 多仓：多个仓库放在同一父目录下，对父目录 `index` 即共享图谱并可跨仓解析调用（git 改动用 `--files`）；git worktree 各自 `.codegraph/graph.db` 隔离，需各自索引。
+- **workspace 清单（v0.7.1/v0.7.2）**：`codegraph workspace init [dir] [--force]` 扫描直接子目录中的 Java 仓库写入 `.codegraph/workspace.json`（保留已有 exclude）；`workspace add <相对路径> [dir]` / `workspace remove <name|path> [dir]` 增删仓库（支持嵌套路径）；`workspace exclude <相对路径|glob> [dir]` / `unexclude` 排除冲突文件或目录；`workspace list` / `workspace status`（逐仓 files/symbols/edges 计数、excludes、冲突、隔离）。**有清单时索引只覆盖清单内仓库**（`FreshnessManager` 同规则，清单外/被排除文件不会让图谱 stale）。
+- **跨仓冲突隔离（v0.7.3）**：同一 FQN 被多个清单仓库声明时按「仓库命名空间」隔离——清单 `repos` 顺序中第一个声明仓库保留原名（canonical，如 `demo.Util`），其余仓库的该类型及其方法/字段/嵌套类型加 `<repo>::` 前缀（如 `appb::demo.Util`、`appb::demo.Util#hi()`），`qualified_name` 同步前缀；边/未解析引用/外部父类型/注解按「边所在文件所属仓库」改写端点，同仓调用落到本仓隔离符号、canonical 仓库调用落到原名。`index`/`stats`/`overview`/`workspace status` 的 `workspace` 块含 `conflictCount`、`conflicts[]`（`key`/`files`/`canonicalRepo`/`isolated`/`scoped`）、`isolated`、`scopedCount`、`scoped[]`；`doctor` 的 `workspace` 检查提示已隔离（仍建议 `workspace exclude` 消除冲突）。冲突集合或清单变化时增量索引自动升级为全量重建（`meta.workspace_scope_sig` 比较）；查询隔离符号直接传隔离 key（`callers "appb::demo.Util#hi()"`）。跨仓按 FQN 引用冲突类型时 canonical 优先（无法区分调用方意图），需精确到非首个仓库请用 `workspace exclude` 或直接以隔离 key 查询。
+- **workspace 收尾（v0.7.4）**：`workspace init [dir] [--deep] [--depth 1..5]` 支持递归发现嵌套仓库（`--deep` 等价 `--depth 3`，默认 1 保持只扫描直接子目录；遇到「像 Java 仓库」的目录即记录并停止向下深入，跳过隐藏/`target`/`build` 等）；`workspace add <相对路径> [dir] [--force]` 校验目录像 Java 仓库（`pom.xml`/`build.gradle(.kts)`/`src/main/java`/浅层 `.java`；`--force` 可跳过），拒绝根目录 `.` 与 `..`/绝对路径，拒绝与已有仓库路径重叠（嵌套包含/被包含，提示先 `workspace remove`）；`workspace status` 增加 `unlisted`（浅层 2 层检测到但未列入清单的 Java 仓库）与对应 `hint`。
+- **JDT 完整接管（v0.8.0，M-10 完成）**：`--resolver jdt` 下无 Lombok 的仓库**不再初始化 Symbol Solver**（`precise.solver="skipped"`）：继承（`typeFacts`，仓库外父类型 FQN 入 `external_types`）、调用（`callFacts`）、类型引用（`refFacts`，只在仓库内类型间建 `REFERENCES_TYPE`）与方法覆写（`overrideFacts`，生成 `DISPATCHES_TO`）四类事实全部来自一次 JDT 批量绑定解析，全部边为 `EXACT`/`resolver=jdt`；JDT 对某文件无事实（绑定恢复失败）时退回 AST 简单名解析（`INFERRED`，不记类型缺口）。使用 Lombok 的仓库保留 Solver 兜底（JDT 无注解处理，看不到合成成员），`precise.solver="enabled"`；JDT 初始化失败自动回退 `auto`（需 Solver）或 `fast`，`precise.fallback` 记录原因。实测 Sa-Token（1,034 文件，无 Lombok）：jdt 17.8–18.3 s（v0.7.1 55.7 s，约 3×；auto 88.8 s → 约 5×），边数/未解析与 Solver 基线基本一致（11,767 vs 11,782；3,930 vs 3,934）。
+- **JDT 限制修复（v0.8.1）**：varargs 覆写（`run(String...)`）按组件类型 `String` 与符号 key 对齐，重载下不再丢失 `DISPATCHES_TO`；JDT 使用全部源码根（发现上限 1024），Symbol Solver 仍只取前 128 个；Lombok 判定结果复用，不再对全仓做第二次 `usesLombok` 扫描。
+
+## 边界与限制（v0.8.1：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+
+- 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。
 - 分发边只覆盖仓库内类型（接口/父类与实现都在图谱内）；实现类通过 Lambda、匿名类或外部接口（如直接 extends `JpaRepository`）实现的方法不会被建立分发边；`DISPATCHES_TO` 不改变 `callers` 的调用点归属（`callsInto` 仍指向声明方法）。
 - 框架语义只读注解（Spring MVC 路由、组件与 `@Autowired/@Inject/@Resource` 字段注入、JPA `@Entity/@Table/@Id`、`@Repository`/继承仓库内 `*Repository` 的仓库）；不解析 XML 配置、Spring Boot 自动配置、自定义注解别名或运行时 Bean 装配。
@@ -88,7 +108,7 @@
 - Lombok 只覆盖上述常用注解的成员合成，不生成 `@EqualsAndHashCode`/`@ToString`/`@Slf4j` 之外的日志框架字段，也不改变 record/普通类的语义。
 - **没查到 ≠ 不存在**：结果为空时务必结合 `graph.coverage`（`unresolvedRefs`、`edgesByTier`、`exactRatio`）与 `unresolvedCalls` 判断，必要时用 Read/Grep 兜底。
 - 测试映射靠「测试方法 →（调用/依赖反向传播）→ 被测符号」推断，静态可达 ≠ 覆盖率；风险分级与最小阅读集是启发式，不是精确模型；没有测试文件时 `affected-tests` 会明确说明。
-- P2 精确解析模式（v0.5）：`--resolver jdt` 用内嵌 Eclipse JDT 逐文件绑定解析（`EXACT`、`resolver=jdt`，索引更慢、fat jar 更大）；`--resolver scip` 导入 scip-java 的 `index.scip`（`resolver=scip`，未覆盖处回退 Symbol Solver、不回退启发式）。JDT 不可用或 SCIP 文件缺失/损坏时自动回退 `auto`，并在 `index` 输出的 `precise.fallback` 记录原因，不会静默失败。
+- P2 精确解析模式（v0.5，v0.8.1 起 JDT 源码根不再受 128 限制）：`--resolver jdt` 用内嵌 Eclipse JDT 逐文件绑定解析（`EXACT`、`resolver=jdt`，索引更慢、fat jar 更大）；`--resolver scip` 导入 scip-java 的 `index.scip`（`resolver=scip`，未覆盖处回退 Symbol Solver、不回退启发式）。JDT 不可用或 SCIP 文件缺失/损坏时自动回退 `auto`，并在 `index` 输出的 `precise.fallback` 记录原因，不会静默失败。
 - P2 JaCoCo 覆盖率（v0.5）：`coverage import <jacoco.xml> [--test <TestClass|Class#method>] [--reset]` 落库（表 `coverage_methods`，schema v4）；按符号 key 存方法级覆盖，映射不到的方法计入 `unmatched` 不硬凑。**普通聚合报告无法把覆盖归因到具体测试**——只有按测试拆分的报告（目录内文件名解析为测试标签，或 `label=path`）才能标 `coverage`/`both` 并关闭 `runAllFallback`；聚合覆盖率只提升整体 confidence。覆盖率对应某次执行，代码改动后可能过期；`--shadow` 用于先观察建议集与全量集的差异。
 - `change-context` 默认看工作区与 HEAD 的差异（含未跟踪的新 `.java`）；`base` 给出时看 `base...head` 的已提交差异；`files` 给出时整文件视为改动，不依赖 git。
 - 语义向量检索尚未接入：`explore` 是 token 打分检索，中文描述里请保留英文标识符（如「下单 placeOrder」）。

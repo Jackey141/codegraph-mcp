@@ -155,8 +155,18 @@ public final class ChangeContextService {
                 wholeFileByPath.put(rel, ranges.isEmpty());
             }
         } else {
-            for (String rel : changedPaths) {
-                wholeFileByPath.put(rel, true);
+            // --files 模式：先尝试 git diff -U0 获取行级命中，拿不到再按整文件启发式
+            if (Git.available()) {
+                for (String rel : changedPaths) {
+                    Git.Result dr = Git.run(repo, 8000, "-c", "core.quotepath=false", "diff", "-U0", "HEAD", "--", rel);
+                    List<int[]> ranges = dr.ok() ? parseAddedRanges(dr.output()) : List.of();
+                    addedByFile.put(rel, ranges);
+                    wholeFileByPath.put(rel, true); // --files 明确指定整文件，行级 diff 仅用于评分
+                }
+            } else {
+                for (String rel : changedPaths) {
+                    wholeFileByPath.put(rel, true);
+                }
             }
         }
 
@@ -331,12 +341,23 @@ public final class ChangeContextService {
                     score += 1;
                     reasons.add("没有静态可达测试");
                 }
-                if (!c.wholeFile && containsLine(addedByFile.getOrDefault(s.filePath(), List.of()), s.startLine())) {
-                    score += 1;
+                List<int[]> lineRanges = addedByFile.getOrDefault(s.filePath(), List.of());
+                if (containsLine(lineRanges, s.startLine())) {
+                    score += 2;
                     reasons.add("声明首行/签名所在行被修改");
+                } else if (intersects(s.startLine(), s.endLine(), lineRanges)) {
+                    score += 1;
+                    reasons.add("git diff 命中声明区间 L" + s.startLine() + "–L" + s.endLine());
+                } else if (c.wholeFile) {
+                    if (lineRanges.isEmpty() && s.kind().isCallable()) {
+                        score += 1;
+                    }
+                    reasons.add(lineRanges.isEmpty()
+                            ? "整文件模式启发式优先级（无行级 diff）"
+                            : "整文件模式：声明区间未命中本次 diff，按影响面评估");
                 }
                 if (reasons.isEmpty()) {
-                    reasons.add("未见明显风险信号（影响面 0、无测试可达、签名行未改）");
+                    reasons.add("未见明显风险信号（影响面 0、无测试可达、声明区间未命中 diff）");
                 }
             }
             String level = score >= 4 ? "HIGH" : score >= 2 ? "MEDIUM" : "LOW";
@@ -550,7 +571,18 @@ public final class ChangeContextService {
                 if (Boolean.TRUE.equals(cf.get("wholeFile"))) {
                     sb.append("（整文件）");
                 } else if (cf.get("changedLines") instanceof List<?> lines && !lines.isEmpty()) {
-                    sb.append("，改动行 ").append(lines);
+                    List<String> parts = new ArrayList<>();
+                    for (Object o : lines) {
+                        if (o instanceof List<?> rg && rg.size() == 2) {
+                            parts.add(rg.get(0).equals(rg.get(1))
+                                    ? "L" + rg.get(0) : "L" + rg.get(0) + "–" + rg.get(1));
+                        } else if (o instanceof Number n) {
+                            parts.add("L" + n);
+                        }
+                    }
+                    if (!parts.isEmpty()) {
+                        sb.append("，改动行 ").append(String.join(", ", parts));
+                    }
                 }
                 if (Boolean.TRUE.equals(cf.get("deleted"))) {
                     sb.append("（文件已删除/未索引）");
@@ -561,6 +593,8 @@ public final class ChangeContextService {
         sb.append('\n');
 
         List<Map<String, Object>> changedSymbols = (List<Map<String, Object>>) out.get("changedSymbols");
+        changedSymbols.sort(Comparator.comparingInt((Map<String, Object> m) -> -((Number) m.get("score")).intValue())
+                .thenComparingInt(m -> ((Number) m.get("startLine")).intValue()));
         sb.append("## 变更符号\n\n");
         if (changedSymbols == null || changedSymbols.isEmpty()) {
             sb.append("（没有符号级变更）\n");

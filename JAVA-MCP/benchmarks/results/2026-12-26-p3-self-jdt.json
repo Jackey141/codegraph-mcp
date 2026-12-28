@@ -1,0 +1,201 @@
+{
+  "schema": "codegraph-bench/1",
+  "generatedAt": "2026-12-26T12:46:19Z",
+  "name": "p3-self-jdt",
+  "tool": {
+    "version": "0.5.0",
+    "jar": "F:/WWProJect/JAVA-MCP/target/codegraph-mcp.jar"
+  },
+  "environment": {
+    "os": "Windows-11-10.0.26100-SP0",
+    "python": "3.13.14",
+    "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "cpuCount": 32
+  },
+  "repo": {
+    "name": "p3-self-jdt",
+    "path": "F:/WWProJect/JAVA-MCP",
+    "gitCommit": null,
+    "gitDirty": null
+  },
+  "index": {
+    "rebuilt": true,
+    "resolverMode": "jdt",
+    "durationMs": 15658,
+    "wallMs": 15861.7,
+    "filesScanned": 89,
+    "filesIndexed": 89,
+    "parseFailures": 0,
+    "symbols": 1717,
+    "edges": 4304,
+    "unresolvedRefs": 1745
+  },
+  "db": {
+    "path": "F:/WWProJect/临时产物/bench-p3-self-jdt.db",
+    "bytes": 4792320
+  },
+  "tasksFile": "F:/WWProJect/JAVA-MCP/benchmarks/tasks/codegraph-self.json",
+  "benchWallMs": 1505.8,
+  "bench": {
+    "version": "0.5.0",
+    "db": "F:/WWProJect/临时产物/bench-p3-self-jdt.db",
+    "dbBytes": 4792320,
+    "repoRoot": "F:/WWProJect/JAVA-MCP",
+    "journalMode": "wal",
+    "graph": {
+      "files": 89,
+      "symbols": 1717,
+      "edges": 4304,
+      "edgesByTier": {
+        "EXACT": 4300,
+        "INFERRED": 4
+      },
+      "edgesByResolver": {
+        "java-ast": 4,
+        "jdt": 3737,
+        "symbol-solver": 563
+      },
+      "resolverMode": "jdt",
+      "unresolvedRefs": 1745
+    },
+    "runs": 7,
+    "warmup": 1,
+    "tokenMethod": "bytes/3 (与 TokenBudget 同口径的估算，非精确 tokenizer)",
+    "maxTokens": 4000,
+    "compact": false,
+    "tasksFile": "F:/WWProJect/JAVA-MCP/benchmarks/tasks/codegraph-self.json",
+    "tasks": [
+      {
+        "name": "explore: explore (auto, limit 8)",
+        "tool": "explore",
+        "runs": 7,
+        "p50Ms": 24.94,
+        "p95Ms": 31.8,
+        "minMs": 18.16,
+        "maxMs": 31.8,
+        "avgMs": 23.52,
+        "bytes": 10512,
+        "estTokens": 3504,
+        "truncated": true,
+        "mode": "auto"
+      },
+      {
+        "name": "explore: callers (auto, limit 5)",
+        "tool": "explore",
+        "runs": 7,
+        "p50Ms": 15.19,
+        "p95Ms": 15.83,
+        "minMs": 14.23,
+        "maxMs": 15.83,
+        "avgMs": 15.02,
+        "bytes": 10403,
+        "estTokens": 3468,
+        "truncated": true,
+        "mode": "auto"
+      },
+      {
+        "name": "explore: com.codegraph.graph (area)",
+        "tool": "explore",
+        "runs": 7,
+        "p50Ms": 25.39,
+        "p95Ms": 27.32,
+        "minMs": 22.21,
+        "maxMs": 27.32,
+        "avgMs": 24.99,
+        "bytes": 10586,
+        "estTokens": 3529,
+        "truncated": true,
+        "mode": "area"
+      },
+      {
+        "name": "callers: GraphQueryService#explore (depth 1)",
+        "tool": "callers",
+        "runs": 7,
+        "p50Ms": 7.48,
+        "p95Ms": 7.98,
+        "minMs": 7.1,
+        "maxMs": 7.98,
+        "avgMs": 7.52,
+        "bytes": 11736,
+        "estTokens": 3912,
+        "truncated": false
+      },
+      {
+        "name": "impact: GraphStore#findByKeys (depth 3)",
+        "tool": "impact",
+        "runs": 7,
+        "p50Ms": 8.67,
+        "p95Ms": 8.9,
+        "minMs": 8.64,
+        "maxMs": 8.9,
+        "avgMs": 8.75,
+        "bytes": 11694,
+        "estTokens": 3898,
+        "truncated": true
+      },
+      {
+        "name": "affected-tests: ChangeContextService#changeContext",
+        "tool": "affected-tests",
+        "runs": 7,
+        "p50Ms": 7.06,
+        "p95Ms": 7.57,
+        "minMs": 6.91,
+        "maxMs": 7.57,
+        "avgMs": 7.11,
+        "bytes": 8989,
+        "estTokens": 2997,
+        "truncated": false
+      },
+      {
+        "name": "change-context: Bench.java (compact)",
+        "tool": "change-context",
+        "runs": 7,
+        "p50Ms": 11.85,
+        "p95Ms": 12.18,
+        "minMs": 11.53,
+        "maxMs": 12.18,
+        "avgMs": 11.87,
+        "bytes": 11729,
+        "estTokens": 3910,
+        "truncated": true,
+        "mode": "files"
+      },
+      {
+        "name": "index-status",
+        "tool": "index-status",
+        "runs": 7,
+        "p50Ms": 17.9,
+        "p95Ms": 19.25,
+        "minMs": 16.54,
+        "maxMs": 19.25,
+        "avgMs": 17.8,
+        "bytes": 791,
+        "estTokens": 264
+      },
+      {
+        "name": "stats",
+        "tool": "stats",
+        "runs": 7,
+        "p50Ms": 5.7,
+        "p95Ms": 5.81,
+        "minMs": 5.4,
+        "maxMs": 5.81,
+        "avgMs": 5.65,
+        "bytes": 927,
+        "estTokens": 309
+      }
+    ],
+    "total": {
+      "tasks": 9,
+      "bytes": 77367,
+      "estTokens": 25789,
+      "sumP50Ms": 124.18
+    }
+  },
+  "notes": [
+    "延迟为进程内 service 调用耗时（不含 MCP JSON-RPC、JVM 启动与模型推理）",
+    "token 为紧凑 JSON UTF-8 字节数/3 的估算口径，与 TokenBudget 一致，非精确 tokenizer",
+    "每个任务先预热 1 次不计入统计，再执行 runs 次；P50/P95 用最近秩法",
+    "索引耗时为单独一次 index --full 子进程（含 JVM 启动），JSON 内 durationMs 为索引内部耗时"
+  ]
+}

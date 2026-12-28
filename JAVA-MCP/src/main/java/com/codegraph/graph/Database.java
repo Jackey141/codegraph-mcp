@@ -81,6 +81,25 @@ public final class Database implements AutoCloseable {
             st.executeUpdate("INSERT INTO meta(key, value) VALUES('schema_version', '" + Schema.SCHEMA_VERSION + "') "
                     + "ON CONFLICT(key) DO UPDATE SET value=excluded.value");
         }
+        // v5：旧库首次打开时把 symbols 回填进 symbols_fts（之后每次 index 结束时也会刷新）
+        try (Statement st = conn.createStatement()) {
+            long fts = 0;
+            long syms = 0;
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM symbols_fts")) {
+                if (rs.next()) {
+                    fts = rs.getLong(1);
+                }
+            }
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM symbols")) {
+                if (rs.next()) {
+                    syms = rs.getLong(1);
+                }
+            }
+            if (fts == 0 && syms > 0) {
+                st.executeUpdate("INSERT INTO symbols_fts(symbol_key, name, qualified_name, signature, javadoc) "
+                        + "SELECT symbol_key, name, qualified_name, COALESCE(signature, ''), COALESCE(javadoc, '') FROM symbols");
+            }
+        }
         if (altered) {
             // 迁移只做列补齐，具体数据在下一次 index（或旧边回填）后完整
         }

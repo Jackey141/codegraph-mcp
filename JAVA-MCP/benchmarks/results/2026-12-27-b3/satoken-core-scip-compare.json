@@ -1,0 +1,131 @@
+{
+ "auto": {
+  "rc": 0,
+  "wallMs": 4295,
+  "index": {
+   "repoRoot": "F:/WWProJect/临时产物/bench-repos/Sa-Token-master/sa-token-core",
+   "dbPath": "F:/WWProJect/临时产物/scratch/bench-real/stcore-auto.db",
+   "filesScanned": 187,
+   "filesIndexed": 187,
+   "filesUnchanged": 0,
+   "filesRemoved": 0,
+   "parseFailures": 0,
+   "symbols": 2215,
+   "edges": 2618,
+   "edgesWritten": 2785,
+   "edgesPruned": 0,
+   "unresolvedRefs": 31,
+   "durationMs": 4034,
+   "resolverMode": "auto"
+  },
+  "stats": {
+   "files": 187,
+   "symbols": 2215,
+   "edges": 2618,
+   "edgesByTier": {
+    "EXACT": 2609,
+    "INFERRED": 9
+   },
+   "edgesByResolver": {
+    "java-ast": 9,
+    "symbol-solver": 2609
+   },
+   "unresolvedRefs": 31,
+   "unresolvedByReason": {
+    "METHOD_NOT_FOUND": 31
+   },
+   "danglingEdges": 0
+  }
+ },
+ "jdt": {
+  "rc": 0,
+  "wallMs": 5011,
+  "index": {
+   "repoRoot": "F:/WWProJect/临时产物/bench-repos/Sa-Token-master/sa-token-core",
+   "dbPath": "F:/WWProJect/临时产物/scratch/bench-real/stcore-jdt.db",
+   "filesScanned": 187,
+   "filesIndexed": 187,
+   "filesUnchanged": 0,
+   "filesRemoved": 0,
+   "parseFailures": 0,
+   "symbols": 2215,
+   "edges": 2618,
+   "edgesWritten": 2785,
+   "edgesPruned": 0,
+   "unresolvedRefs": 31,
+   "durationMs": 4832,
+   "resolverMode": "jdt",
+   "precise": {
+    "callFacts": 3178,
+    "tool": "eclipse-jdt",
+    "parsedFiles": 187,
+    "classpathEntries": 1,
+    "batchParse": true,
+    "sourceRoots": 1
+   }
+  },
+  "stats": {
+   "files": 187,
+   "symbols": 2215,
+   "edges": 2618,
+   "edgesByTier": {
+    "EXACT": 2615,
+    "HEURISTIC": 3
+   },
+   "edgesByResolver": {
+    "java-ast": 3,
+    "jdt": 2055,
+    "symbol-solver": 560
+   },
+   "unresolvedRefs": 31,
+   "unresolvedByReason": {
+    "METHOD_NOT_FOUND": 31
+   },
+   "danglingEdges": 0
+  }
+ },
+ "scip": {
+  "rc": 0,
+  "wallMs": 4346,
+  "index": {
+   "repoRoot": "F:/WWProJect/临时产物/bench-repos/Sa-Token-master/sa-token-core",
+   "dbPath": "F:/WWProJect/临时产物/scratch/bench-real/stcore-scip.db",
+   "filesScanned": 187,
+   "filesIndexed": 187,
+   "filesUnchanged": 0,
+   "filesRemoved": 0,
+   "parseFailures": 0,
+   "symbols": 2215,
+   "edges": 2618,
+   "edgesWritten": 2785,
+   "edgesPruned": 0,
+   "unresolvedRefs": 31,
+   "durationMs": 4137,
+   "resolverMode": "scip",
+   "precise": {
+    "tool": "scip",
+    "callFacts": 8091,
+    "occurrences": 22203,
+    "documents": 187,
+    "file": "index.scip"
+   }
+  },
+  "stats": {
+   "files": 187,
+   "symbols": 2215,
+   "edges": 2618,
+   "edgesByTier": {
+    "EXACT": 2618
+   },
+   "edgesByResolver": {
+    "scip": 1925,
+    "symbol-solver": 693
+   },
+   "unresolvedRefs": 31,
+   "unresolvedByReason": {
+    "SOLVER_UNRESOLVED": 31
+   },
+   "danglingEdges": 0
+  }
+ }
+}

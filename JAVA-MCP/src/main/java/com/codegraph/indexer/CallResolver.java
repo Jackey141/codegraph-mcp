@@ -14,6 +14,7 @@ import com.codegraph.model.UnresolvedRef;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * 把单文件原始引用解析成图谱边，并记录未能解析的引用（只披露，不伪造边）。
@@ -79,8 +80,22 @@ public final class CallResolver {
     }
 
     public static List<Edge> resolveTypeEdges(ParsedFile file, SymbolIndex index, List<UnresolvedRef> unresolvedOut) {
+        return resolveTypeEdges(file, index, unresolvedOut, null);
+    }
+
+    /**
+     * @param skipInheritanceOwners 已由精确层（JDT 类型绑定）接管继承关系的 owner 类型 key：
+     *                              跳过它们的 EXTENDS/IMPLEMENTS，避免重复边与把外部父类型记成未解析；
+     *                              REFERENCES_TYPE 仍照常处理。
+     */
+    public static List<Edge> resolveTypeEdges(ParsedFile file, SymbolIndex index, List<UnresolvedRef> unresolvedOut,
+                                              Set<String> skipInheritanceOwners) {
         List<Edge> out = new ArrayList<>();
         for (TypeRef tr : file.typeRefs()) {
+            if (skipInheritanceOwners != null && tr.kind() != EdgeKind.REFERENCES_TYPE
+                    && skipInheritanceOwners.contains(tr.ownerKey())) {
+                continue;
+            }
             Optional<Symbol> target = index.resolveType(tr.targetSimpleName(), file.packageName(), file.imports());
             if (target.isEmpty()) {
                 // Solver 已解析为全限定名但不在图谱内 → 外部类型（JDK/三方库），与调用路径的 EXTERNAL 口径一致：不记缺口

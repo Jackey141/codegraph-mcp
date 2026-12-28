@@ -1,6 +1,11 @@
 package com.codegraph.http;
 
 import com.codegraph.analysis.AnalysisService;
+import com.codegraph.analysis.DependencyGraphHtml;
+import com.codegraph.coverage.CoverageLoader;
+import com.codegraph.graph.ChangeContextService;
+import com.codegraph.install.Doctor;
+import com.codegraph.cli.CommandSpec;
 import com.codegraph.graph.Database;
 import com.codegraph.graph.GraphQueryService;
 import com.codegraph.graph.GraphStore;
@@ -48,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpServerRunner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(HttpServerRunner.class);
-    private static final String VERSION = "0.5.2";
+    private static final String VERSION = "0.8.1";
     private static final Set<EdgeKind> ALL_KINDS = Set.of(EdgeKind.values());
     private static final int MAX_API_PER_MINUTE = 120;
     private static final int MAX_QUERY_LEN = 200;
@@ -68,6 +73,8 @@ public final class HttpServerRunner implements AutoCloseable {
     private GraphStore store;
     private GraphQueryService service;
     private AnalysisService analysis;
+    private ChangeContextService changeService;
+    private final Doctor doctor = new Doctor();
     private HttpServer server;
     private ExecutorService executor;
 
@@ -100,6 +107,7 @@ public final class HttpServerRunner implements AutoCloseable {
         String dbDisplay = dbPath.toString().replace('\\', '/');
         service = new GraphQueryService(store, dbDisplay);
         analysis = new AnalysisService(store, dbDisplay);
+        changeService = new ChangeContextService(store, service, dbDisplay);
 
         try {
             server = HttpServer.create(new InetSocketAddress(host, port), 0);
@@ -148,21 +156,22 @@ public final class HttpServerRunner implements AutoCloseable {
             String path = ex.getRequestURI().getPath();
             String method = ex.getRequestMethod();
 
+            // CORS 头对所有响应（含 OPTIONS 预检、405、404、静态文件）统一生效
+            ex.getResponseHeaders().set("Access-Control-Allow-Origin", corsOrigin);
+            ex.getResponseHeaders().set("Vary", "Origin");
+            ex.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+            ex.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, Accept");
+            ex.getResponseHeaders().set("Access-Control-Max-Age", "86400");
             if ("OPTIONS".equalsIgnoreCase(method)) {
-                ex.getResponseHeaders().set("Access-Control-Allow-Methods", "GET, OPTIONS");
-                ex.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, Accept");
-                ex.getResponseHeaders().set("Access-Control-Max-Age", "86400");
                 sendBytes(ex, 204, "text/plain; charset=utf-8", new byte[0]);
                 return;
             }
-            if (!"GET".equalsIgnoreCase(method)) {
-                sendJson(ex, 405, Json.obj("error", "仅支持 GET / OPTIONS 只读请求"));
+            if (!"GET".equalsIgnoreCase(method) && !"HEAD".equalsIgnoreCase(method)) {
+                sendJson(ex, 405, Json.obj("error", "仅支持 GET / HEAD / OPTIONS 只读请求"));
                 return;
             }
 
             if (path.startsWith("/api/")) {
-                ex.getResponseHeaders().set("Access-Control-Allow-Origin", corsOrigin);
-                ex.getResponseHeaders().set("Vary", "Origin");
                 if (!path.equals("/api/health") && !allowRequest(clientIp(ex))) {
                     sendJson(ex, 429, Json.obj("error", "请求过于频繁，请稍后再试（每分钟上限 " + MAX_API_PER_MINUTE + " 次）"));
                     return;
@@ -206,8 +215,8 @@ public final class HttpServerRunner implements AutoCloseable {
             }
             case "/api/graph" -> {
                 String query = limitQuery(q.getOrDefault("q", "placeOrder"));
-                int depth = clamp(intParam(q, "depth", 1), 1, 2);
-                int limit = clamp(intParam(q, "limit", 36), 5, 60);
+                int depth = CommandSpec.checkedInt("depth", q.get("depth"), 1, 1, 3);
+                int limit = CommandSpec.checkedInt("limit", q.get("limit"), 36, 5, 60);
                 Map<String, Object> out;
                 synchronized (queryLock) {
                     out = buildSubgraph(query, depth, limit);
@@ -225,13 +234,13 @@ public final class HttpServerRunner implements AutoCloseable {
             case "/api/overview" -> {
                 Object out;
                 synchronized (queryLock) {
-                    out = analysis.overview(clamp(intParam(q, "limit", 10), 1, 50));
+                    out = analysis.overview(CommandSpec.checkedInt("limit", q.get("limit"), 10, 1, 50));
                 }
                 sendJson(ex, 200, out);
             }
             case "/api/explore" -> {
                 String query = limitQuery(required(q, "q"));
-                int limit = clamp(intParam(q, "limit", 8), 1, 30);
+                int limit = CommandSpec.checkedInt("limit", q.get("limit"), 8, 1, 30);
                 boolean source = !"false".equalsIgnoreCase(q.get("source"));
                 String detail = q.getOrDefault("detail", "normal");
                 String mode = q.getOrDefault("mode", "auto");
@@ -243,48 +252,112 @@ public final class HttpServerRunner implements AutoCloseable {
             }
             case "/api/callers" -> {
                 String symbol = limitQuery(required(q, "symbol"));
-                int depth = clamp(intParam(q, "depth", 2), 1, 3);
-                int limit = clamp(intParam(q, "limit", 30), 1, 100);
+                int depth = CommandSpec.checkedInt("depth", q.get("depth"), 2, 1, 3);
+                int limit = CommandSpec.checkedInt("limit", q.get("limit"), 30, 1, 100);
                 Object out;
                 synchronized (queryLock) {
                     out = service.callers(symbol, depth, limit, 8000, false, true);
                 }
-                sendJson(ex, 200, out);
+                sendQueryResult(ex, out);
             }
             case "/api/impact" -> {
                 String symbol = limitQuery(required(q, "symbol"));
-                int depth = clamp(intParam(q, "depth", 2), 1, 4);
-                int limit = clamp(intParam(q, "limit", 30), 1, 100);
+                int depth = CommandSpec.checkedInt("depth", q.get("depth"), 2, 1, 4);
+                int limit = CommandSpec.checkedInt("limit", q.get("limit"), 30, 1, 100);
                 Object out;
                 synchronized (queryLock) {
                     out = service.impact(symbol, depth, limit, 8000, false, true);
                 }
-                sendJson(ex, 200, out);
+                sendQueryResult(ex, out);
             }
             case "/api/affected-tests" -> {
                 String symbol = limitQuery(required(q, "symbol"));
-                int depth = clamp(intParam(q, "depth", 3), 1, 5);
-                int limit = clamp(intParam(q, "limit", 30), 1, 100);
+                int depth = CommandSpec.checkedInt("depth", q.get("depth"), 3, 1, 5);
+                int limit = CommandSpec.checkedInt("limit", q.get("limit"), 30, 1, 100);
                 boolean shadow = "true".equalsIgnoreCase(q.get("shadow"));
                 Object out;
                 synchronized (queryLock) {
                     out = service.affectedTests(symbol, depth, limit, 8000, false, true, null, shadow);
                 }
-                sendJson(ex, 200, out);
+                sendQueryResult(ex, out);
             }
+            case "/api/coverage" -> sendJson(ex, 200, syncCall(() -> CoverageLoader.storedSummary(store)));
+            case "/api/test-impact" -> {
+                String symbol = limitQuery(required(q, "symbol"));
+                int depth = CommandSpec.checkedInt("depth", q.get("depth"), 4, 1, 5);
+                int limit = CommandSpec.checkedInt("limit", q.get("limit"), 30, 1, 100);
+                boolean shadow = "true".equalsIgnoreCase(q.get("shadow"));
+                String cov = q.get("coverage");
+                if (cov != null && !cov.isBlank() && !"@stored".equals(cov)) {
+                    throw new IllegalArgumentException("HTTP 只读接口仅支持 coverage=@stored（库内已导入的覆盖率）");
+                }
+                Object out;
+                synchronized (queryLock) {
+                    out = service.affectedTests(symbol, depth, limit, 8000, false, true,
+                            cov == null ? null : "", shadow);
+                }
+                sendQueryResult(ex, out);
+            }
+            case "/api/change-context" -> {
+                List<String> files = new ArrayList<>();
+                String fs = q.get("files");
+                if (fs != null && !fs.isBlank()) {
+                    for (String part : fs.split(",")) {
+                        if (!part.isBlank()) {
+                            files.add(part.trim());
+                        }
+                    }
+                }
+                java.util.Map<String, Object> res = syncCall(() -> changeService.changeContext(
+                        q.getOrDefault("base", ""), q.getOrDefault("head", ""), files, 8000,
+                        "true".equalsIgnoreCase(q.get("compact")), "true".equalsIgnoreCase(q.get("markdown"))));
+                sendQueryResult(ex, res);
+            }
+            case "/api/report" -> {
+                java.util.Map<String, Object> res = syncCall(() -> analysis.report(
+                        CommandSpec.checkedInt("limit", q.get("limit"), 10, 1, 100),
+                        "true".equalsIgnoreCase(q.get("check")),
+                        CommandSpec.checkedInt("maxCycles", q.get("maxCycles"), 3, 0, 100),
+                        CommandSpec.checkedDouble("minExactRatio", q.get("minExactRatio"), 0.8, 0, 1),
+                        CommandSpec.checkedInt("maxUnresolved", q.get("maxUnresolved"), 100, 0, 100000),
+                        CommandSpec.checkedInt("maxComplexity", q.get("maxComplexity"), 25, 0, 1000)));
+                String fmt = q.getOrDefault("format", "");
+                if ("json".equalsIgnoreCase(fmt)) {
+                    sendJson(ex, 200, res);
+                } else if ("html".equalsIgnoreCase(fmt)) {
+                    int maxNodes = CommandSpec.checkedInt("maxNodes", q.get("maxNodes"), 80, 10, 500);
+                    String html = syncCall(() -> {
+                        java.util.Map<String, Object> graph = analysis.dependencyGraph(maxNodes);
+                        java.util.Map<String, Object> ov = analysis.overview(10);
+                        List<Object> checks = res.get("checks") instanceof List<?> l ? new ArrayList<>(l) : List.of();
+                        return DependencyGraphHtml.render(graph, ov, checks, !Boolean.FALSE.equals(res.get("ok")),
+                                java.time.OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString());
+                    });
+                    sendBytes(ex, 200, "text/html; charset=utf-8", html.getBytes(StandardCharsets.UTF_8));
+                } else {
+                    sendBytes(ex, 200, "text/markdown; charset=utf-8",
+                            String.valueOf(res.get("markdown")).getBytes(StandardCharsets.UTF_8));
+                }
+            }
+            case "/api/doctor" -> sendJson(ex, 200, syncCall(() -> doctor.check(
+                    store.getMeta("repo_root").map(Path::of).orElse(null), dbPath)));
+            case "/api/analysis/coupling" -> sendJson(ex, 200, syncCall(() ->
+                    analysis.coupling(CommandSpec.checkedInt("limit", q.get("limit"), 20, 1, 100))));
             case "/api/analysis/cycles" -> sendJson(ex, 200, syncCall(() ->
-                    analysis.cycles(q.getOrDefault("kind", "all"), clamp(intParam(q, "minSize", 2), 2, 20), clamp(intParam(q, "limit", 20), 1, 50))));
+                    analysis.cycles(q.getOrDefault("kind", "all"),
+                            CommandSpec.checkedInt("minSize", q.get("minSize"), 2, 2, 20),
+                            CommandSpec.checkedInt("limit", q.get("limit"), 20, 1, 100))));
             case "/api/analysis/dead-code" -> sendJson(ex, 200, syncCall(() ->
-                    analysis.deadCode(clamp(intParam(q, "limit", 30), 1, 100), false)));
+                    analysis.deadCode(CommandSpec.checkedInt("limit", q.get("limit"), 30, 1, 100), false)));
             case "/api/analysis/hotspots" -> sendJson(ex, 200, syncCall(() ->
-                    analysis.hotspots(clamp(intParam(q, "limit", 20), 1, 50))));
+                    analysis.hotspots(CommandSpec.checkedInt("limit", q.get("limit"), 20, 1, 100))));
             case "/api/analysis/complexity" -> sendJson(ex, 200, syncCall(() ->
-                    analysis.complexity(clamp(intParam(q, "limit", 20), 1, 50))));
+                    analysis.complexity(CommandSpec.checkedInt("limit", q.get("limit"), 20, 1, 100))));
             default -> sendJson(ex, 404, Json.obj("error", "未知 API 路径: " + path));
         }
     }
 
-    private Object syncCall(java.util.function.Supplier<Object> supplier) {
+    private <T> T syncCall(java.util.function.Supplier<T> supplier) {
         synchronized (queryLock) {
             return supplier.get();
         }
@@ -586,23 +659,16 @@ public final class HttpServerRunner implements AutoCloseable {
         if (s.isEmpty()) {
             throw new IllegalArgumentException("查询词不能为空");
         }
-        return s.length() > MAX_QUERY_LEN ? s.substring(0, MAX_QUERY_LEN) : s;
+        if (s.length() > MAX_QUERY_LEN) {
+            throw new IllegalArgumentException("查询词过长（上限 " + MAX_QUERY_LEN + " 字符）");
+        }
+        return s;
     }
 
-    private static int intParam(Map<String, String> q, String key, int def) {
-        String v = q.get(key);
-        if (v == null || v.isBlank()) {
-            return def;
-        }
-        try {
-            return Integer.parseInt(v.trim());
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("参数 " + key + " 需要是整数");
-        }
-    }
-
-    private static int clamp(int v, int min, int max) {
-        return Math.max(min, Math.min(max, v));
+    /** 业务查询结果含 error 字段时返回 404（与 CLI 非零退出码一致）。 */
+    private void sendQueryResult(HttpExchange ex, Object out) throws IOException {
+        boolean err = out instanceof Map<?, ?> m && m.containsKey("error");
+        sendJson(ex, err ? 404 : 200, out);
     }
 
     private static double clampDouble(double v, double min, double max) {
@@ -623,8 +689,8 @@ public final class HttpServerRunner implements AutoCloseable {
     private void sendBytes(HttpExchange ex, int status, String contentType, byte[] bytes) throws IOException {
         ex.getResponseHeaders().set("Content-Type", contentType);
         ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
-        if (status == 204) {
-            ex.sendResponseHeaders(204, -1);
+        if (status == 204 || "HEAD".equalsIgnoreCase(ex.getRequestMethod())) {
+            ex.sendResponseHeaders(status, -1);
             return;
         }
         ex.sendResponseHeaders(status, bytes.length);

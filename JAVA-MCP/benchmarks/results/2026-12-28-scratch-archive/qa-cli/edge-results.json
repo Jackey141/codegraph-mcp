@@ -1,0 +1,226 @@
+[
+ {
+  "cmd": "",
+  "cwd": "qa-cli",
+  "rc": 1,
+  "ms": 110,
+  "out": "CodeGraph MCP - Java 代码图谱与 MCP Server\n\n用法:\n  codegraph index <repo> [--db <file>] [--full] [--resolver fast|auto|solver|jdt|scip] [--classpath <p1;p2>] [--scip <index.scip>]\n                                                       建立/增量同步代码图谱（默认 <repo>/.codegraph/graph.db）；\n                                                       默认 auto=Symbol Solver（EXACT）+ fast 兜底；fast=纯 AST 启发式；\n                                                       jdt=Eclipse JDT 绑定解析（每文件，慢但精确）；scip=导入 scip-java 的 index.scip（失败自动回退 auto 并记 fallback）\n                                                       --classpath 指定额外 jar/classes（也可自动发现 lib/*.jar、target/classes）\n  codegraph mcp [--db <file>] [--repo <dir>]           启动 MCP stdio server（供 Claude Code / Codex / Cursor 接入）\n  codegraph serve [--db <file>] [--port N] [--host ip]  启动只读 HTTP 服务（REST API + CORS + 可选静态前端）\n                 [--web <dir>] [--cors <origin>]       端口优先级：--port > 环境变量 PORT > 7860；适合 Render / HF Spaces\n  codegraph explore <query> [--limit N] [--no-source] [--detail brief|normal|full] [--compact] [--max-tokens N]\n  codegraph callers <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]\n  codegraph impact <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]\n  codegraph affected-tests <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]\n                           [--coverage <jacoco.xml|dir|@stored>] [--shadow]\n                                                       受影响测试（静态可达 + JaCoCo 覆盖率证据）：tests[].reason=static|c",
+  "err": ""
+ },
+ {
+  "cmd": "bogus-cmd",
+  "cwd": "qa-cli",
+  "rc": 2,
+  "ms": 109,
+  "out": "CodeGraph MCP - Java 代码图谱与 MCP Server\n\n用法:\n  codegraph index <repo> [--db <file>] [--full] [--resolver fast|auto|solver|jdt|scip] [--classpath <p1;p2>] [--scip <index.scip>]\n                                                       建立/增量同步代码图谱（默认 <repo>/.codegraph/graph.db）；\n                                                       默认 auto=Symbol Solver（EXACT）+ fast 兜底；fast=纯 AST 启发式；\n                                                       jdt=Eclipse JDT 绑定解析（每文件，慢但精确）；scip=导入 scip-java 的 index.scip（失败自动回退 auto 并记 fallback）\n                                                       --classpath 指定额外 jar/classes（也可自动发现 lib/*.jar、target/classes）\n  codegraph mcp [--db <file>] [--repo <dir>]           启动 MCP stdio server（供 Claude Code / Codex / Cursor 接入）\n  codegraph serve [--db <file>] [--port N] [--host ip]  启动只读 HTTP 服务（REST API + CORS + 可选静态前端）\n                 [--web <dir>] [--cors <origin>]       端口优先级：--port > 环境变量 PORT > 7860；适合 Render / HF Spaces\n  codegraph explore <query> [--limit N] [--no-source] [--detail brief|normal|full] [--compact] [--max-tokens N]\n  codegraph callers <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]\n  codegraph impact <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]\n  codegraph affected-tests <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]\n                           [--coverage <jacoco.xml|dir|@stored>] [--shadow]\n                                                       受影响测试（静态可达 + JaCoCo 覆盖率证据）：tests[].reason=static|c",
+  "err": "[codegraph] 未知命令: bogus-cmd\r\n"
+ },
+ {
+  "cmd": "stats --bogus",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 331,
+  "out": "{\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\",\n  \"journalMode\": \"wal\",\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"schemaVersion\": \"4\",\n  \"resolverMode\": \"auto\",\n  \"indexedAt\": \"2026-12-27T21:40:48+08:00\",\n  \"lastIndexedAtEpochMs\": 1798378848963,\n  \"gitCommit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n  \"gitDirty\": true,\n  \"files\": 10,\n  \"testFiles\": 2,\n  \"parseFailures\": 0,\n  \"symbols\": 44,\n  \"symbolsByKind\": {\n    \"CLASS\": 9,\n    \"CONSTRUCTOR\": 4,\n    \"FIELD\": 10,\n    \"INTERFACE\": 1,\n    \"METHOD\": 20\n  },\n  \"edges\": 53,\n  \"edgesByKind\": {\n    \"CALLS\": 29,\n    \"DISPATCHES_TO\": 2,\n    \"IMPLEMENTS\": 1,\n    \"REFERENCES_TYPE\": 21\n  },\n  \"edgesByTier\": {\n    \"EXACT\": 53\n  },\n  \"edgesByResolver\": {\n    \"symbol-solver\": 53\n  },\n  \"unresolvedRefs\": 2,\n  \"unresolvedByReason\": {\n    \"METHOD_NOT_FOUND\": 2\n  },\n  \"danglingEdges\": 0,\n  \"coverage\": {\n    \"parsed\": 10,\n    \"failed\": 0,\n    \"unresolvedRefs\": 2,\n    \"edgesByTier\": {\n      \"EXACT\": 53\n    },\n    \"edgesByResolver\": {\n      \"symbol-solver\": 53\n    },\n    \"exactRatio\": 1.0\n  }\n}\r\n",
+  "err": ""
+ },
+ {
+  "cmd": "explore placeOrder --db F:/WWProJect/临时产物/scratch/qa-cli/nodb/none.db",
+  "cwd": "qa-cli",
+  "rc": 2,
+  "ms": 111,
+  "out": "",
+  "err": "[codegraph] 图谱库不存在: F:\\WWProJect\\临时产物\\scratch\\qa-cli\\nodb\\none.db\n请先建立索引: codegraph index <repo> [--db <path>]\r\n"
+ },
+ {
+  "cmd": "stats --db F:/WWProJect/临时产物/scratch/qa-cli/corrupt.db",
+  "cwd": "qa-cli",
+  "rc": 1,
+  "ms": 322,
+  "out": "",
+  "err": "[codegraph] 执行失败: java.lang.IllegalStateException: 无法打开图谱库: F:\\WWProJect\\临时产物\\scratch\\qa-cli\\corrupt.db ([SQLITE_NOTADB] File opened that is not a database file (file is not a database))\r\n"
+ },
+ {
+  "cmd": "index --resolver bogus F:/WWProJect/临时产物/scratch/qa-cli/empty-repo",
+  "cwd": "qa-cli",
+  "rc": 2,
+  "ms": 121,
+  "out": "",
+  "err": "[codegraph] 未知 --resolver 取值: bogus（可选 fast|auto|solver|jdt|scip）\r\n"
+ },
+ {
+  "cmd": "index F:/WWProJect/临时产物/scratch/qa-cli/empty-repo --db F:/WWProJect/临时产物/scratch/qa-cli/empty-repo/.codegraph/graph.db",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 536,
+  "out": "{\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli/empty-repo\",\n  \"dbPath\": \"F:/WWProJect/临时产物/scratch/qa-cli/empty-repo/.codegraph/graph.db\",\n  \"filesScanned\": 0,\n  \"filesIndexed\": 0,\n  \"filesUnchanged\": 0,\n  \"filesRemoved\": 0,\n  \"parseFailures\": 0,\n  \"symbols\": 0,\n  \"edges\": 0,\n  \"edgesWritten\": 0,\n  \"edgesPruned\": 0,\n  \"unresolvedRefs\": 0,\n  \"durationMs\": 404,\n  \"resolverMode\": \"auto\"\n}\r\n",
+  "err": "[main] INFO com.codegraph.indexer.ProjectIndexer - Symbol Solver 已启用（sourceRoots=0, classpath=0）\r\n"
+ },
+ {
+  "cmd": "stats --db F:/WWProJect/临时产物/scratch/qa-cli/empty-repo/.codegraph/graph.db",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 330,
+  "out": "{\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/empty-repo/.codegraph/graph.db\",\n  \"journalMode\": \"wal\",\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli/empty-repo\",\n  \"schemaVersion\": \"4\",\n  \"resolverMode\": \"auto\",\n  \"indexedAt\": \"2026-12-27T21:41:41+08:00\",\n  \"lastIndexedAtEpochMs\": 1798378901246,\n  \"gitCommit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n  \"gitDirty\": true,\n  \"files\": 0,\n  \"testFiles\": 0,\n  \"parseFailures\": 0,\n  \"symbols\": 0,\n  \"symbolsByKind\": {},\n  \"edges\": 0,\n  \"edgesByKind\": {},\n  \"edgesByTier\": {},\n  \"edgesByResolver\": {},\n  \"unresolvedRefs\": 0,\n  \"unresolvedByReason\": {},\n  \"danglingEdges\": 0,\n  \"coverage\": {\n    \"parsed\": 0,\n    \"failed\": 0,\n    \"unresolvedRefs\": 0,\n    \"edgesByTier\": {},\n    \"edgesByResolver\": {},\n    \"exactRatio\": 0.0\n  }\n}\r\n",
+  "err": ""
+ },
+ {
+  "cmd": "explore anything --db F:/WWProJect/临时产物/scratch/qa-cli/empty-repo/.codegraph/graph.db",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 341,
+  "out": "{\n  \"query\": \"anything\",\n  \"mode\": \"auto\",\n  \"repo\": \"F:/WWProJect/临时产物/scratch/qa-cli/empty-repo\",\n  \"candidateCount\": 0,\n  \"matches\": [],\n  \"hint\": \"图谱为空：请先执行 codegraph index <repo> 建立索引。\",\n  \"nextSteps\": [\n    \"codegraph stats\",\n    \"codegraph explore \\\"anything\\\" --mode symbol --detail brief --max-tokens 8000\"\n  ],\n  \"graph\": {\n    \"indexedAt\": \"2026-12-27T21:41:41+08:00\",\n    \"stale\": false,\n    \"commit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n    \"dirty\": true,\n    \"resolver\": \"auto\",\n    \"coverage\": {\n      \"parsed\": 0,\n      \"failed\": 0,\n      \"unresolvedRefs\": 0,\n      \"edgesByTier\": {}\n    }\n  }\n}\r\n",
+  "err": ""
+ },
+ {
+  "cmd": "sync --db F:/WWProJect/临时产物/scratch/qa-cli/empty-repo/.codegraph/graph.db",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 334,
+  "out": "{\n  \"synced\": false,\n  \"reason\": \"up-to-date\",\n  \"filesIndexed\": 0,\n  \"filesUnchanged\": 0,\n  \"filesRemoved\": 0,\n  \"parseFailures\": 0,\n  \"durationMs\": 0,\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli/empty-repo\",\n  \"indexedAt\": \"2026-12-27T21:41:41+08:00\",\n  \"stale\": false,\n  \"journalMode\": \"wal\"\n}\r\n",
+  "err": ""
+ },
+ {
+  "cmd": "doctor --repo F:/WWProJect/临时产物/scratch/qa-cli/empty-repo --db F:/WWProJect/临时产物/scratch/qa-cli/empty-repo/.codegraph/graph.db",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 354,
+  "out": "{\n  \"ok\": true,\n  \"version\": \"0.5.2\",\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli/empty-repo\",\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/empty-repo/.codegraph/graph.db\",\n  \"summary\": {\n    \"ok\": 8,\n    \"warn\": 4,\n    \"error\": 0\n  },\n  \"checks\": [\n    {\n      \"name\": \"java\",\n      \"level\": \"ok\",\n      \"message\": \"java 21.0.13.1（F:\\\\WWProJect\\\\临时产物\\\\tools\\\\jdk-21.0.13.1+2）\"\n    },\n    {\n      \"name\": \"os\",\n      \"level\": \"ok\",\n      \"message\": \"Windows 11 amd64\"\n    },\n    {\n      \"name\": \"jar\",\n      \"level\": \"ok\",\n      \"message\": \"fat jar: F:/WWProJect/JAVA-MCP/target/codegraph-mcp.jar\"\n    },\n    {\n      \"name\": \"db\",\n      \"level\": \"ok\",\n      \"message\": \"图谱库: F:/WWProJect/临时产物/scratch/qa-cli/empty-repo/.codegraph/graph.db（147456 字节）\"\n    },\n    {\n      \"name\": \"graph\",\n      \"level\": \"warn\",\n      \"message\": \"图谱为空（仓库下没有可索引的 .java 文件）\"\n    },\n    {\n      \"name\": \"coverage\",\n      \"level\": \"ok\",\n      \"message\": \"未解析引用 0 条（多为 JDK/外部依赖，属正常损耗）；边按 tier 分布 {}（EXACT 占比 0%，resolver {}）\",\n      \"details\": {\n        \"edgesByTier\": {},\n        \"edgesByResolver\": {},\n        \"resolverMode\": \"auto\",\n        \"unresolvedRefs\": 0\n      }\n    },\n    {\n      \"name\": \"freshness\",\n      \"level\": \"ok\",\n      \"message\": \"图谱与源码一致\",\n      \"details\": {\n        \"stale\": false,\n        \"pending\": {\n          \"added\": 0,\n          \"modified\": 0,\n          \"removed\": 0,\n          \"sample\": []\n        }\n      }\n    },\n    {\n      \"name\": \"indexLock\",\n      \"level\": \"ok\",\n      \"message\": \"无并发写入（索引",
+  "err": ""
+ },
+ {
+  "cmd": "report --db F:/WWProJect/临时产物/scratch/qa-cli/empty-repo/.codegraph/graph.db",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 348,
+  "out": "# CodeGraph 架构与质量报告\n\n- 仓库：`F:/WWProJect/临时产物/scratch/qa-cli/empty-repo`\n- 图谱库：`F:/WWProJect/临时产物/scratch/qa-cli/empty-repo/.codegraph/graph.db`\n- 索引时间：2026-12-27T21:41:41+08:00；解析模式：auto；schema v4\n- 报告生成：2026-12-27T21:41:43+08:00（CodeGraph 静态分析，启发式口径，非运行时证明）\n\n## 1. 规模与覆盖率\n\n| 指标 | 数值 |\n|---|---:|\n| 文件 | 0（测试 0）|\n| 符号 | 0 |\n| 边 | 0 |\n| EXACT 占比 | 0.0 |\n| 未解析引用 | 0 |\n| 边分布（tier） | {} |\n| 边分布（resolver） | {} |\n\n## 2. 构建模块\n\n（未发现 pom.xml / build.gradle 构建文件）\n\n## 3. 包分布（Top）\n\n| 包 | 类型数 |\n|---|---:|\n\n## 4. 框架语义（Spring / JPA 注解）\n\n### 4.1 HTTP 路由（0）\n\n（未发现 @RestController/@Controller + 映射注解）\n\n### 4.2 组件与注入（0）\n\n（未发现 Spring 组件注解）\n\n### 4.3 JPA 实体（0）\n\n（未发现 @Entity/@Embeddable/@MappedSuperclass）\n\n## 5. 依赖环与死代码\n\n- 调用环（SCC）：0 个；类型依赖环：0 个\n- 死代码候选：非 public 0 个；public 0 个（public 默认不展开；启发式口径，见 dead-code 说明）\n\n## 6. 热点与复杂度\n\n| 热点方法 | fanIn | fanOut | 复杂度 | 行数 | 分数 |\n|---|---:|---:|---:|---:|---:|\n\n复杂度摘要：方法数 0，均值 0.0，最大 0，>10 的 0 个，>20 的 0 个\n\n## 7. 检查\n\n| 检查项 | 实际值 | 要求 | 结果 |\n|---|---:|---|---|\n| callsCycles | 0 | <= 3 | 通过 |\n| typeCycles | 0 | <= 3 | 通过 |\n| exactRatio | 0.0 | >= 0.8 | 未通过 |\n| unresolvedRefs | 0 | <= 100 | 通过 |\n| maxComplexity | 0 | <= 25 | 通过 |\n\n总体：未通过\n\r\n",
+  "err": ""
+ },
+ {
+  "cmd": "index F:/WWProJect/临时产物/scratch/qa-cli/repo with space --db F:/WWProJect/临时产物/scratch/qa-cli/repo with space/.codegraph/graph.db",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 702,
+  "out": "{\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli/repo with space\",\n  \"dbPath\": \"F:/WWProJect/临时产物/scratch/qa-cli/repo with space/.codegraph/graph.db\",\n  \"filesScanned\": 1,\n  \"filesIndexed\": 1,\n  \"filesUnchanged\": 0,\n  \"filesRemoved\": 0,\n  \"parseFailures\": 0,\n  \"symbols\": 3,\n  \"edges\": 1,\n  \"edgesWritten\": 1,\n  \"edgesPruned\": 0,\n  \"unresolvedRefs\": 0,\n  \"durationMs\": 547,\n  \"resolverMode\": \"auto\"\n}\r\n",
+  "err": "[main] INFO com.codegraph.indexer.ProjectIndexer - Symbol Solver 已启用（sourceRoots=1, classpath=0）\r\n"
+ },
+ {
+  "cmd": "explore hi --db F:/WWProJect/临时产物/scratch/qa-cli/repo with space/.codegraph/graph.db",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 363,
+  "out": "{\n  \"query\": \"hi\",\n  \"mode\": \"auto\",\n  \"repo\": \"F:/WWProJect/临时产物/scratch/qa-cli/repo with space\",\n  \"candidateCount\": 1,\n  \"matches\": [\n    {\n      \"key\": \"demo.Hello#hi()\",\n      \"kind\": \"METHOD\",\n      \"name\": \"hi\",\n      \"qualifiedName\": \"demo.Hello#hi\",\n      \"signature\": \"public void hi()\",\n      \"file\": \"src/demo/Hello.java\",\n      \"startLine\": 1,\n      \"endLine\": 1,\n      \"test\": false,\n      \"parentKey\": \"demo.Hello\",\n      \"score\": 181.0,\n      \"relations\": [\n        {\n          \"direction\": \"in\",\n          \"kind\": \"CALLS\",\n          \"key\": \"demo.Hello#caller()\",\n          \"name\": \"caller\",\n          \"qualifiedName\": \"demo.Hello#caller\",\n          \"file\": \"src/demo/Hello.java\",\n          \"line\": 1,\n          \"tier\": \"EXACT\"\n        }\n      ],\n      \"source\": \"package demo; public class Hello { public void hi(){} public void caller(){ hi(); } }\"\n    }\n  ],\n  \"files\": [\n    {\n      \"file\": \"src/demo/Hello.java\",\n      \"symbols\": [\n        \"demo.Hello#hi()\"\n      ],\n      \"ranges\": [\n        [\n          1,\n          1\n        ]\n      ],\n      \"source\": \"package demo; public class Hello { public void hi(){} public void caller(){ hi(); } }\"\n    }\n  ],\n  \"impact\": {\n    \"count\": 1,\n    \"top\": [\n      {\n        \"key\": \"demo.Hello#caller()\",\n        \"kind\": \"METHOD\",\n        \"name\": \"caller\",\n        \"file\": \"src/demo/Hello.java\",\n        \"line\": 1,\n        \"distance\": 1,\n        \"edgeKind\": \"CALLS\"\n      }\n    ]\n  },\n  \"tests\": [],\n  \"nextSteps\": [\n    \"codegraph callers \\",
+  "err": ""
+ },
+ {
+  "cmd": "index F:/WWProJect/临时产物/scratch/qa-cli/broken-repo --db F:/WWProJect/临时产物/scratch/qa-cli/broken-repo/.codegraph/graph.db",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 655,
+  "out": "{\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli/broken-repo\",\n  \"dbPath\": \"F:/WWProJect/临时产物/scratch/qa-cli/broken-repo/.codegraph/graph.db\",\n  \"filesScanned\": 1,\n  \"filesIndexed\": 0,\n  \"filesUnchanged\": 0,\n  \"filesRemoved\": 0,\n  \"parseFailures\": 1,\n  \"symbols\": 0,\n  \"edges\": 0,\n  \"edgesWritten\": 0,\n  \"edgesPruned\": 0,\n  \"unresolvedRefs\": 0,\n  \"durationMs\": 506,\n  \"resolverMode\": \"auto\"\n}\r\n",
+  "err": "[main] INFO com.codegraph.indexer.ProjectIndexer - Symbol Solver 已启用（sourceRoots=1, classpath=0）\r\n[main] WARN com.codegraph.indexer.ProjectIndexer - 解析失败 src/demo/Bad.java: (line 1,col 43) Parse error. Found \"{\", expected one of  \")\" \"@\" \"_\" \"abstract\" \"assert\" \"boolean\" \"byte\" \"char\" \"default\" \"double\" \"enum\" \"exports\" \"final\" \"float\" \"int\" \"long\" \"module\" \"native\" \"non-sealed\" \"open\" \"opens\" \"permits\" \"private\" \"protected\" \"provides\" \"public\" \"record\" \"requires\" \"sealed\" \"short\" \"static\" \"strictfp\" \"synchronized\" \"to\" \"transient\" \"transitive\" \"uses\" \"volatile\" \"when\" \"with\" \"yield\" <IDENTIFI"
+ },
+ {
+  "cmd": "stats --db F:/WWProJect/临时产物/scratch/qa-cli/broken-repo/.codegraph/graph.db",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 349,
+  "out": "{\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/broken-repo/.codegraph/graph.db\",\n  \"journalMode\": \"wal\",\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli/broken-repo\",\n  \"schemaVersion\": \"4\",\n  \"resolverMode\": \"auto\",\n  \"indexedAt\": \"2026-12-27T21:41:44+08:00\",\n  \"lastIndexedAtEpochMs\": 1798378904662,\n  \"gitCommit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n  \"gitDirty\": true,\n  \"files\": 1,\n  \"testFiles\": 0,\n  \"parseFailures\": 1,\n  \"symbols\": 0,\n  \"symbolsByKind\": {},\n  \"edges\": 0,\n  \"edgesByKind\": {},\n  \"edgesByTier\": {},\n  \"edgesByResolver\": {},\n  \"unresolvedRefs\": 0,\n  \"unresolvedByReason\": {},\n  \"danglingEdges\": 0,\n  \"coverage\": {\n    \"parsed\": 0,\n    \"failed\": 1,\n    \"unresolvedRefs\": 0,\n    \"edgesByTier\": {},\n    \"edgesByResolver\": {},\n    \"exactRatio\": 0.0\n  }\n}\r\n",
+  "err": ""
+ },
+ {
+  "cmd": "explore placeOrder --detail bogus",
+  "cwd": "qa-cli",
+  "rc": 2,
+  "ms": 326,
+  "out": "",
+  "err": "[codegraph] detail 必须是 brief / normal / full，实际为: bogus\r\n"
+ },
+ {
+  "cmd": "explore placeOrder --max-tokens 0",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 367,
+  "out": "{\n  \"query\": \"placeOrder\",\n  \"mode\": \"auto\",\n  \"repo\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"candidateCount\": 2,\n  \"matches\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20,\n      \"endLine\": 27,\n      \"test\": false,\n      \"parentKey\": \"com.acme.shop.service.OrderService\",\n      \"score\": 181.0,\n      \"relations\": [\n        {\n          \"direction\": \"in\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n          \"name\": \"shouldPlaceOrder\",\n          \"qualifiedName\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder\",\n          \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n          \"line\": 14,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"in\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n          \"name\": \"createOrder\",\n          \"qualifiedName\": \"com.acme.shop.web.OrderController#createOrder\",\n          \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n          \"line\": 15,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"out\",\n          ",
+  "err": ""
+ },
+ {
+  "cmd": "explore placeOrder --max-tokens -5",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 377,
+  "out": "{\n  \"query\": \"placeOrder\",\n  \"mode\": \"auto\",\n  \"repo\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"candidateCount\": 2,\n  \"matches\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20,\n      \"endLine\": 27,\n      \"test\": false,\n      \"parentKey\": \"com.acme.shop.service.OrderService\",\n      \"score\": 181.0,\n      \"relations\": [\n        {\n          \"direction\": \"in\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n          \"name\": \"shouldPlaceOrder\",\n          \"qualifiedName\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder\",\n          \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n          \"line\": 14,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"in\",\n          \"kind\": \"CALLS\",\n          \"key\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n          \"name\": \"createOrder\",\n          \"qualifiedName\": \"com.acme.shop.web.OrderController#createOrder\",\n          \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n          \"line\": 15,\n          \"tier\": \"EXACT\"\n        },\n        {\n          \"direction\": \"out\",\n          ",
+  "err": ""
+ },
+ {
+  "cmd": "callers com.acme.shop.service.OrderService#placeOrder(String,double) --depth -1",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 356,
+  "out": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20\n    }\n  ],\n  \"depth\": 1,\n  \"includeImplementations\": true,\n  \"callerCount\": 2,\n  \"callers\": [\n    {\n      \"distance\": 1,\n      \"symbol\": {\n        \"key\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"createOrder\",\n        \"qualifiedName\": \"com.acme.shop.web.OrderController#createOrder\",\n        \"signature\": \"public Order createOrder(String customerId, double amount)\",\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"startLine\": 14,\n        \"endLine\": 16,\n        \"test\": false,\n        \"parentKey\": \"com.acme.shop.web.OrderController\"\n      },\n      \"callSite\": {\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"line\": 15\n      },\n      \"callsInto\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"confidence\": 1.0,\n      \"tier\": \"EXACT\"\n    },\n    {\n      \"distance\": 1,\n      \"symbol\": {\n        \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n    ",
+  "err": ""
+ },
+ {
+  "cmd": "impact com.acme.shop.service.OrderService#placeOrder(String,double) --depth 0",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 357,
+  "out": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20\n    }\n  ],\n  \"depth\": 1,\n  \"includeImplementations\": true,\n  \"impactCount\": 2,\n  \"countByDistance\": {\n    \"1\": 2\n  },\n  \"impacted\": [\n    {\n      \"distance\": 1,\n      \"edgeKind\": \"CALLS\",\n      \"symbol\": {\n        \"key\": \"com.acme.shop.web.OrderController#createOrder(String,double)\",\n        \"kind\": \"METHOD\",\n        \"name\": \"createOrder\",\n        \"qualifiedName\": \"com.acme.shop.web.OrderController#createOrder\",\n        \"signature\": \"public Order createOrder(String customerId, double amount)\",\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"startLine\": 14,\n        \"endLine\": 16,\n        \"test\": false,\n        \"parentKey\": \"com.acme.shop.web.OrderController\"\n      },\n      \"dependsOn\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"callSite\": {\n        \"file\": \"src/main/java/com/acme/shop/web/OrderController.java\",\n        \"line\": 15\n      },\n      \"tier\": \"EXACT\"\n    },\n    {\n      \"distance\": 1,\n      \"edgeKind\": \"CALLS\",\n      \"symbol\": {\n        \"ke",
+  "err": ""
+ },
+ {
+  "cmd": "cycles --kind bogus",
+  "cwd": "qa-cli",
+  "rc": 2,
+  "ms": 327,
+  "out": "",
+  "err": "[codegraph] --kind 仅支持 calls | types | all，实际为: bogus\r\n"
+ },
+ {
+  "cmd": "install --client bogus --dry-run",
+  "cwd": "qa-cli",
+  "rc": 2,
+  "ms": 118,
+  "out": "",
+  "err": "[codegraph] 不支持的 --client: bogus（可选: project, claude-code, cursor, vscode；均写入仓库内配置，不修改全局个人目录）\r\n"
+ },
+ {
+  "cmd": "report --check --min-exact-ratio 2.0",
+  "cwd": "qa-cli",
+  "rc": 1,
+  "ms": 369,
+  "out": "# CodeGraph 架构与质量报告\n\n- 仓库：`F:/WWProJect/临时产物/scratch/qa-cli`\n- 图谱库：`F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db`\n- 索引时间：2026-12-27T21:40:48+08:00；解析模式：auto；schema v4\n- 报告生成：2026-12-27T21:41:47+08:00（CodeGraph 静态分析，启发式口径，非运行时证明）\n\n## 1. 规模与覆盖率\n\n| 指标 | 数值 |\n|---|---:|\n| 文件 | 10（测试 2）|\n| 符号 | 44 |\n| 边 | 53 |\n| EXACT 占比 | 1.0 |\n| 未解析引用 | 2 |\n| 边分布（tier） | {EXACT=53} |\n| 边分布（resolver） | {symbol-solver=53} |\n\n## 2. 构建模块\n\n（未发现 pom.xml / build.gradle 构建文件）\n\n## 3. 包分布（Top）\n\n| 包 | 类型数 |\n|---|---:|\n| `com.acme.shop.service` | 4 |\n| `com.acme.shop.repo` | 2 |\n| `com.acme.shop.web` | 2 |\n| `com.acme.shop.model` | 1 |\n| `com.acme.shop.util` | 1 |\n\n## 4. 框架语义（Spring / JPA 注解）\n\n### 4.1 HTTP 路由（0）\n\n（未发现 @RestController/@Controller + 映射注解）\n\n### 4.2 组件与注入（0）\n\n（未发现 Spring 组件注解）\n\n### 4.3 JPA 实体（0）\n\n（未发现 @Entity/@Embeddable/@MappedSuperclass）\n\n## 5. 依赖环与死代码\n\n- 调用环（SCC）：0 个；类型依赖环：0 个\n- 死代码候选：非 public 0 个；public 3 个（public 默认不展开；启发式口径，见 dead-code 说明）\n\n## 6. 热点与复杂度\n\n| 热点方法 | fanIn | fanOut | 复杂度 | 行数 | 分数 |\n|---|---:|---:|---:|---:|---:|\n| `com.acme.shop.service.OrderService#<init>(OrderRepository,PricingCalculator,NotificationSender)` | 3 | 0 | 1 | 5 | 3.0 |\n| `com.acme.shop.model.Order#getId()` | 2 | 0 | 1 | 3 | 2.0 |\n| `com.acme.shop.service.OrderService#find(String)` | 2 | 1 | 1 | 3 | 2.0 |\n| `com.acme.shop.service.OrderService#placeOrder(String,double)` | 2 | 6 | 1 | 8 | 2.0 |\n| `com.acme.shop.model.Order#<init>(String,String,double)` | 1 | 0 | 1 | 6 | 1.0 |\n| `com.acme.shop.model.Order#",
+  "err": ""
+ },
+ {
+  "cmd": "report --check --max-unresolved 0",
+  "cwd": "qa-cli",
+  "rc": 1,
+  "ms": 372,
+  "out": "# CodeGraph 架构与质量报告\n\n- 仓库：`F:/WWProJect/临时产物/scratch/qa-cli`\n- 图谱库：`F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db`\n- 索引时间：2026-12-27T21:40:48+08:00；解析模式：auto；schema v4\n- 报告生成：2026-12-27T21:41:48+08:00（CodeGraph 静态分析，启发式口径，非运行时证明）\n\n## 1. 规模与覆盖率\n\n| 指标 | 数值 |\n|---|---:|\n| 文件 | 10（测试 2）|\n| 符号 | 44 |\n| 边 | 53 |\n| EXACT 占比 | 1.0 |\n| 未解析引用 | 2 |\n| 边分布（tier） | {EXACT=53} |\n| 边分布（resolver） | {symbol-solver=53} |\n\n## 2. 构建模块\n\n（未发现 pom.xml / build.gradle 构建文件）\n\n## 3. 包分布（Top）\n\n| 包 | 类型数 |\n|---|---:|\n| `com.acme.shop.service` | 4 |\n| `com.acme.shop.repo` | 2 |\n| `com.acme.shop.web` | 2 |\n| `com.acme.shop.model` | 1 |\n| `com.acme.shop.util` | 1 |\n\n## 4. 框架语义（Spring / JPA 注解）\n\n### 4.1 HTTP 路由（0）\n\n（未发现 @RestController/@Controller + 映射注解）\n\n### 4.2 组件与注入（0）\n\n（未发现 Spring 组件注解）\n\n### 4.3 JPA 实体（0）\n\n（未发现 @Entity/@Embeddable/@MappedSuperclass）\n\n## 5. 依赖环与死代码\n\n- 调用环（SCC）：0 个；类型依赖环：0 个\n- 死代码候选：非 public 0 个；public 3 个（public 默认不展开；启发式口径，见 dead-code 说明）\n\n## 6. 热点与复杂度\n\n| 热点方法 | fanIn | fanOut | 复杂度 | 行数 | 分数 |\n|---|---:|---:|---:|---:|---:|\n| `com.acme.shop.service.OrderService#<init>(OrderRepository,PricingCalculator,NotificationSender)` | 3 | 0 | 1 | 5 | 3.0 |\n| `com.acme.shop.model.Order#getId()` | 2 | 0 | 1 | 3 | 2.0 |\n| `com.acme.shop.service.OrderService#find(String)` | 2 | 1 | 1 | 3 | 2.0 |\n| `com.acme.shop.service.OrderService#placeOrder(String,double)` | 2 | 6 | 1 | 8 | 2.0 |\n| `com.acme.shop.model.Order#<init>(String,String,double)` | 1 | 0 | 1 | 6 | 1.0 |\n| `com.acme.shop.model.Order#",
+  "err": ""
+ },
+ {
+  "cmd": "coverage import F:/WWProJect/临时产物/scratch/qa-cli/bad-coverage.xml",
+  "cwd": "qa-cli",
+  "rc": 2,
+  "ms": 372,
+  "out": "",
+  "err": "[codegraph] 解析 JaCoCo XML 失败: XML 文档结构必须从头至尾包含在同一个实体内。\r\n"
+ },
+ {
+  "cmd": "affected-tests com.acme.shop.service.OrderService#placeOrder(String,double) --coverage @stored",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 361,
+  "out": "{\n  \"symbol\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n  \"resolved\": [\n    {\n      \"key\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"kind\": \"METHOD\",\n      \"name\": \"placeOrder\",\n      \"qualifiedName\": \"com.acme.shop.service.OrderService#placeOrder\",\n      \"signature\": \"public Order placeOrder(String customerId, double rawAmount)\",\n      \"file\": \"src/main/java/com/acme/shop/service/OrderService.java\",\n      \"startLine\": 20\n    }\n  ],\n  \"depth\": 4,\n  \"includeImplementations\": true,\n  \"testCount\": 2,\n  \"tests\": [\n    {\n      \"distance\": 1,\n      \"testClass\": \"com.acme.shop.service.OrderServiceTest\",\n      \"testMethod\": \"shouldPlaceOrder\",\n      \"signature\": \"void shouldPlaceOrder()\",\n      \"key\": \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n      \"file\": \"src/test/java/com/acme/shop/service/OrderServiceTest.java\",\n      \"line\": 11,\n      \"reachedThrough\": \"com.acme.shop.service.OrderService#placeOrder(String,double)\",\n      \"edgeKind\": \"CALLS\",\n      \"risk\": \"HIGH\",\n      \"reason\": \"static\",\n      \"why\": \"测试直接调用目标符号\",\n      \"confidence\": 0.5,\n      \"evidence\": {\n        \"static\": true,\n        \"coverage\": false\n      },\n      \"via\": [\n        \"com.acme.shop.service.OrderServiceTest#shouldPlaceOrder()\",\n        \"com.acme.shop.service.OrderService#placeOrder(String,double)\"\n      ]\n    },\n    {\n      \"distance\": 2,\n      \"testClass\": \"com.acme.shop.web.OrderControllerTest\",\n      \"testMethod\": \"shouldCreateOrder\",\n",
+  "err": ""
+ },
+ {
+  "cmd": "change --base no_such_ref_999",
+  "cwd": "qa-cli",
+  "rc": 0,
+  "ms": 430,
+  "out": "{\n  \"repoRoot\": \"F:/WWProJect/临时产物/scratch/qa-cli\",\n  \"db\": \"F:/WWProJect/临时产物/scratch/qa-cli/.codegraph/graph.db\",\n  \"base\": \"no_such_ref_999\",\n  \"head\": \"HEAD\",\n  \"error\": \"git diff 失败: fatal: ambiguous argument 'no_such_ref_999...HEAD': unknown revision or path not in the working tree.\",\n  \"hint\": \"确认仓库是 git 仓库且 ref 有效；或改用 --files a,b 手动指定改动文件。\",\n  \"graph\": {\n    \"indexedAt\": \"2026-12-27T21:40:48+08:00\",\n    \"stale\": true,\n    \"commit\": \"4c6412e4d9e92be1afcc61bea8e87dd1d7021068\",\n    \"dirty\": true,\n    \"resolver\": \"auto\",\n    \"coverage\": {\n      \"parsed\": 10,\n      \"failed\": 0,\n      \"unresolvedRefs\": 2,\n      \"edgesByTier\": {\n        \"EXACT\": 53\n      }\n    }\n  }\n}\r\n",
+  "err": ""
+ }
+]

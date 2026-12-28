@@ -1,0 +1,151 @@
+{
+ "generatedAt": "2026-12-27T22:58:10+08:00",
+ "endpoint": "https://text.pollinations.ai/openai",
+ "model": "openai-fast",
+ "provider": "pollinations-keyless",
+ "mock": false,
+ "servedModels": [
+  "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b"
+ ],
+ "runs": 1,
+ "maxTurns": 6,
+ "tasks": 1,
+ "tasksFile": "benchmarks/llm_ab/tasks.json",
+ "arms": [
+  "read",
+  "graph"
+ ],
+ "armSummary": {
+  "read": {
+   "n": 1,
+   "ok": 1,
+   "errorCount": 0,
+   "meanRecall": 0.0,
+   "stdRecall": 0.0,
+   "minRecall": 0.0,
+   "maxRecall": 0.0,
+   "exactRate": 0.0,
+   "meanTurns": 5,
+   "meanToolCalls": 4,
+   "meanToolChars": 2877,
+   "meanInputTokens": 6482,
+   "meanOutputTokens": 425,
+   "meanLatencyMs": 25492
+  },
+  "graph": {
+   "n": 1,
+   "ok": 1,
+   "errorCount": 0,
+   "meanRecall": 0.8889,
+   "stdRecall": 0.0,
+   "minRecall": 0.8889,
+   "maxRecall": 0.8889,
+   "exactRate": 0.0,
+   "meanTurns": 2,
+   "meanToolCalls": 1,
+   "meanToolChars": 4017,
+   "meanInputTokens": 3246,
+   "meanOutputTokens": 309,
+   "meanLatencyMs": 10595
+  }
+ },
+ "results": [
+  {
+   "task": "callers-caesar",
+   "arm": "read",
+   "run": 1,
+   "mock": false,
+   "answer": "根据对 `hutool-core/src/main/java/cn/hutool/core/codec/Caesar.java` 的查看，`Caesar#encode(String,int)` 方法的完整符号如下：\n\n- **cn.hutool.core.codec.Caesar#encode(String message, int offset)**（第24行定义）\n\n该方法是 `Caesar` 类的 `public static` 方法，接收 `String message` 和 `int offset` 两个参数，返回加密后的 `String`。  \n\n其他相关符号（供参考）：\n- `cn.hutool.core.codec.Caesar#decode(String cipherText, int offset)`（第46行）  \n- `cn.hutool.core.codec.Caesar#encodeChar(char c, int offset)`（第82行，私有方法）  \n- `cn.hutool.core.codec.Caesar#decodeChar(char c, int offset)`（第97行，私有方法）  \n\n如果只需要列出 `encode(String,int)` 的符号 key，则为 **cn.hutool.core.codec.Caesar#enc",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.codec.CaesarTest#allOffsetTest()",
+     "cn.hutool.core.codec.CaesarTest#caesarTest()",
+     "cn.hutool.core.codec.CaesarTest#encodeDecodeSymmetryTest()",
+     "cn.hutool.core.codec.CaesarTest#encodeNegativeOffsetTest()",
+     "cn.hutool.core.codec.CaesarTest#mixedTextTest()",
+     "cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()",
+     "cn.hutool.core.codec.CaesarTest#nonLetterTextTest()",
+     "cn.hutool.core.codec.CaesarTest#offsetPeriodTest()",
+     "cn.hutool.core.codec.CaesarTest#roundTripTest()"
+    ]
+   },
+   "turns": 5,
+   "toolCalls": 4,
+   "toolChars": 2877,
+   "promptTokens": 6482,
+   "completionTokens": 425,
+   "latencyMs": 25492,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "transcript": [
+    {
+     "tool": "list_files",
+     "args": {
+      "name_contains": "core/codec"
+     },
+     "chars": 15
+    },
+    {
+     "tool": "list_files",
+     "args": {
+      "name_contains": "Caesar"
+     },
+     "chars": 136
+    },
+    {
+     "tool": "read_file",
+     "args": {
+      "path": "hutool-core/src/main/java/cn/hutool/core/codec/Caesar.java"
+     },
+     "chars": 2117
+    },
+    {
+     "tool": "read_file",
+     "args": {
+      "path": "hutool-core/src/main/java/cn/hutool/core/codec/Caesar.java",
+      "start_line": 75,
+      "end_line": 100
+     },
+     "chars": 609
+    }
+   ]
+  },
+  {
+   "task": "callers-caesar",
+   "arm": "graph",
+   "run": 1,
+   "mock": false,
+   "answer": "以下是直接调用 `cn.hutool.core.codec.Caesar#encode(String,int)` 的符号（类#方法），共 9 条记录（均为测试方法）：\n\n1. cn.hutool.core.codec.CaesarTest#caesarTest()  \n2. cn.hutool.core.codec.CaesarTest#encodeNegativeOffsetTest()  \n3. cn.hutool.core.codec.CaesarTest#encodeDecodeSymmetryTest()  \n4. cn.hutool.core.codec.CaesarTest#roundTripTest()  \n5. cn.hutool.core.codec.CaesarTest#offsetPeriodTest()  \n6. cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()  \n7. cn.hutool.core.codec.CaesarTest#mixedTextTest()  \n8. cn.hutool.core.codec.CaesarTest#nonLetterTextTest()  \n9. cn.hutool.core.codec.CaesarTest#nonCaesarCharTest()  \n",
+   "error": null,
+   "score": {
+    "matched": 8,
+    "total": 9,
+    "recall": 0.8889,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.codec.CaesarTest#allOffsetTest()"
+    ]
+   },
+   "turns": 2,
+   "toolCalls": 1,
+   "toolChars": 4017,
+   "promptTokens": 3246,
+   "completionTokens": 309,
+   "latencyMs": 10595,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "transcript": [
+    {
+     "tool": "codegraph_callers",
+     "args": {
+      "symbol": "cn.hutool.core.codec.Caesar#encode(String,int)"
+     },
+     "chars": 4017
+    }
+   ]
+  }
+ ]
+}

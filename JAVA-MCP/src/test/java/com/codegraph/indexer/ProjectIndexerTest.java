@@ -47,7 +47,7 @@ class ProjectIndexerTest {
             GraphStore store = new GraphStore(d);
             assertEquals(10, store.loadFiles().size());
             assertEquals(2, store.stats().testFiles());
-            assertEquals("4", store.getMeta(ProjectIndexer.META_SCHEMA_VERSION).orElse(""));
+            assertEquals("5", store.getMeta(ProjectIndexer.META_SCHEMA_VERSION).orElse(""));
             assertTrue(store.getMeta(ProjectIndexer.META_REPO_ROOT).isPresent());
 
             // 关键语义：跨文件、经字段接收者解析出的调用边 Controller -> Service
@@ -204,7 +204,7 @@ class ProjectIndexerTest {
         }
         try (Database d = Database.open(dbFile)) {
             GraphStore store = new GraphStore(d);
-            assertEquals("4", store.getMeta("schema_version").orElse(""));
+            assertEquals("5", store.getMeta("schema_version").orElse(""));
             assertTrue(store.allCoverage().isEmpty(), "v4 迁移后应存在 coverage_methods 表");
             GraphStore.Stats st = store.stats();
             assertEquals(3, st.edges());

@@ -1,0 +1,16 @@
+{
+  "repoRoot": "F:/WWProJect/临时产物/bench-repos/hutool-v5-master",
+  "dbPath": "F:/WWProJect/临时产物/scratch/bench-real/hutool-dep-auto.db",
+  "filesScanned": 2278,
+  "filesIndexed": 2277,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 1,
+  "symbols": 26945,
+  "edges": 42235,
+  "edgesWritten": 44214,
+  "edgesPruned": 0,
+  "unresolvedRefs": 2377,
+  "durationMs": 172487,
+  "resolverMode": "auto"
+}

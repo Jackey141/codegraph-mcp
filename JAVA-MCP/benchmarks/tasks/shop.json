@@ -1,0 +1,13 @@
+{
+  "_comment": "fixtures/shop 基准任务集：10 个 .java（含 1 个故意解析失败文件 Broken.java）/ 44 符号 / 51 边。任务措辞与 MCP 工具调用一一对应，供 benchmarks/run_bench.py 使用。",
+  "tasks": [
+    {"name": "explore: placeOrder (auto, limit 5)", "tool": "explore", "query": "placeOrder", "mode": "auto", "limit": 5},
+    {"name": "explore: com.acme.shop.service (area)", "tool": "explore", "query": "com.acme.shop.service", "mode": "area", "limit": 10},
+    {"name": "callers: OrderService#placeOrder (depth 2)", "tool": "callers", "symbol": "OrderService#placeOrder", "depth": 2},
+    {"name": "impact: PricingCalculator#calculate (depth 3)", "tool": "impact", "symbol": "com.acme.shop.service.PricingCalculator#calculate", "depth": 3},
+    {"name": "affected-tests: PricingCalculator#calculate (depth 4)", "tool": "affected-tests", "symbol": "com.acme.shop.service.PricingCalculator#calculate", "depth": 4},
+    {"name": "change-context: PricingCalculator.java (compact)", "tool": "change-context", "files": ["src/main/java/com/acme/shop/service/PricingCalculator.java"], "compact": true},
+    {"name": "index-status", "tool": "index-status"},
+    {"name": "stats", "tool": "stats"}
+  ]
+}

@@ -44,6 +44,21 @@ class GraphQueryServiceTest {
     }
 
     @Test
+    void emptyGraphSuggestsIndexInNextSteps() throws Exception {
+        Path empty = Files.createTempDirectory("cg-empty-graph");
+        Path dbFile = empty.resolve("graph.db");
+        new ProjectIndexer().index(empty, dbFile, false);
+        try (Database d = Database.open(dbFile)) {
+            Map<String, Object> r = new GraphQueryService(new GraphStore(d), dbFile.toString())
+                    .explore("anything", 8, true);
+            assertTrue(String.valueOf(r.get("hint")).contains("图谱为空"), String.valueOf(r.get("hint")));
+            List<?> steps = (List<?>) r.get("nextSteps");
+            assertFalse(steps.isEmpty());
+            assertTrue(String.valueOf(steps.get(0)).contains("codegraph index"), String.valueOf(steps));
+        }
+    }
+
+    @Test
     void exploreFindsMethodWithSourceAndRelations() {
         Map<String, Object> r = svc.explore("placeOrder", 5, true);
         List<Map<String, Object>> matches = list(r.get("matches"));
@@ -202,7 +217,7 @@ class GraphQueryServiceTest {
         assertEquals(10, s.get("files"));
         assertEquals(2, s.get("testFiles"));
         assertEquals(0, s.get("danglingEdges"));
-        assertEquals("4", s.get("schemaVersion"));
+        assertEquals("5", s.get("schemaVersion"));
         assertNotNull(s.get("repoRoot"));
         // P0-1/P1：tier 分布 / resolver / 未解析引用 / 解析失败 / 覆盖率
         assertEquals(0, s.get("parseFailures"));

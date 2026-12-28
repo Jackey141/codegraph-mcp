@@ -10,6 +10,7 @@ import com.codegraph.model.ModuleDep;
 import com.codegraph.model.Symbol;
 import com.codegraph.model.SymbolKind;
 import com.codegraph.model.UnresolvedRef;
+import com.codegraph.util.Json;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -61,6 +62,10 @@ public final class GraphStore {
             st.execute("DELETE FROM files");
             st.execute("DELETE FROM modules");
             st.execute("DELETE FROM module_deps");
+            st.execute("DELETE FROM symbols_fts");
+            st.execute("DELETE FROM documents_fts");
+            st.execute("DELETE FROM documents");
+            st.execute("DELETE FROM external_types");
             st.execute("DELETE FROM meta");
         } catch (SQLException e) {
             throw new IllegalStateException("清空图谱失败: " + e.getMessage(), e);
@@ -79,6 +84,11 @@ public final class GraphStore {
     }
 
     private void deleteFileRows(String path) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "DELETE FROM symbols_fts WHERE symbol_key IN (SELECT symbol_key FROM symbols WHERE file_path = ?)")) {
+            ps.setString(1, path);
+            ps.executeUpdate();
+        }
         try (PreparedStatement ps = conn.prepareStatement("DELETE FROM edges WHERE file_path = ?")) {
             ps.setString(1, path);
             ps.executeUpdate();
@@ -400,6 +410,17 @@ public final class GraphStore {
     }
 
     /** 清理指向已不存在符号的覆盖记录（符号改名/删除/重建后调用）。 */
+    /** 只统计覆盖率中指向已不存在符号的行数（用于 doctor 检查覆盖率是否过期）。 */
+    public int danglingCoverageCount() {
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT COUNT(*) FROM coverage_methods WHERE symbol_key NOT IN (SELECT symbol_key FROM symbols)")) {
+            return rs.next() ? rs.getInt(1) : 0;
+        } catch (SQLException e) {
+            throw new IllegalStateException("统计覆盖率失败: " + e.getMessage(), e);
+        }
+    }
+
     public int pruneDanglingCoverage() {
         try (Statement st = conn.createStatement()) {
             return st.executeUpdate("DELETE FROM coverage_methods WHERE symbol_key NOT IN (SELECT symbol_key FROM symbols)");
@@ -449,6 +470,44 @@ public final class GraphStore {
                 ps.executeUpdate();
             }
         });
+    }
+
+    /** 按 file_path/path 前缀统计（v0.7.2 workspace 逐仓计数；prefix 形如 "appb/"）。 */
+    public int countFilesUnder(String prefix) {
+        return countUnder("files", "path", prefix);
+    }
+
+    public int countSymbolsUnder(String prefix) {
+        return countUnder("symbols", "file_path", prefix);
+    }
+
+    public int countEdgesUnder(String prefix) {
+        return countUnder("edges", "file_path", prefix);
+    }
+
+    private int countUnder(String table, String column, String prefix) {
+        if (prefix == null || prefix.isEmpty()) {
+            return 0;
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT COUNT(*) FROM " + table + " WHERE substr(" + column + ", 1, ?) = ?")) {
+            ps.setInt(1, prefix.length());
+            ps.setString(2, prefix);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getInt(1) : 0;
+            }
+        } catch (SQLException e) {
+            return 0;
+        }
+    }
+
+    public void deleteMeta(String key) {
+        try (PreparedStatement ps = conn.prepareStatement("DELETE FROM meta WHERE key = ?")) {
+            ps.setString(1, key);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("删除元数据失败: " + e.getMessage(), e);
+        }
     }
 
     public Optional<String> getMeta(String key) {        try (PreparedStatement ps = conn.prepareStatement("SELECT value FROM meta WHERE key = ?")) {
@@ -728,6 +787,326 @@ public final class GraphStore {
             chunks.add(all.subList(i, Math.min(all.size(), i + CHUNK)));
         }
         return chunks;
+    }
+
+    // ------------------------------------------------------------------ v0.6.0：FTS5 检索 / 文档节点 / 外部父类型
+
+    /** FTS5 命中（symbol_key + 片段）。 */
+    public record FtsHit(String symbolKey, String snippet) {
+    }
+
+    /** 外部父类型记录（classpath 外、图谱内不存在的父类/接口）。 */
+    public record ExternalRef(String childKey, String parentFqn, String edgeKind, String filePath, int line) {
+    }
+
+    /** 从 symbols 表全量重建 FTS5 索引（索引结束或 deleteFile 后调用，幂等）。 */
+    public void rebuildSymbolFts() {
+        try (Statement st = conn.createStatement()) {
+            st.executeUpdate("DELETE FROM symbols_fts");
+            st.executeUpdate("INSERT INTO symbols_fts(symbol_key, name, qualified_name, signature, javadoc) "
+                    + "SELECT symbol_key, name, qualified_name, COALESCE(signature, ''), COALESCE(javadoc, '') FROM symbols");
+        } catch (SQLException e) {
+            throw new IllegalStateException("重建 FTS 索引失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 把自然语言/标识符查询转成保守的 FTS5 表达式（ASCII 标识符前缀 + 中文短语，AND 组合）；空则返回 null。 */
+    static String ftsQuery(String query) {
+        if (query == null || query.isBlank()) {
+            return null;
+        }
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("[A-Za-z_$][A-Za-z0-9_$]*|[0-9]+|[\\p{IsHan}]+").matcher(query);
+        java.util.LinkedHashSet<String> parts = new java.util.LinkedHashSet<>();
+        while (m.find()) {
+            String t = m.group();
+            if (t.matches("[A-Za-z_$][A-Za-z0-9_$]*") || t.matches("[0-9]+")) {
+                parts.add(t + "*");
+            } else {
+                parts.add("\"" + t.replace("\"", "\"\"") + "\"");
+            }
+            if (parts.size() >= 8) {
+                break;
+            }
+        }
+        return parts.isEmpty() ? null : String.join(" AND ", parts);
+    }
+
+    /** FTS5 符号检索：按 bm25 排序返回 symbol_key 与匹配片段（javadoc 片段）。 */
+    public List<FtsHit> searchSymbolFts(String query, int limit) {
+        String fq = ftsQuery(query);
+        if (fq == null) {
+            return List.of();
+        }
+        List<FtsHit> out = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT symbol_key, snippet(symbols_fts, 4, '[', ']', '…', 12) FROM symbols_fts "
+                        + "WHERE symbols_fts MATCH ? ORDER BY bm25(symbols_fts) LIMIT ?")) {
+            ps.setString(1, fq);
+            ps.setInt(2, Math.max(1, limit));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    out.add(new FtsHit(rs.getString(1), rs.getString(2)));
+                }
+            }
+        } catch (SQLException e) {
+            // 非法 FTS 语法 / 旧库没有该表：返回空结果，由调用方回退
+            return List.of();
+        }
+        return out;
+    }
+
+    /**
+     * 重建文档节点（v0.6.0 M-2 / M-3）：
+     * Javadoc（来自 symbols.javadoc）、仓库 Markdown（README/docs/**）与 ADR（.codegraph/adr/*.md）。
+     * Markdown/ADR 会尝试关联到内容中出现的仓库类型（首个最长匹配），用于「文档↔代码」检索。
+     */
+    public void rebuildDocuments(java.nio.file.Path repoRoot) {
+        Map<String, String> docTitle = new LinkedHashMap<>();
+        List<Object[]> docs = new ArrayList<>();
+        // 1) Javadoc
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT symbol_key, name, file_path, start_line, javadoc FROM symbols "
+                     + "WHERE javadoc IS NOT NULL AND TRIM(javadoc) <> ''")) {
+            while (rs.next()) {
+                String key = rs.getString(1);
+                String jd = rs.getString(5);
+                if (jd.length() > 4000) {
+                    jd = jd.substring(0, 4000);
+                }
+                docs.add(new Object[]{"javadoc:" + key, "javadoc", rs.getString(2), rs.getString(3), rs.getInt(4), key, jd});
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("读取 Javadoc 失败: " + e.getMessage(), e);
+        }
+        // 2) Markdown / ADR
+        Map<String, String> typeNames = new LinkedHashMap<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery(
+                     "SELECT symbol_key, name FROM symbols WHERE kind IN ('CLASS','INTERFACE','ENUM','RECORD') ORDER BY LENGTH(name) DESC LIMIT 2000")) {
+            while (rs.next()) {
+                typeNames.putIfAbsent(rs.getString(2), rs.getString(1));
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("读取类型名失败: " + e.getMessage(), e);
+        }
+        if (repoRoot != null && java.nio.file.Files.isDirectory(repoRoot)) {
+            java.util.Set<String> skip = java.util.Set.of(".git", "target", "build", "node_modules", ".idea", "out", "dist");
+            try (java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(repoRoot, 8)) {
+                List<java.nio.file.Path> mds = walk.filter(java.nio.file.Files::isRegularFile)
+                        .filter(f -> f.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".md"))
+                        .sorted()
+                        .toList();
+                for (java.nio.file.Path f : mds) {
+                    String rel = repoRoot.relativize(f).toString().replace('\\', '/');
+                    if (rel.startsWith(".codegraph/") && !rel.startsWith(".codegraph/adr/")) {
+                        continue;
+                    }
+                    boolean skipDir = false;
+                    for (String part : rel.split("/")) {
+                        if (skip.contains(part)) {
+                            skipDir = true;
+                            break;
+                        }
+                    }
+                    if (skipDir || rel.equals("CLAUDE.md") || rel.equals("AGENTS.md")) {
+                        continue;
+                    }
+                    String content;
+                    try {
+                        long size = java.nio.file.Files.size(f);
+                        if (size > 256 * 1024) {
+                            continue;
+                        }
+                        content = java.nio.file.Files.readString(f, java.nio.charset.StandardCharsets.UTF_8);
+                    } catch (Exception e) {
+                        continue;
+                    }
+                    boolean adr = rel.startsWith(".codegraph/adr/");
+                    String kind = adr ? "adr" : "markdown";
+                    String title = null;
+                    for (String line : content.split("\\R")) {
+                        String t = line.trim();
+                        if (t.startsWith("#")) {
+                            title = t.replaceFirst("^#+\\s*", "").trim();
+                            break;
+                        }
+                    }
+                    if (title == null || title.isBlank()) {
+                        title = f.getFileName().toString();
+                    }
+                    String linked = null;
+                    for (Map.Entry<String, String> e : typeNames.entrySet()) {
+                        if (e.getKey().length() >= 5 && content.contains(e.getKey())) {
+                            linked = e.getValue();
+                            break;
+                        }
+                    }
+                    if (content.length() > 20000) {
+                        content = content.substring(0, 20000);
+                    }
+                    docs.add(new Object[]{(adr ? "adr:" : "md:") + rel, kind, title, rel, 0, linked, content});
+                    docTitle.put((adr ? "adr:" : "md:") + rel, title);
+                }
+            } catch (java.io.IOException e) {
+                throw new IllegalStateException("扫描文档失败: " + e.getMessage(), e);
+            }
+        }
+        try {
+            conn.setAutoCommit(false);
+            try (Statement st = conn.createStatement()) {
+                st.executeUpdate("DELETE FROM documents");
+                st.executeUpdate("DELETE FROM documents_fts");
+            }
+            try (PreparedStatement pd = conn.prepareStatement(
+                    "INSERT OR REPLACE INTO documents(doc_key, kind, title, file_path, line, symbol_key, content) VALUES(?,?,?,?,?,?,?)");
+                 PreparedStatement pf = conn.prepareStatement(
+                         "INSERT INTO documents_fts(doc_key, title, content) VALUES(?,?,?)")) {
+                for (Object[] d : docs) {
+                    pd.setString(1, (String) d[0]);
+                    pd.setString(2, (String) d[1]);
+                    pd.setString(3, (String) d[2]);
+                    pd.setString(4, (String) d[3]);
+                    pd.setInt(5, (Integer) d[4]);
+                    pd.setString(6, (String) d[5]);
+                    pd.setString(7, (String) d[6]);
+                    pd.addBatch();
+                    pf.setString(1, (String) d[0]);
+                    pf.setString(2, (String) d[2]);
+                    pf.setString(3, (String) d[6]);
+                    pf.addBatch();
+                }
+                pd.executeBatch();
+                pf.executeBatch();
+            }
+            conn.commit();
+        } catch (SQLException e) {
+            try {
+                conn.rollback();
+            } catch (SQLException ignored) {
+                // ignore
+            }
+            throw new IllegalStateException("重建文档节点失败: " + e.getMessage(), e);
+        } finally {
+            try {
+                conn.setAutoCommit(true);
+            } catch (SQLException ignored) {
+                // ignore
+            }
+        }
+    }
+
+    /** 文档 FTS 检索（title/content 匹配），返回文档元数据 + 片段。 */
+    public List<Map<String, Object>> searchDocuments(String query, int limit) {
+        String fq = ftsQuery(query);
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (fq == null) {
+            return out;
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT d.doc_key, d.kind, d.title, d.file_path, d.line, d.symbol_key, "
+                        + "snippet(documents_fts, 2, '[', ']', '…', 16) FROM documents_fts "
+                        + "JOIN documents d ON d.doc_key = documents_fts.doc_key "
+                        + "WHERE documents_fts MATCH ? ORDER BY bm25(documents_fts) LIMIT ?")) {
+            ps.setString(1, fq);
+            ps.setInt(2, Math.max(1, limit));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    m.put("docKey", rs.getString(1));
+                    m.put("kind", rs.getString(2));
+                    m.put("title", rs.getString(3));
+                    m.put("file", rs.getString(4));
+                    m.put("line", rs.getInt(5));
+                    m.put("symbolKey", rs.getString(6));
+                    m.put("snippet", rs.getString(7));
+                    out.add(m);
+                }
+            }
+        } catch (SQLException e) {
+            return out;
+        }
+        return out;
+    }
+
+    /** 各类文档数量（javadoc/markdown/adr）。 */
+    public Map<String, Integer> documentCounts() {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT kind, COUNT(*) FROM documents GROUP BY kind ORDER BY kind")) {
+            while (rs.next()) {
+                out.put(rs.getString(1), rs.getInt(2));
+            }
+        } catch (SQLException e) {
+            return out;
+        }
+        return out;
+    }
+
+    /** 增量写入外部父类型（INSERT OR IGNORE；同文件旧记录由 deleteExternalTypesForFile 清理）。 */
+    public void insertExternalTypes(List<ExternalRef> refs) {
+        if (refs == null || refs.isEmpty()) {
+            return;
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT OR IGNORE INTO external_types(child_key, parent_fqn, edge_kind, file_path, line) VALUES(?,?,?,?,?)")) {
+            for (ExternalRef r : refs) {
+                ps.setString(1, r.childKey());
+                ps.setString(2, r.parentFqn());
+                ps.setString(3, r.edgeKind());
+                ps.setString(4, r.filePath());
+                ps.setInt(5, r.line());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        } catch (SQLException e) {
+            throw new IllegalStateException("写入外部父类型失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 删除某文件对应的旧外部父类型记录（文件重解析前调用）。 */
+    public void deleteExternalTypesForFile(String filePath) {
+        try (PreparedStatement ps = conn.prepareStatement("DELETE FROM external_types WHERE file_path = ?")) {
+            ps.setString(1, filePath);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("清理外部父类型失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 清理指向已不存在符号的外部父类型记录。 */
+    public int pruneDanglingExternalTypes() {
+        try (Statement st = conn.createStatement()) {
+            return st.executeUpdate(
+                    "DELETE FROM external_types WHERE child_key NOT IN (SELECT symbol_key FROM symbols)");
+        } catch (SQLException e) {
+            throw new IllegalStateException("清理外部父类型失败: " + e.getMessage(), e);
+        }
+    }
+
+    /** 外部父类型摘要（按出现次数排序）。 */
+    public Map<String, Object> externalTypeSummary(int limit) {
+        int total = 0;
+        List<Object> byParent = new ArrayList<>();
+        try (Statement st = conn.createStatement()) {
+            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM external_types")) {
+                if (rs.next()) {
+                    total = rs.getInt(1);
+                }
+            }
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT parent_fqn, COUNT(*) c FROM external_types GROUP BY parent_fqn ORDER BY c DESC, parent_fqn LIMIT ?")) {
+                ps.setInt(1, Math.max(1, limit));
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        byParent.add(Json.obj("parent", rs.getString(1), "children", rs.getInt(2)));
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            return Json.obj("count", 0, "byParent", List.of());
+        }
+        return Json.obj("count", total, "byParent", byParent);
     }
 
     /** 图谱规模摘要。 */

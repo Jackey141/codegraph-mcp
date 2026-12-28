@@ -1,0 +1,16 @@
+{
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/¡Ÿ ±≤˙ŒÔ/scratch/compare/self-new051-auto.db",
+  "filesScanned": 89,
+  "filesIndexed": 89,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 1738,
+  "edges": 4402,
+  "edgesWritten": 4559,
+  "edgesPruned": 0,
+  "unresolvedRefs": 44,
+  "durationMs": 12222,
+  "resolverMode": "auto"
+}

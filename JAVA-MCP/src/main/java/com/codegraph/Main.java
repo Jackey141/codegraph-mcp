@@ -1,8 +1,11 @@
 package com.codegraph;
 
 import com.codegraph.analysis.AnalysisService;
+import com.codegraph.analysis.DependencyGraphHtml;
 import com.codegraph.bench.Bench;
 import com.codegraph.cli.Args;
+import com.codegraph.cli.CommandSpec;
+import com.codegraph.util.Json;
 import com.codegraph.cli.CliSupport;
 import com.codegraph.coverage.CoverageLoader;
 import com.codegraph.graph.ChangeContextService;
@@ -10,8 +13,10 @@ import com.codegraph.graph.Database;
 import com.codegraph.graph.FreshnessManager;
 import com.codegraph.graph.GraphQueryService;
 import com.codegraph.graph.GraphStore;
+import com.codegraph.graph.Workspace;
 import com.codegraph.install.Doctor;
 import com.codegraph.install.Installer;
+import com.codegraph.mcp.McpHttpEndpoint;
 import com.codegraph.mcp.McpServerRunner;
 import com.codegraph.model.IndexResult;
 import com.codegraph.watch.Watcher;
@@ -19,12 +24,19 @@ import com.codegraph.indexer.ProjectIndexer;
 import com.codegraph.indexer.ResolverMode;
 import com.codegraph.http.HttpServerRunner;
 
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * CodeGraph CLI 入口。
@@ -42,7 +54,7 @@ import java.util.Map;
  *   codegraph change [--base &lt;ref&gt;] [--head &lt;ref&gt;] [--files a,b] [--markdown] [--compact] [--max-tokens N]
  *   codegraph sync
  *   codegraph status
- *   codegraph install [--client project|claude-code|cursor|vscode] [--repo &lt;dir&gt;] [--db &lt;file&gt;] [--write-rules] [--dry-run] [--uninstall] [--force]
+ *   codegraph install [--client project|claude-code|cursor|vscode] [--repo &lt;dir&gt;] [--db &lt;file&gt;] [--write-rules] [--dry-run] [--uninstall] [--force [--launcher]
  *   codegraph doctor [--repo &lt;dir&gt;] [--db &lt;file&gt;]
  *   codegraph bench --tasks &lt;file.json&gt; [--db &lt;file&gt;] [--runs N] [--max-tokens N] [--compact]
  *   codegraph stats [--db &lt;file&gt;]
@@ -52,19 +64,20 @@ import java.util.Map;
  *   codegraph coupling [--db &lt;file&gt;] [--limit N]
  *   codegraph complexity [--db &lt;file&gt;] [--limit N]
  *   codegraph overview [--db &lt;file&gt;] [--limit N]
- *   codegraph report [--db &lt;file&gt;] [--out &lt;file.md&gt;] [--check] [--json] [--limit N]
+ *   codegraph report [--db &lt;file&gt;] [--out &lt;file.md|file.html&gt;] [--check] [--json] [--html] [--max-nodes N] [--limit N]
  *                    [--max-cycles N] [--min-exact-ratio R] [--max-unresolved N] [--max-complexity N]
  *   codegraph watch [--db &lt;file&gt;] [--interval ms] [--max-polls N]
  * </pre>
  */
 public final class Main {
 
-    private static final String VERSION = "0.5.2";
+    private static final String VERSION = "0.8.1";
 
     private Main() {
     }
 
     public static void main(String[] args) {
+        initStdioUtf8();
         int code;
         try {
             code = run(args);
@@ -72,14 +85,32 @@ public final class Main {
             System.err.println("[codegraph] " + e.getMessage());
             code = 2;
         } catch (Exception e) {
-            System.err.println("[codegraph] 执行失败: " + e);
-            if (Boolean.getBoolean("codegraph.debug")) {
-                e.printStackTrace();
+            String msg = e.getMessage() == null ? e.toString() : e.getMessage();
+            if (msg.contains("无法打开图谱库") || msg.contains("SQLITE_NOTADB") || msg.contains("file is not a database")) {
+                String clean = msg.split(" \\(\\[SQLITE_", 2)[0].split(" \\(file is not", 2)[0];
+                System.err.println("[codegraph] 图谱库损坏或不是 SQLite 数据库: " + clean);
+                System.err.println("[codegraph] 请删除该 .codegraph/graph.db（及 -wal/-shm 文件）后重新执行 codegraph index <repo>。");
+                code = 2;
+            } else {
+                System.err.println("[codegraph] 执行失败: " + e);
+                if (Boolean.getBoolean("codegraph.debug")) {
+                    e.printStackTrace();
+                }
+                code = 1;
             }
-            code = 1;
         }
         if (code != 0) {
             System.exit(code);
+        }
+    }
+
+    /** Windows 下默认控制台编码为 GBK：强制 stdout/stderr UTF-8，避免中文报错与 MCP 日志乱码。 */
+    private static void initStdioUtf8() {
+        try {
+            System.setOut(new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8));
+            System.setErr(new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8));
+        } catch (Exception ignored) {
+            // 无法替换时为重定向流，保持原样
         }
     }
 
@@ -98,6 +129,13 @@ public final class Main {
             return 0;
         }
         Args a = Args.parse(argv, 1);
+        if (a.flag("help")) {
+            if (!CommandSpec.printCommandHelp(cmd)) {
+                printUsage();
+            }
+            return 0;
+        }
+        CommandSpec.validate(cmd, a);
         return switch (cmd) {
             case "index" -> index(a);
             case "mcp" -> mcp(a);
@@ -123,12 +161,20 @@ public final class Main {
             case "overview" -> overview(a);
             case "report" -> report(a);
             case "watch" -> watch(a);
+            case "memory" -> memory(a);
+            case "workspace" -> workspace(a);
             default -> {
                 System.err.println("[codegraph] 未知命令: " + cmd);
                 printUsage();
                 yield 2;
             }
         };
+    }
+
+    /** 输出 JSON 结果；若结果含业务 error 字段则返回非零退出码（脚本/CI 可感知）。 */
+    private static int printOutcome(Map<String, Object> res) {
+        CliSupport.printJson(res);
+        return res.containsKey("error") ? 1 : 0;
     }
 
     // ------------------------------------------------------------------ 命令实现
@@ -153,6 +199,15 @@ public final class Main {
         out.put("resolverMode", r.resolverMode());
         if (!r.preciseInfo().isEmpty()) {
             out.put("precise", r.preciseInfo());
+        }
+        // v0.7.2：workspace 清单与跨仓 FQN 冲突（仅在配置了清单或存在冲突时输出）
+        try (Database d = Database.open(db)) {
+            Map<String, Object> ws = Workspace.summary(new GraphStore(d));
+            boolean configured = Boolean.TRUE.equals(ws.get("configured"));
+            int conflictCount = ws.get("conflictCount") instanceof Number n ? n.intValue() : 0;
+            if (configured || conflictCount > 0) {
+                out.put("workspace", ws);
+            }
         }
         CliSupport.printJson(out);
         return 0;
@@ -208,6 +263,21 @@ public final class Main {
         } else {
             db = CliSupport.dbFromOption(a);
         }
+        if (a.flag("http")) {
+            // M-4：MCP Streamable HTTP（POST /mcp；可选 Bearer 鉴权与会话管理）
+            String host = a.stringOption("host", "127.0.0.1");
+            int port = a.intOption("port", 8765);
+            String path = a.stringOption("path", "/mcp");
+            String token = a.stringOption("token", "");
+            if (token.isBlank()) {
+                token = System.getenv().getOrDefault("CODEGRAPH_MCP_TOKEN", "");
+            }
+            if (!Files.isRegularFile(db)) {
+                throw new IllegalArgumentException("图谱库不存在: " + db + "；请先执行 codegraph index <repo>");
+            }
+            new McpHttpEndpoint(db, host, port, path, token).run();
+            return 0;
+        }
         new McpServerRunner(db).run();
         return 0;
     }
@@ -237,10 +307,9 @@ public final class Main {
         CliSupport.requireDbExists(db);
         try (Database d = Database.open(db)) {
             GraphQueryService svc = new GraphQueryService(new GraphStore(d), CliSupport.dbDisplay(db));
-            CliSupport.printJson(svc.callers(symbol, a.intOption("depth", 1), a.intOption("limit", 50),
+            return printOutcome(svc.callers(symbol, a.intOption("depth", 1), a.intOption("limit", 50),
                     a.intOption("max-tokens", 0), a.flag("compact"), includeImplementations(a)));
         }
-        return 0;
     }
 
     private static int impact(Args a) {
@@ -252,10 +321,9 @@ public final class Main {
         CliSupport.requireDbExists(db);
         try (Database d = Database.open(db)) {
             GraphQueryService svc = new GraphQueryService(new GraphStore(d), CliSupport.dbDisplay(db));
-            CliSupport.printJson(svc.impact(symbol, a.intOption("depth", 3), a.intOption("limit", 100),
+            return printOutcome(svc.impact(symbol, a.intOption("depth", 3), a.intOption("limit", 100),
                     a.intOption("max-tokens", 0), a.flag("compact"), includeImplementations(a)));
         }
-        return 0;
     }
 
     private static int affectedTests(Args a) {
@@ -267,11 +335,10 @@ public final class Main {
         CliSupport.requireDbExists(db);
         try (Database d = Database.open(db)) {
             GraphQueryService svc = new GraphQueryService(new GraphStore(d), CliSupport.dbDisplay(db));
-            CliSupport.printJson(svc.affectedTests(symbol, a.intOption("depth", 4), a.intOption("limit", 100),
+            return printOutcome(svc.affectedTests(symbol, a.intOption("depth", 4), a.intOption("limit", 100),
                     a.intOption("max-tokens", 0), a.flag("compact"), includeImplementations(a),
                     coverageSpec(a), a.flag("shadow")));
         }
-        return 0;
     }
 
     /** --coverage：带值=指定报告/目录/label=path；裸 --coverage 或 @stored=库内已导入覆盖率；未出现=null。 */
@@ -338,11 +405,10 @@ public final class Main {
         CliSupport.requireDbExists(db);
         try (Database d = Database.open(db)) {
             GraphQueryService svc = new GraphQueryService(new GraphStore(d), CliSupport.dbDisplay(db));
-            CliSupport.printJson(svc.affectedTests(symbol, a.intOption("depth", 4), a.intOption("limit", 100),
+            return printOutcome(svc.affectedTests(symbol, a.intOption("depth", 4), a.intOption("limit", 100),
                     a.intOption("max-tokens", 0), a.flag("compact"), includeImplementations(a),
                     coverageSpec(a), a.flag("shadow")));
         }
-        return 0;
     }
 
     private static int change(Args a) {
@@ -362,11 +428,10 @@ public final class Main {
                     a.intOption("max-tokens", 0), a.flag("compact"), a.flag("markdown"));
             if (a.flag("markdown") && res.get("markdown") instanceof String md) {
                 System.out.println(md);
-            } else {
-                CliSupport.printJson(res);
+                return res.containsKey("error") ? 1 : 0;
             }
+            return printOutcome(res);
         }
-        return 0;
     }
 
     private static int sync(Args a) {
@@ -409,6 +474,8 @@ public final class Main {
         o.dryRun = a.flag("dry-run");
         o.uninstall = a.flag("uninstall");
         o.force = a.flag("force");
+        o.launcher = a.flag("launcher");
+        o.ci = a.flag("ci");
         Map<String, Object> res = new Installer().install(o);
         CliSupport.printJson(res);
         return 0;
@@ -532,12 +599,34 @@ public final class Main {
         CliSupport.requireDbExists(db);
         boolean check = a.flag("check");
         try (Database d = Database.open(db)) {
-            Map<String, Object> res = analysis(a, d).report(
+            AnalysisService svc = analysis(a, d);
+            Map<String, Object> res = svc.report(
                     a.intOption("limit", 10), check,
                     a.intOption("max-cycles", 3),
                     doubleOption(a, "min-exact-ratio", 0.8),
                     a.intOption("max-unresolved", 100),
                     a.intOption("max-complexity", 25));
+            boolean ok = !Boolean.FALSE.equals(res.get("ok"));
+            if (a.flag("html")) {
+                // M-5：交互式依赖图（单文件 HTML，内嵌数据，无外部请求）
+                Map<String, Object> graph = svc.dependencyGraph(a.intOption("max-nodes", 80));
+                Map<String, Object> ov = svc.overview(10);
+                @SuppressWarnings("unchecked")
+                List<Object> checks = res.get("checks") instanceof List<?> l ? (List<Object>) l : List.of();
+                String html = DependencyGraphHtml.render(graph, ov, checks, ok,
+                        java.time.OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString());
+                Path out = a.option("out").map(p -> Paths.get(p).toAbsolutePath().normalize())
+                        .orElseGet(() -> Paths.get("codegraph-report.html").toAbsolutePath().normalize());
+                if (out.getParent() != null) {
+                    Files.createDirectories(out.getParent());
+                }
+                Files.writeString(out, html);
+                CliSupport.printJson(Json.obj("file", out.toString().replace('\\', '/'), "bytes", html.length(),
+                        "nodes", graph.get("nodeCount"), "edges", graph.get("edgeCount"),
+                        "totalTypes", graph.get("totalTypes"), "truncated", graph.get("truncated"),
+                        "ok", res.get("ok"), "checks", res.get("checks")));
+                return check && !ok ? 1 : 0;
+            }
             String md = String.valueOf(res.get("markdown"));
             if (a.option("out").isPresent()) {
                 Path out = Paths.get(a.option("out").get()).toAbsolutePath().normalize();
@@ -551,7 +640,6 @@ public final class Main {
             } else {
                 System.out.println(md);
             }
-            boolean ok = !Boolean.FALSE.equals(res.get("ok"));
             return check && !ok ? 1 : 0;
         }
     }
@@ -574,14 +662,370 @@ public final class Main {
         long interval = a.intOption("interval", 1000);
         int maxPolls = a.intOption("max-polls", 0);
         Watcher w = new Watcher(db, interval);
-        w.run(maxPolls, ev -> {
+        Map<String, Object> started = new java.util.LinkedHashMap<>();
+        started.put("event", "watch-start");
+        started.put("db", CliSupport.dbDisplay(db));
+        started.put("intervalMs", interval);
+        started.put("maxPolls", maxPolls);
+        CliSupport.printJson(started);
+        System.out.flush();
+        int polls = w.run(maxPolls, ev -> {
             Map<String, Object> m = new java.util.LinkedHashMap<>();
             m.put("event", "sync");
             m.putAll(ev);
             CliSupport.printJson(m);
             System.out.flush();
         });
+        Map<String, Object> stopped = new java.util.LinkedHashMap<>();
+        stopped.put("event", "watch-stop");
+        stopped.put("polls", polls);
+        CliSupport.printJson(stopped);
         return 0;
+    }
+
+    /** v0.7.2 M-3：memory/ADR —— 读写仓库内 .codegraph/adr/*.md 并纳入 documents 检索。 */
+    private static int memory(Args a) throws Exception {
+        String sub = a.positional(0, "list");
+        Path repo = a.option("repo").map(p -> Paths.get(p).toAbsolutePath().normalize())
+                .orElseGet(() -> Paths.get("").toAbsolutePath().normalize());
+        Path adrDir = repo.resolve(".codegraph").resolve("adr");
+        Path db = CliSupport.dbFromOption(a);
+        switch (sub) {
+            case "add" -> {
+                String title = a.positional(1, null);
+                String content = a.stringOption("content", "");
+                if (content.isBlank() && a.option("file").isPresent()) {
+                    Path src = Paths.get(a.option("file").get()).toAbsolutePath().normalize();
+                    if (!Files.isRegularFile(src)) {
+                        throw new IllegalArgumentException("--file 不存在: " + src);
+                    }
+                    content = Files.readString(src);
+                }
+                if (title == null || title.isBlank() || content.isBlank()) {
+                    throw new IllegalArgumentException("用法: codegraph memory add <title> (--content <text> | --file <md>) [--symbols k1,k2] [--repo <dir>]");
+                }
+                Files.createDirectories(adrDir);
+                String slug = title.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(^-|-$)", "");
+                if (slug.isBlank()) {
+                    slug = "adr";
+                }
+                int n = 1;
+                try (java.util.stream.Stream<Path> list = Files.list(adrDir)) {
+                    n = (int) list.filter(x -> x.getFileName().toString().endsWith(".md")).count() + 1;
+                }
+                String id = String.format("%04d", n);
+                Path file = adrDir.resolve(id + "-" + slug + ".md");
+                String symbols = a.stringOption("symbols", "").trim();
+                String md = "---\ntitle: " + title.replace("\n", " ") + "\ndate: " + java.time.LocalDate.now() + "\n"
+                        + (symbols.isBlank() ? "" : "symbols: " + symbols + "\n") + "---\n\n# " + title + "\n\n" + content + "\n";
+                Files.writeString(file, md);
+                boolean indexed = false;
+                if (Files.isRegularFile(db)) {
+                    try (Database d = Database.open(db)) {
+                        new GraphStore(d).rebuildDocuments(repo);
+                        indexed = true;
+                    }
+                }
+                Map<String, Object> out = new java.util.LinkedHashMap<>();
+                out.put("action", "created");
+                out.put("id", id);
+                out.put("file", file.toString().replace('\\', '/'));
+                out.put("title", title);
+                out.put("symbols", symbols.isBlank() ? List.of() : List.of(symbols.split(",")));
+                out.put("indexed", indexed);
+                out.put("hint", indexed
+                        ? "已写入 .codegraph/adr 并纳入 documents（explore --mode docs 可检索）"
+                        : "已写入 .codegraph/adr；图谱库不在默认位置，下次 codegraph index 会自动纳入");
+                CliSupport.printJson(out);
+                return 0;
+            }
+            case "list" -> {
+                List<Object> items = new ArrayList<>();
+                if (Files.isDirectory(adrDir)) {
+                    try (java.util.stream.Stream<Path> list = Files.list(adrDir)) {
+                        for (Path f : list.filter(x -> x.getFileName().toString().endsWith(".md")).sorted().toList()) {
+                            String name = f.getFileName().toString();
+                            String title = readAdrTitle(f, name);
+                            String fileId = name.length() > 4 && name.substring(0, 4).matches("\\d{4}") ? name.substring(0, 4) : name;
+                            items.add(Json.obj("id", fileId, "title", title,
+                                    "file", repo.relativize(f).toString().replace('\\', '/')));
+                        }
+                    }
+                }
+                CliSupport.printJson(Json.obj("repo", repo.toString().replace('\\', '/'), "count", items.size(), "items", items));
+                return 0;
+            }
+            case "show" -> {
+                String id = a.positional(1, null);
+                if (id == null || id.isBlank()) {
+                    throw new IllegalArgumentException("用法: codegraph memory show <id|file> [--repo <dir>]");
+                }
+                Path file = findAdr(adrDir, id);
+                if (file == null) {
+                    throw new IllegalArgumentException("未找到 ADR: " + id + "（在 " + adrDir + " 下）");
+                }
+                CliSupport.printJson(Json.obj("id", file.getFileName().toString(),
+                        "file", repo.relativize(file).toString().replace('\\', '/'),
+                        "content", Files.readString(file)));
+                return 0;
+            }
+            case "search" -> {
+                String query = a.positional(1, null);
+                if (query == null || query.isBlank()) {
+                    throw new IllegalArgumentException("用法: codegraph memory search <query> [--repo <dir>] [--db <file>]");
+                }
+                if (Files.isRegularFile(db)) {
+                    try (Database d = Database.open(db)) {
+                        CliSupport.printJson(Json.obj("query", query,
+                                "documents", new GraphStore(d).searchDocuments(query, 10)));
+                        return 0;
+                    }
+                }
+                List<Object> hits = new ArrayList<>();
+                for (Path f : (Files.isDirectory(adrDir) ? adrDir : repo)) {
+                    if (!f.toString().endsWith(".md")) {
+                        continue;
+                    }
+                    String text = Files.readString(f);
+                    if (text.toLowerCase(java.util.Locale.ROOT).contains(query.toLowerCase(java.util.Locale.ROOT))) {
+                        hits.add(Json.obj("file", f.toString().replace('\\', '/'), "title", readAdrTitle(f, f.getFileName().toString())));
+                    }
+                }
+                CliSupport.printJson(Json.obj("query", query, "documents", hits));
+                return 0;
+            }
+            default -> throw new IllegalArgumentException("用法: codegraph memory <add <title> --content|--file | list | show <id> | search <query>> [--repo <dir>] [--db <file>]");
+        }
+    }
+
+    private static String readAdrTitle(Path f, String fallback) {
+        try {
+            for (String line : Files.readAllLines(f)) {
+                String t = line.trim();
+                if (t.startsWith("# ")) {
+                    return t.substring(2).trim();
+                }
+            }
+        } catch (Exception ignored) {
+            // 忽略
+        }
+        return fallback;
+    }
+
+    private static Path findAdr(Path adrDir, String id) {
+        if (!Files.isDirectory(adrDir)) {
+            return null;
+        }
+        try (java.util.stream.Stream<Path> list = Files.list(adrDir)) {
+            return list.filter(x -> x.getFileName().toString().endsWith(".md"))
+                    .filter(x -> x.getFileName().toString().equals(id) || x.getFileName().toString().startsWith(id + "-"))
+                    .sorted().findFirst().orElse(null);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** v0.7.2/v0.7.2：多仓 workspace 清单（init / list / status / add / remove / exclude / unexclude）。 */
+    private static int workspace(Args a) throws Exception {
+        String sub = a.positional(0, "list");
+        String arg1 = a.positional(1, null);
+        String arg2 = a.positional(2, null);
+        switch (sub) {
+            case "init" -> {
+                Path root = workspaceDir(arg1);
+                // v0.7.4：--deep 等价 --depth 3；默认 1（仅直接子目录，保持既有行为）
+                int depth = a.flag("deep") ? 3 : a.intOption("depth", 1);
+                if (depth < 1 || depth > 5) {
+                    throw new IllegalArgumentException("--depth 需要 1..5（1=仅直接子目录，--deep 等价 3），当前: " + depth);
+                }
+                List<Workspace.Repo> repos = Workspace.discover(root, depth);
+                if (repos.isEmpty()) {
+                    throw new IllegalArgumentException("未在 " + root + " 下发现 Java 子仓库（需要 pom.xml / build.gradle / src/main/java 或浅层 .java 文件）；"
+                            + "嵌套目录可用 codegraph workspace init " + root + " --deep（或 --depth N）或 codegraph workspace add <相对路径> " + root);
+                }
+                boolean existed = Files.exists(Workspace.manifestPath(root));
+                List<String> excludes = Workspace.read(root).map(Workspace.Manifest::excludes).orElse(List.of());
+                if (existed && !a.flag("force")) {
+                    Workspace.Manifest old = Workspace.read(root).orElse(new Workspace.Manifest(List.of()));
+                    CliSupport.printJson(Json.obj("action", "exists", "root", CliSupport.dbDisplay(root),
+                            "manifest", CliSupport.dbDisplay(Workspace.manifestPath(root)), "repos", repoList(old.repos()),
+                            "excludes", old.excludes(), "hint", "清单已存在，未修改；需要重新扫描（--deep/--depth 生效）请加 --force"));
+                    return 0;
+                }
+                Workspace.write(root, repos, excludes);
+                CliSupport.printJson(Json.obj("action", existed ? "updated" : "created", "root", CliSupport.dbDisplay(root),
+                        "manifest", CliSupport.dbDisplay(Workspace.manifestPath(root)), "depth", depth, "repos", repoList(repos),
+                        "excludes", excludes,
+                        "hint", "下一步：codegraph index " + root + " --full（只索引清单内仓库，跨仓引用在同一图谱内解析）；"
+                                + "随后 codegraph workspace status " + root));
+                return 0;
+            }
+            case "list" -> {
+                Path root = workspaceDir(arg1);
+                Workspace.Manifest m = requireManifest(root, "workspace list");
+                CliSupport.printJson(Json.obj("root", CliSupport.dbDisplay(root),
+                        "manifest", CliSupport.dbDisplay(Workspace.manifestPath(root)),
+                        "repos", repoList(m.repos()), "excludes", m.excludes()));
+                return 0;
+            }
+            case "status" -> {
+                Path root = workspaceDir(arg1);
+                Workspace.Manifest m = Workspace.read(root).orElse(null);
+                Path db = a.option("db").map(p -> Paths.get(p).toAbsolutePath().normalize())
+                        .orElseGet(() -> root.resolve(".codegraph").resolve("graph.db"));
+                Map<String, Object> out = new LinkedHashMap<>();
+                out.put("root", CliSupport.dbDisplay(root));
+                out.put("manifest", m == null ? null : CliSupport.dbDisplay(Workspace.manifestPath(root)));
+                out.put("repos", m == null ? List.of() : repoList(m.repos()));
+                out.put("excludes", m == null ? List.of() : m.excludes());
+                if (Files.isRegularFile(db)) {
+                    try (Database d = Database.open(db)) {
+                        GraphStore store = new GraphStore(d);
+                        out.put("db", CliSupport.dbDisplay(db));
+                        store.getMeta("repo_root").ifPresent(v -> out.put("indexedRoot", v));
+                        store.getMeta("indexed_at").ifPresent(v -> out.put("indexedAt", v));
+                        out.put("index", Workspace.summary(store));
+                    }
+                } else {
+                    out.put("db", CliSupport.dbDisplay(db));
+                    out.put("index", null);
+                    out.put("hint", "尚未建立图谱：执行 codegraph index " + root + " --full");
+                }
+                // v0.7.4：检测未列入清单的 Java 仓库（浅层扫描，最多 2 层），提示用 add 或 init --deep --force 纳入
+                List<Object> unlisted = new ArrayList<>();
+                Set<String> listed = new LinkedHashSet<>();
+                if (m != null) {
+                    for (Workspace.Repo r : m.repos()) {
+                        listed.add(Workspace.normPath(r.path()));
+                    }
+                }
+                for (Workspace.Repo r : Workspace.discover(root, 2)) {
+                    if (!listed.contains(Workspace.normPath(r.path()))) {
+                        unlisted.add(Json.obj("name", r.name(), "path", r.path()));
+                    }
+                }
+                if (!unlisted.isEmpty()) {
+                    out.put("unlisted", unlisted);
+                }
+                if (m == null) {
+                    out.put("hint", "未找到 " + Workspace.MANIFEST_REL + "；可先执行 codegraph workspace init " + root
+                            + "（嵌套目录用 --deep）或 workspace add <相对路径> " + root);
+                } else if (!unlisted.isEmpty()) {
+                    out.put("hint", "检测到未列入清单的 Java 仓库（unlisted）；可执行 workspace add <path> " + root
+                            + " 或 workspace init " + root + " --deep --force 重新扫描");
+                }
+                CliSupport.printJson(out);
+                return 0;
+            }
+            case "add" -> {
+                if (arg1 == null || arg1.isBlank()) {
+                    throw new IllegalArgumentException("用法: codegraph workspace add <相对路径> [workspace-dir] [--force]");
+                }
+                Path root = workspaceDir(arg2);
+                String rel = Workspace.normPath(arg1);
+                if (Path.of(rel).isAbsolute() || rel.startsWith("..") || rel.startsWith("/")) {
+                    throw new IllegalArgumentException("workspace add 需要相对 workspace 根的仓库路径（不支持绝对路径或 ..）: " + arg1);
+                }
+                if (rel.isEmpty() || ".".equals(rel)) {
+                    throw new IllegalArgumentException("workspace add 不支持把 workspace 根目录本身添加为仓库；请指定子目录（如 group/liba）");
+                }
+                Path target = root.resolve(rel);
+                if (!Files.isDirectory(target)) {
+                    throw new IllegalArgumentException("仓库目录不存在: " + target);
+                }
+                // v0.7.4：校验目录像 Java 仓库（--force 可跳过）；拒绝与已有仓库路径重叠（嵌套包含/被包含）
+                if (!Workspace.isRepoDir(target) && !a.flag("force")) {
+                    throw new IllegalArgumentException("目录不像 Java 仓库（需要 pom.xml / build.gradle / src/main/java 或浅层 .java 文件）: "
+                            + rel + "；确认要加入可加 --force");
+                }
+                Workspace.Manifest base = Workspace.read(root).orElse(new Workspace.Manifest(List.of()));
+                boolean existed = base.repos().stream().anyMatch(r -> Workspace.normPath(r.path()).equals(rel));
+                if (existed) {
+                    CliSupport.printJson(Json.obj("action", "exists", "root", CliSupport.dbDisplay(root),
+                            "repos", repoList(base.repos()), "excludes", base.excludes(), "hint", "仓库已在清单中"));
+                    return 0;
+                }
+                for (Workspace.Repo r : base.repos()) {
+                    String p = Workspace.normPath(r.path());
+                    if (p.isEmpty() || ".".equals(p)) {
+                        continue;
+                    }
+                    if (rel.startsWith(p + "/") || p.startsWith(rel + "/")) {
+                        throw new IllegalArgumentException("与清单中已有仓库 " + r.name() + "（" + p + "）路径重叠；"
+                                + "若确需拆分请先 codegraph workspace remove " + r.name() + " " + root);
+                    }
+                }
+                Workspace.Manifest next = Workspace.withRepo(base, rel);
+                Workspace.write(root, next.repos(), next.excludes());
+                CliSupport.printJson(Json.obj("action", "added", "root", CliSupport.dbDisplay(root),
+                        "repos", repoList(next.repos()), "excludes", next.excludes(),
+                        "hint", "已加入清单；执行 codegraph index " + root + " --full 或 sync 使其生效"));
+                return 0;
+            }
+            case "remove" -> {
+                if (arg1 == null || arg1.isBlank()) {
+                    throw new IllegalArgumentException("用法: codegraph workspace remove <name|path> [workspace-dir]");
+                }
+                Path root = workspaceDir(arg2);
+                Workspace.Manifest base = requireManifest(root, "workspace remove");
+                Workspace.Manifest next = Workspace.withoutRepo(base, arg1);
+                if (next.repos().size() == base.repos().size()) {
+                    throw new IllegalArgumentException("清单中没有仓库: " + arg1 + "（可选: "
+                            + base.repos().stream().map(Workspace.Repo::name).toList() + "）");
+                }
+                Workspace.write(root, next.repos(), next.excludes());
+                CliSupport.printJson(Json.obj("action", "removed", "removed", arg1, "root", CliSupport.dbDisplay(root),
+                        "repos", repoList(next.repos()), "excludes", next.excludes(),
+                        "hint", "已从清单移除；执行 codegraph index " + root + " --full（或 sync）后其文件与符号会从图谱移除"));
+                return 0;
+            }
+            case "exclude", "unexclude" -> {
+                if (arg1 == null || arg1.isBlank()) {
+                    throw new IllegalArgumentException("用法: codegraph workspace " + sub + " <相对路径|glob> [workspace-dir]"
+                            + "（例: appb/src/main/java/demo/Util.java、appb/**、**/Util.java）");
+                }
+                Path root = workspaceDir(arg2);
+                Workspace.Manifest base = requireManifest(root, "workspace " + sub);
+                String pat = Workspace.normPath(arg1);
+                Workspace.Manifest next = "exclude".equals(sub) ? Workspace.withExclude(base, pat) : Workspace.withoutExclude(base, pat);
+                boolean changed = !next.excludes().equals(base.excludes());
+                if ("unexclude".equals(sub) && !changed) {
+                    throw new IllegalArgumentException("排除列表中没有: " + pat + "（当前: " + base.excludes() + "）");
+                }
+                if (changed) {
+                    Workspace.write(root, next.repos(), next.excludes());
+                }
+                CliSupport.printJson(Json.obj("action", changed ? ("exclude".equals(sub) ? "added" : "removed") : "unchanged",
+                        "pattern", pat, "root", CliSupport.dbDisplay(root), "excludes", next.excludes(),
+                        "hint", changed ? "重新执行 codegraph index " + root + " --full（或 sync）使排除生效；被排除文件不再索引、不再计入冲突"
+                                : "该模式已在排除列表中"));
+                return 0;
+            }
+            default -> throw new IllegalArgumentException(
+                    "用法: codegraph workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] | add <repo-path> [dir] [--force] | remove <name|path> [dir] | exclude <pattern> [dir] | unexclude <pattern> [dir]");
+        }
+    }
+
+    private static Path workspaceDir(String arg) {
+        Path root = (arg == null || arg.isBlank() ? Paths.get("") : Paths.get(arg)).toAbsolutePath().normalize();
+        if (!Files.isDirectory(root)) {
+            throw new IllegalArgumentException("workspace 目录不存在: " + root);
+        }
+        return root;
+    }
+
+    private static Workspace.Manifest requireManifest(Path root, String cmd) {
+        return Workspace.read(root).orElseThrow(() -> new IllegalArgumentException(
+                "未找到 " + Workspace.MANIFEST_REL + "（" + CliSupport.dbDisplay(root) + "）；先执行 codegraph workspace init " + root
+                        + " 或 workspace add <相对路径> " + root + "（" + cmd + "）"));
+    }
+
+    private static List<Object> repoList(List<Workspace.Repo> repos) {
+        List<Object> items = new ArrayList<>();
+        for (Workspace.Repo r : repos) {
+            items.add(Json.obj("name", r.name(), "path", r.path()));
+        }
+        return items;
     }
 
     private static void printUsage() {
@@ -592,9 +1036,10 @@ public final class Main {
                   codegraph index <repo> [--db <file>] [--full] [--resolver fast|auto|solver|jdt|scip] [--classpath <p1;p2>] [--scip <index.scip>]
                                                                        建立/增量同步代码图谱（默认 <repo>/.codegraph/graph.db）；
                                                                        默认 auto=Symbol Solver（EXACT）+ fast 兜底；fast=纯 AST 启发式；
-                                                                       jdt=Eclipse JDT 绑定解析（每文件，慢但精确）；scip=导入 scip-java 的 index.scip（失败自动回退 auto 并记 fallback）
+                                                                       jdt=Eclipse JDT 绑定解析（批量 createASTs；完整接管继承/调用/类型引用/覆写，无 Lombok 时不再启用 Symbol Solver）；scip=导入 scip-java 的 index.scip（失败自动回退 auto 并记 fallback）
                                                                        --classpath 指定额外 jar/classes（也可自动发现 lib/*.jar、target/classes）
-                  codegraph mcp [--db <file>] [--repo <dir>]           启动 MCP stdio server（供 Claude Code / Codex / Cursor 接入）
+                  codegraph mcp [--db <file>] [--repo <dir>] [--http [--host ip] [--port N] [--path /mcp] [--token T]]
+                                                                       启动 MCP server：默认 stdio；--http 为 Streamable HTTP 端点（POST /mcp，可选 Bearer 鉴权）
                   codegraph serve [--db <file>] [--port N] [--host ip]  启动只读 HTTP 服务（REST API + CORS + 可选静态前端）
                                  [--web <dir>] [--cors <origin>]       端口优先级：--port > 环境变量 PORT > 7860；适合 Render / HF Spaces
                   codegraph explore <query> [--limit N] [--no-source] [--detail brief|normal|full] [--compact] [--max-tokens N]
@@ -616,9 +1061,10 @@ public final class Main {
                   codegraph sync                                       增量同步图谱（按图谱库记录的 repo_root 定位仓库，带单写者锁）
                   codegraph status                                     查看图谱新鲜度 / 待同步改动 / 索引锁 / journal_mode
                   codegraph install [--client project|claude-code|cursor|vscode] [--repo <dir>] [--db <file>]
-                                    [--write-rules] [--rules-file NAME] [--dry-run] [--uninstall] [--force]
+                                    [--write-rules] [--rules-file NAME] [--dry-run] [--uninstall] [--force] [--launcher]
                                                                        写入仓库内 MCP 配置（默认 <repo>/.mcp.json，不触碰全局个人目录）；
                                                                        幂等合并，冲突默认不覆盖；--write-rules 写入 AGENTS.md/CLAUDE.md 围栏段
+                                                                       --launcher 写入 Start 启动器（自动定位 JDK 21，避免绑死便携 JDK 路径）
                   codegraph doctor [--repo <dir>] [--db <file>]         只读自检：JDK / 图谱库 / 覆盖率 / 新鲜度 / 配置与规则
                   codegraph bench --tasks <file.json> [--db <file>] [--runs N] [--max-tokens N] [--compact]
                                                                        进程内基准：按任务集重复查询，输出 P50/P95 延迟、字节数与估算 token
@@ -629,10 +1075,19 @@ public final class Main {
                   codegraph coupling [--limit N]                           包级耦合：Ca/Ce/不稳定性
                   codegraph complexity [--limit N]                         圈复杂度排行
                   codegraph overview [--limit N]                           仓库全景：规模/覆盖率/模块/包/框架/质量
-                  codegraph report [--out file.md] [--check] [--json] [--limit N]
+                  codegraph report [--out file.md|file.html] [--check] [--json] [--html] [--max-nodes N] [--limit N]
                                    [--max-cycles N] [--min-exact-ratio R] [--max-unresolved N] [--max-complexity N]
                                                                        Markdown 报告（含 Mermaid 模块图）；--check 按阈值门禁，不通过返回 1
                   codegraph watch [--interval ms] [--max-polls N] [--db <file>]
+                  codegraph workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] [--db <file>]
+                                   | add <repo-path> [dir] [--force] | remove <name|path> [dir] | exclude <pattern> [dir] | unexclude <pattern> [dir]
+                                                                       多仓 workspace 清单（.codegraph/workspace.json）：init 扫描直接子目录中的 Java 仓库
+                                                                       （--deep 等价 --depth 3 递归发现嵌套仓库；遇到仓库目录即停止深入）；
+                                                                       add/remove 增删（含嵌套路径；add 校验目录像 Java 仓库且不与已有仓库路径重叠，--force 跳过类型校验）；
+                                                                       exclude/unexclude 排除冲突文件（glob）；
+                                                                       status 查看索引状态、逐仓计数、跨仓同名（FQN）冲突/隔离与未列入清单的仓库（unlisted）；有清单时只索引清单内仓库
+                  codegraph memory add <title> (--content <text> | --file <md>) [--symbols k1,k2] | list | show <id> | search <query> [--repo <dir>]
+                                                                       .codegraph/adr/*.md 决策记录读写与检索（仅写仓库内目录；index 时纳入 documents）
                                                                        轮询仓库改动并自动增量同步（Ctrl-C 退出）
 
                 说明:

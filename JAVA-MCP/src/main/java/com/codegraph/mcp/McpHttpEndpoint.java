@@ -1,0 +1,572 @@
+package com.codegraph.mcp;
+
+import com.codegraph.analysis.AnalysisService;
+import com.codegraph.graph.ChangeContextService;
+import com.codegraph.graph.Database;
+import com.codegraph.graph.FreshnessManager;
+import com.codegraph.graph.GraphQueryService;
+import com.codegraph.graph.GraphStore;
+import com.codegraph.util.Json;
+import com.codegraph.util.MiniJson;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * v0.7.0（M-4）：MCP Streamable HTTP 传输端点（POST /mcp，单条 JSON-RPC 或批量数组；JSON 响应模式）。
+ *
+ * <p>对应 MCP 2025-03-26 / 2025-06-18 的 Streamable HTTP 传输：
+ * <ul>
+ *   <li>{@code POST /mcp}：JSON-RPC 请求/通知；{@code initialize} 返回 {@code Mcp-Session-Id} 响应头，
+ *       后续请求必须携带该头（缺失 400、未知 404）；纯通知返回 202；请求返回 200 + {@code application/json}。</li>
+ *   <li>{@code GET /mcp}：本服务不提供服务端主动推送的 SSE 流，返回 405（规范允许）。</li>
+ *   <li>{@code DELETE /mcp}：结束会话（204；未知会话 404）。</li>
+ *   <li>可选鉴权：配置 token 后要求 {@code Authorization: Bearer <token>}，否则 401。</li>
+ * </ul>
+ *
+ * <p>工具语义与 stdio 版一致（同一批 service 调用与参数默认值）；streamable HTTP 端不做 SSE 分块，直接返回 JSON。
+ */
+public final class McpHttpEndpoint {
+
+    private static final Logger log = LoggerFactory.getLogger(McpHttpEndpoint.class);
+
+    private static final int DEFAULT_MAX_TOKENS = 4000;
+    private static final int MAX_BODY_BYTES = 1 << 20;
+    private static final Set<String> SUPPORTED_PROTOCOLS = Set.of("2025-06-18", "2025-03-26", "2024-11-05");
+    private static final String LATEST_PROTOCOL = "2025-06-18";
+    private static final String SKILL_URI = "codegraph://skill";
+
+    private final Path dbPath;
+    private final String path;
+    private final String host;
+    private final int port;
+    private final String token;
+    private final String dbDisplay;
+
+    private Database db;
+    private GraphQueryService service;
+    private ChangeContextService changeService;
+    private FreshnessManager freshness;
+    private AnalysisService analysis;
+    private final Object queryLock = new Object();
+    private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+    private HttpServer server;
+    private ExecutorService executor;
+
+    private record Session(String id, String protocolVersion, long createdAt, long lastSeen) {
+    }
+
+    public McpHttpEndpoint(Path dbPath, String host, int port, String path, String token) {
+        this.dbPath = dbPath.toAbsolutePath().normalize();
+        this.dbDisplay = this.dbPath.toString().replace('\\', '/');
+        this.host = host == null || host.isBlank() ? "127.0.0.1" : host;
+        this.port = port;
+        this.path = path == null || path.isBlank() ? "/mcp" : (path.startsWith("/") ? path : "/" + path);
+        this.token = token == null || token.isBlank() ? null : token;
+    }
+
+    /** 打开图谱库并构造服务（幂等；{@link #start()} 会自动调用）。 */
+    public synchronized void init() {
+        if (db != null) {
+            return;
+        }
+        db = Database.open(dbPath);
+        GraphStore store = new GraphStore(db);
+        service = new GraphQueryService(store, dbDisplay);
+        changeService = new ChangeContextService(store, service, dbDisplay);
+        freshness = new FreshnessManager(store, dbPath);
+        analysis = new AnalysisService(store, dbDisplay);
+    }
+
+    /** 启动端点（阻塞直到 {@link #stop()}）。 */
+    public void run() throws IOException {
+        init();
+        start();
+        log.info("CodeGraph MCP Streamable HTTP 已启动: http://{}:{}{}（db={}，鉴权={}）",
+                host, port, path, dbPath, token == null ? "未启用（仅建议绑定 127.0.0.1）" : "Bearer token");
+        Runtime.getRuntime().addShutdownHook(new Thread(this::stop, "codegraph-http-mcp-shutdown"));
+    }
+
+    /** 启动 HTTP 监听（测试用；port=0 时由系统分配，随后用 {@link #boundPort()} 获取）。 */
+    public void start() throws IOException {
+        init();
+        server = HttpServer.create(new InetSocketAddress(host, port), 0);
+        executor = Executors.newFixedThreadPool(8, r -> {
+            Thread t = new Thread(r, "codegraph-mcp-http");
+            t.setDaemon(true);
+            return t;
+        });
+        server.setExecutor(executor);
+        server.createContext(path, this::handle);
+        server.start();
+    }
+
+    public int boundPort() {
+        return server == null ? port : server.getAddress().getPort();
+    }
+
+    public String path() {
+        return path;
+    }
+
+    public void stop() {
+        if (server != null) {
+            server.stop(0);
+            server = null;
+        }
+        if (executor != null) {
+            executor.shutdownNow();
+            executor = null;
+        }
+        if (db != null) {
+            try {
+                db.close();
+            } catch (Exception ignored) {
+                // ignore
+            }
+            db = null;
+        }
+    }
+
+    // ------------------------------------------------------------------ HTTP 分发
+
+    private void handle(HttpExchange ex) throws IOException {
+        try {
+            cors(ex);
+            String method = ex.getRequestMethod().toUpperCase();
+            String reqPath = ex.getRequestURI().getPath();
+            if ("OPTIONS".equals(method)) {
+                ex.getResponseHeaders().set("Allow", "POST, DELETE, OPTIONS");
+                send(ex, 204, "text/plain; charset=utf-8", new byte[0]);
+                return;
+            }
+            if (!reqPath.equals(path) && !reqPath.equals(path + "/")) {
+                sendJson(ex, 404, Json.obj("error", "未知路径，MCP 端点为 " + path));
+                return;
+            }
+            if (!authorized(ex)) {
+                ex.getResponseHeaders().set("WWW-Authenticate", "Bearer realm=\"codegraph-mcp\"");
+                sendJson(ex, 401, Json.obj("error", "unauthorized", "hint", "需要 Authorization: Bearer <token>"));
+                return;
+            }
+            switch (method) {
+                case "POST" -> handlePost(ex);
+                case "DELETE" -> handleDelete(ex);
+                case "GET" -> {
+                    ex.getResponseHeaders().set("Allow", "POST, DELETE, OPTIONS");
+                    sendJson(ex, 405, Json.obj("error", "本端点不提供 GET SSE 推送流；请使用 POST " + path));
+                }
+                default -> {
+                    ex.getResponseHeaders().set("Allow", "POST, DELETE, OPTIONS");
+                    sendJson(ex, 405, Json.obj("error", "仅支持 POST / GET / DELETE / OPTIONS"));
+                }
+            }
+        } catch (Exception e) {
+            log.error("MCP HTTP 处理失败", e);
+            try {
+                sendJson(ex, 500, Json.obj("error", "内部错误: " + e.getMessage()));
+            } catch (IOException ignored) {
+                // ignore
+            }
+        } finally {
+            ex.close();
+        }
+    }
+
+    private boolean authorized(HttpExchange ex) {
+        if (token == null) {
+            return true;
+        }
+        String h = ex.getRequestHeaders().getFirst("Authorization");
+        return h != null && h.trim().equals("Bearer " + token);
+    }
+
+    @SuppressWarnings("unchecked")
+    private void handlePost(HttpExchange ex) throws IOException {
+        byte[] body = readBody(ex);
+        if (body == null) {
+            sendJson(ex, 413, Json.obj("error", "请求体过大（上限 1 MB）"));
+            return;
+        }
+        Object parsed;
+        try {
+            parsed = MiniJson.parse(new String(body, StandardCharsets.UTF_8));
+        } catch (Exception e) {
+            sendJson(ex, 400, Json.obj("error", "请求体不是合法 JSON: " + e.getMessage()));
+            return;
+        }
+        String sid = ex.getRequestHeaders().getFirst("Mcp-Session-Id");
+        boolean isBatch = parsed instanceof List<?>;
+        List<Object> messages = new ArrayList<>();
+        if (parsed instanceof List<?> list) {
+            for (Object o : list) {
+                messages.add(o);
+            }
+        } else {
+            messages.add(parsed);
+        }
+        if (messages.isEmpty()) {
+            sendJson(ex, 400, Json.obj("error", "空的 JSON-RPC 批量请求"));
+            return;
+        }
+        List<Object> responses = new ArrayList<>();
+        boolean initialized = false;
+        for (Object m : messages) {
+            if (!(m instanceof Map<?, ?> mm)) {
+                responses.add(error(null, -32600, "Invalid Request: 需要 JSON 对象"));
+                continue;
+            }
+            Map<String, Object> msg = (Map<String, Object>) mm;
+            Object idPresent = msg.get("id");
+            boolean isRequest = idPresent != null;
+            String method = msg.get("method") == null ? null : String.valueOf(msg.get("method"));
+            if (method == null) {
+                responses.add(error(isRequest ? idPresent : null, -32600, "Invalid Request: 缺少 method"));
+                continue;
+            }
+            Map<String, Object> params = msg.get("params") instanceof Map<?, ?> p ? (Map<String, Object>) p : Map.of();
+            if ("initialize".equals(method)) {
+                String pv = params.get("protocolVersion") == null ? LATEST_PROTOCOL : String.valueOf(params.get("protocolVersion"));
+                String chosen = SUPPORTED_PROTOCOLS.contains(pv) ? pv : LATEST_PROTOCOL;
+                String newId = UUID.randomUUID().toString();
+                long now = System.currentTimeMillis();
+                pruneSessions(now);
+                sessions.put(newId, new Session(newId, chosen, now, now));
+                ex.getResponseHeaders().set("Mcp-Session-Id", newId);
+                ex.getResponseHeaders().set("MCP-Protocol-Version", chosen);
+                initialized = true;
+                responses.add(result(idPresent, Json.obj(
+                        "protocolVersion", chosen,
+                        "capabilities", Json.obj(
+                                "tools", Json.obj("listChanged", false),
+                                "resources", Json.obj("subscribe", false, "listChanged", false)),
+                        "serverInfo", Json.obj("name", "codegraph-mcp", "version", McpServerRunner.VERSION),
+                        "instructions", McpServerRunner.INSTRUCTIONS)));
+                continue;
+            }
+            if (sid == null || sid.isBlank()) {
+                responses.add(error(idPresent, -32600, "缺少 Mcp-Session-Id：请先调用 initialize"));
+                continue;
+            }
+            Session session = sessions.get(sid);
+            if (session == null) {
+                sendJson(ex, 404, Json.obj("error", "会话不存在或已过期，请重新 initialize"));
+                return;
+            }
+            sessions.put(sid, new Session(session.id(), session.protocolVersion(), session.createdAt(), System.currentTimeMillis()));
+            if (!isRequest) {
+                // 通知（notifications/initialized 等）不需要响应体
+                continue;
+            }
+            responses.add(handleRequest(idPresent, method, params));
+        }
+        if (responses.isEmpty()) {
+            // 只有通知：Streamable HTTP 规范要求 202 Accepted
+            send(ex, 202, "application/json; charset=utf-8", new byte[0]);
+            return;
+        }
+        Object out = isBatch ? responses : responses.get(0);
+        byte[] bytes = Json.compact(out).getBytes(StandardCharsets.UTF_8);
+        send(ex, 200, "application/json; charset=utf-8", bytes);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> handleRequest(Object id, String method, Map<String, Object> params) {
+        switch (method) {
+            case "ping":
+                return result(id, Map.of());
+            case "tools/list":
+                return result(id, Json.obj("tools", toolDefinitions()));
+            case "tools/call": {
+                String name = params.get("name") == null ? "" : String.valueOf(params.get("name"));
+                Map<String, Object> args = params.get("arguments") instanceof Map<?, ?> am
+                        ? (Map<String, Object>) am : Map.of();
+                Map<String, Object> tool = toolDefinitions().stream()
+                        .filter(t -> name.equals(t.get("name"))).findFirst().orElse(null);
+                if (tool == null) {
+                    return error(id, -32602, "Unknown tool: " + name + "（可用: " + toolNames() + "）");
+                }
+                try {
+                    Map<String, Object> payload = dispatchTool(name, args);
+                    return result(id, Json.obj(
+                            "content", List.of(Json.obj("type", "text", "text", Json.pretty(payload))),
+                            "isError", false));
+                } catch (IllegalArgumentException e) {
+                    return result(id, Json.obj(
+                            "content", List.of(Json.obj("type", "text", "text", Json.pretty(Json.obj("error", e.getMessage())))),
+                            "isError", true));
+                } catch (Exception e) {
+                    log.error("MCP HTTP 工具 {} 执行失败", name, e);
+                    return result(id, Json.obj(
+                            "content", List.of(Json.obj("type", "text",
+                                    "text", Json.pretty(Json.obj("error", name + " 执行失败: " + e.getMessage())))),
+                            "isError", true));
+                }
+            }
+            case "resources/list":
+                return result(id, Json.obj("resources", List.of(Json.obj(
+                        "uri", SKILL_URI, "name", "codegraph-skill",
+                        "description", "CodeGraph 使用技能（Markdown）：工具选择、symbol 写法、预算/精简参数、tier 与覆盖率读法。",
+                        "mimeType", "text/markdown"))));
+            case "resources/read": {
+                String uri = params.get("uri") == null ? "" : String.valueOf(params.get("uri"));
+                if (!SKILL_URI.equals(uri)) {
+                    return error(id, -32002, "Resource not found: " + uri);
+                }
+                return result(id, Json.obj("contents", List.of(Json.obj(
+                        "uri", SKILL_URI, "mimeType", "text/markdown", "text", McpServerRunner.loadSkill()))));
+            }
+            default:
+                return error(id, -32601, "Method not found: " + method);
+        }
+    }
+
+    private void handleDelete(HttpExchange ex) throws IOException {
+        String sid = ex.getRequestHeaders().getFirst("Mcp-Session-Id");
+        if (sid == null || sid.isBlank() || sessions.remove(sid) == null) {
+            sendJson(ex, 404, Json.obj("error", "会话不存在或已过期"));
+            return;
+        }
+        send(ex, 204, "text/plain; charset=utf-8", new byte[0]);
+    }
+
+    // ------------------------------------------------------------------ 工具分发（与 stdio 版语义一致）
+
+    private Map<String, Object> dispatchTool(String name, Map<String, Object> arguments) {
+        ToolArgs a = new ToolArgs(arguments);
+        switch (name) {
+            case "explore":
+                autoCatchUp();
+                return service.explore(a.requireString("query"), a.intValue("limit", 8), a.boolValue("includeSource", true),
+                        a.stringValue("detail", "normal"), a.stringValue("mode", "auto"),
+                        a.intValue("maxTokens", DEFAULT_MAX_TOKENS), a.boolValue("compact", false));
+            case "callers":
+                autoCatchUp();
+                return service.callers(a.requireString("symbol"), a.intValue("depth", 1), a.intValue("limit", 50),
+                        a.intValue("maxTokens", DEFAULT_MAX_TOKENS), a.boolValue("compact", false),
+                        a.boolValue("includeImplementations", true));
+            case "impact":
+                autoCatchUp();
+                return service.impact(a.requireString("symbol"), a.intValue("depth", 3), a.intValue("limit", 100),
+                        a.intValue("maxTokens", DEFAULT_MAX_TOKENS), a.boolValue("compact", false),
+                        a.boolValue("includeImplementations", true));
+            case "affected-tests": {
+                autoCatchUp();
+                String coverage = null;
+                if (arguments != null && arguments.get("coverage") != null) {
+                    coverage = String.valueOf(arguments.get("coverage")).trim();
+                }
+                return service.affectedTests(a.requireString("symbol"), a.intValue("depth", 4), a.intValue("limit", 100),
+                        a.intValue("maxTokens", DEFAULT_MAX_TOKENS), a.boolValue("compact", false),
+                        a.boolValue("includeImplementations", true), coverage, a.boolValue("shadow", false));
+            }
+            case "change-context":
+                autoCatchUp();
+                return changeService.changeContext(a.stringValue("base", ""), a.stringValue("head", ""), a.stringList("files"),
+                        a.intValue("maxTokens", DEFAULT_MAX_TOKENS), a.boolValue("compact", false),
+                        "markdown".equalsIgnoreCase(a.stringValue("format", "json")));
+            case "index-status": {
+                if (a.boolValue("sync", false)) {
+                    freshness.catchUp(true);
+                }
+                return freshness.status();
+            }
+            case "sync": {
+                Map<String, Object> res = new LinkedHashMap<>(freshness.catchUp(a.boolValue("force", true)));
+                res.put("stale", freshness.isStale());
+                return res;
+            }
+            case "overview":
+                autoCatchUp();
+                return analysis.overview(a.intValue("limit", 10));
+            default:
+                throw new IllegalArgumentException("Unknown tool: " + name);
+        }
+    }
+
+    private void autoCatchUp() {
+        try {
+            Map<String, Object> r = freshness.catchUp(false);
+            if (Boolean.TRUE.equals(r.get("synced"))) {
+                log.info("查询前自动同步完成: filesIndexed={} filesRemoved={} durationMs={}",
+                        r.get("filesIndexed"), r.get("filesRemoved"), r.get("durationMs"));
+            }
+        } catch (Exception e) {
+            log.warn("查询前自动同步失败（继续使用现有图谱）: {}", e.getMessage());
+        }
+    }
+
+    /** 与 stdio 版一致的工具清单与 JSON Schema（两处需保持同步；有测试校验工具名集合）。 */
+    static List<Map<String, Object>> toolDefinitions() {
+        List<Map<String, Object>> tools = new ArrayList<>();
+        tools.add(tool("explore", "入口工具：按关键字/符号检索，mode=auto 返回源码+调用链+影响+测试，mode=fts 用 FTS5 全文检索（含 Javadoc），mode=docs 检索 Javadoc/Markdown/ADR 文档；先拿 symbol key 再用其他工具。",
+                Json.obj(
+                        "type", "object",
+                        "properties", Json.obj(
+                                "query", Json.obj("type", "string", "description", "关键字/符号名（带英文标识符）"),
+                                "mode", Json.obj("type", "string", "enum", List.of("auto", "symbol", "flow", "area", "fts", "docs"), "default", "auto",
+                                        "description", "auto=符号+上下文包/symbol=仅匹配/flow=调用链/area=包概览"),
+                                "limit", Json.obj("type", "integer", "minimum", 1, "maximum", 50, "default", 8, "description", "上限，默认 8"),
+                                "includeSource", Json.obj("type", "boolean", "default", true, "description", "返回源码"),
+                                "detail", Json.obj("type", "string", "enum", List.of("brief", "normal", "full"), "default", "normal",
+                                        "description", "brief 无源码/full 含 javadoc"),
+                                "compact", Json.obj("type", "boolean", "default", false, "description", "精简输出"),
+                                "maxTokens", Json.obj("type", "integer", "minimum", 100, "maximum", 100000, "default", DEFAULT_MAX_TOKENS,
+                                        "description", "token 预算，默认 4000")),
+                        "required", List.of("query"),
+                        "additionalProperties", false)));
+        tools.add(tool("callers", "反向调用：谁调用了它（含调用点与 tier）；问「谁在用 X / 改动波及哪些调用方」时用。",
+                symbolSchema(3, 1, 50, "调用链深度，默认 1")));
+        tools.add(tool("impact", "改动影响面：沿调用/继承/类型依赖反向遍历；评估改 X 的风险与波及面时用（比 callers 更宽）。",
+                symbolSchema(6, 3, 100, "影响面深度，默认 3")));
+        tools.add(tool("affected-tests", "静态可达+可选 JaCoCo 覆盖率的受影响测试（每条带 risk/reason=static|coverage|both/why/via/evidence），含 confidence/runAllFallback/caveat；选回归测试时用，shadow=true 对照全量。",
+                Json.obj(
+                        "type", "object",
+                        "properties", Json.obj(
+                                "symbol", Json.obj("type", "string", "description", "Class#m / Class.m / 全限定名 / 唯一简单名"),
+                                "depth", Json.obj("type", "integer", "minimum", 1, "maximum", 8, "default", 4, "description", "影响面深度，默认 4"),
+                                "limit", Json.obj("type", "integer", "minimum", 1, "maximum", 300, "default", 100, "description", "上限，默认 100"),
+                                "includeImplementations", Json.obj("type", "boolean", "default", true,
+                                        "description", "沿接口→实现分发边扩展（默认 true）"),
+                                "coverage", Json.obj("type", "string",
+                                        "description", "JaCoCo XML/per-test 报告目录/@stored；不传=纯静态"),
+                                "shadow", Json.obj("type", "boolean", "default", false, "description", "建议集 vs 全量测试差异（shadow=true 启用）"),
+                                "compact", Json.obj("type", "boolean", "default", false, "description", "精简输出"),
+                                "maxTokens", Json.obj("type", "integer", "minimum", 100, "maximum", 100000, "default", DEFAULT_MAX_TOKENS,
+                                        "description", "token 预算，默认 4000")),
+                        "required", List.of("symbol"),
+                        "additionalProperties", false)));
+        tools.add(tool("change-context", "git 改动上下文：改动文件→变更符号→影响→测试→最小阅读集→风险分级；base 缺省看工作区，files 指定文件。",
+                Json.obj(
+                        "type", "object",
+                        "properties", Json.obj(
+                                "base", Json.obj("type", "string", "description", "git 基准 ref；缺省对比工作区与 HEAD"),
+                                "files", Json.obj("type", "array", "items", Json.obj("type", "string"),
+                                        "description", "改动文件（相对仓库根；给出时忽略 git diff）"),
+                                "format", Json.obj("type", "string", "enum", List.of("json", "markdown"), "default", "json",
+                                        "description", "markdown 时附带报告文本"),
+                                "compact", Json.obj("type", "boolean", "default", false, "description", "精简输出"),
+                                "maxTokens", Json.obj("type", "integer", "minimum", 100, "maximum", 100000, "default", DEFAULT_MAX_TOKENS,
+                                        "description", "token 预算，默认 4000")),
+                        "additionalProperties", false)));
+        tools.add(tool("index-status", "图谱新鲜度与健康：stale、待同步改动、git 状态、覆盖率、索引锁与 journal_mode；不确定图谱是否过期时先看它。",
+                Json.obj("type", "object", "properties", Json.obj(
+                        "sync", Json.obj("type", "boolean", "default", false, "description", "true 时先增量同步再返回状态")),
+                        "additionalProperties", false)));
+        tools.add(tool("sync", "立即增量同步图谱（只重解析变化文件）；切分支/拉取/批量改动后用，查询前也会自动轻量同步。",
+                Json.obj("type", "object", "properties", Json.obj(
+                        "force", Json.obj("type", "boolean", "default", true, "description", "忽略冷却立即检查（默认 true）")),
+                        "additionalProperties", false)));
+        tools.add(tool("overview", "仓库全景：规模/覆盖率/构建模块/包分布/Spring 路由与组件/JPA 实体/依赖环/死代码/热点复杂度；首次接触仓库或做架构评估时先用它。",
+                Json.obj("type", "object", "properties", Json.obj(
+                        "limit", Json.obj("type", "integer", "minimum", 1, "maximum", 50, "default", 10,
+                                "description", "各列表（包/路由/组件/实体/环/热点）上限，默认 10")),
+                        "additionalProperties", false)));
+        return tools;
+    }
+
+    private static Map<String, Object> tool(String name, String description, Map<String, Object> schema) {
+        return Json.obj("name", name, "description", description, "inputSchema", schema);
+    }
+
+    private static Map<String, Object> symbolSchema(int maxDepth, int defaultDepth, int defaultLimit, String depthDesc) {
+        return Json.obj(
+                "type", "object",
+                "properties", Json.obj(
+                        "symbol", Json.obj("type", "string", "description", "Class#m / Class.m / 全限定名 / 唯一简单名"),
+                        "depth", Json.obj("type", "integer", "minimum", 1, "maximum", maxDepth, "default", defaultDepth, "description", depthDesc),
+                        "limit", Json.obj("type", "integer", "minimum", 1, "maximum", 300, "default", defaultLimit, "description", "上限，默认 " + defaultLimit),
+                        "includeImplementations", Json.obj("type", "boolean", "default", true,
+                                "description", "沿接口→实现分发边扩展（默认 true；false 只看直接关系）"),
+                        "compact", Json.obj("type", "boolean", "default", false, "description", "精简输出"),
+                        "maxTokens", Json.obj("type", "integer", "minimum", 100, "maximum", 100000, "default", DEFAULT_MAX_TOKENS,
+                                "description", "token 预算，默认 4000")),
+                "required", List.of("symbol"),
+                "additionalProperties", false);
+    }
+
+    private static String toolNames() {
+        return String.join(", ", toolDefinitions().stream().map(t -> String.valueOf(t.get("name"))).toList());
+    }
+
+    // ------------------------------------------------------------------ JSON-RPC / HTTP 工具
+
+    private static Map<String, Object> result(Object id, Object result) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("jsonrpc", "2.0");
+        m.put("id", id);
+        m.put("result", result);
+        return m;
+    }
+
+    private static Map<String, Object> error(Object id, int code, String message) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("jsonrpc", "2.0");
+        m.put("id", id);
+        m.put("error", Json.obj("code", code, "message", message));
+        return m;
+    }
+
+    private void pruneSessions(long now) {
+        if (sessions.size() < 256) {
+            return;
+        }
+        long ttl = 24L * 3600 * 1000;
+        sessions.entrySet().removeIf(e -> now - e.getValue().lastSeen() > ttl);
+    }
+
+    private byte[] readBody(HttpExchange ex) throws IOException {
+        try (InputStream in = ex.getRequestBody()) {
+            byte[] data = in.readNBytes(MAX_BODY_BYTES + 1);
+            if (data.length > MAX_BODY_BYTES) {
+                return null;
+            }
+            return data;
+        }
+    }
+
+    private void cors(HttpExchange ex) {
+        ex.getResponseHeaders().set("Access-Control-Allow-Origin", "*");
+        ex.getResponseHeaders().set("Vary", "Origin");
+        ex.getResponseHeaders().set("Access-Control-Allow-Methods", "POST, GET, DELETE, OPTIONS");
+        ex.getResponseHeaders().set("Access-Control-Allow-Headers", "Content-Type, Authorization, Mcp-Session-Id, MCP-Protocol-Version, Accept");
+        ex.getResponseHeaders().set("Access-Control-Expose-Headers", "Mcp-Session-Id, MCP-Protocol-Version");
+        ex.getResponseHeaders().set("Access-Control-Max-Age", "86400");
+    }
+
+    private void sendJson(HttpExchange ex, int status, Object body) throws IOException {
+        send(ex, status, "application/json; charset=utf-8", Json.compact(body).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void send(HttpExchange ex, int status, String contentType, byte[] bytes) throws IOException {
+        ex.getResponseHeaders().set("Content-Type", contentType);
+        ex.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        if (status == 204 || "HEAD".equalsIgnoreCase(ex.getRequestMethod())) {
+            ex.sendResponseHeaders(status, -1);
+            return;
+        }
+        ex.sendResponseHeaders(status, bytes.length == 0 ? -1 : bytes.length);
+        if (bytes.length > 0) {
+            try (OutputStream out = ex.getResponseBody()) {
+                out.write(bytes);
+            }
+        }
+    }
+}

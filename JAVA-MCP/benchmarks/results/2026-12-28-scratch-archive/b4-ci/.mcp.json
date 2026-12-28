@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "codegraph": {
+      "command": "java",
+      "args": [
+        "-jar",
+        "F:/WWProJect/JAVA-MCP/target/codegraph-mcp.jar",
+        "mcp",
+        "--db",
+        "F:/WWProJect/临时产物/scratch/b4-ci/.codegraph/graph.db"
+      ]
+    }
+  }
+}

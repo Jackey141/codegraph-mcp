@@ -1,0 +1,24 @@
+{
+  "repoRoot": "F:/WWProJect/临时产物/bench-repos/Sa-Token-master",
+  "dbPath": "F:/WWProJect/临时产物/scratch/bench-real/satoken-jdt.db",
+  "filesScanned": 1034,
+  "filesIndexed": 1034,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 6647,
+  "edges": 11768,
+  "edgesWritten": 13785,
+  "edgesPruned": 0,
+  "unresolvedRefs": 3980,
+  "durationMs": 54249,
+  "resolverMode": "jdt",
+  "precise": {
+    "classpathEntries": 162,
+    "parsedFiles": 1034,
+    "tool": "eclipse-jdt",
+    "callFacts": 11769,
+    "sourceRoots": 128,
+    "batchParse": true
+  }
+}

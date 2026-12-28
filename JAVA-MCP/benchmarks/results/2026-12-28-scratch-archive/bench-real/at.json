@@ -1,0 +1,319 @@
+{
+  "symbol": "cn.hutool.core.io.FileTypeUtil#getType(File)",
+  "resolved": [
+    {
+      "key": "cn.hutool.core.io.FileTypeUtil#getType(File)",
+      "kind": "METHOD",
+      "name": "getType",
+      "file": "hutool-core/src/main/java/cn/hutool/core/io/FileTypeUtil.java",
+      "line": 234
+    },
+    {
+      "key": "cn.hutool.core.io.FileTypeUtil#getType(String)",
+      "kind": "METHOD",
+      "name": "getType",
+      "file": "hutool-core/src/main/java/cn/hutool/core/io/FileTypeUtil.java",
+      "line": 55
+    },
+    {
+      "key": "cn.hutool.core.io.FileTypeUtil#getType(InputStream,int)",
+      "kind": "METHOD",
+      "name": "getType",
+      "file": "hutool-core/src/main/java/cn/hutool/core/io/FileTypeUtil.java",
+      "line": 78
+    },
+    {
+      "key": "cn.hutool.core.io.FileTypeUtil#getType(InputStream,boolean)",
+      "kind": "METHOD",
+      "name": "getType",
+      "file": "hutool-core/src/main/java/cn/hutool/core/io/FileTypeUtil.java",
+      "line": 92
+    },
+    {
+      "key": "cn.hutool.core.io.FileTypeUtil#getType(InputStream)",
+      "kind": "METHOD",
+      "name": "getType",
+      "file": "hutool-core/src/main/java/cn/hutool/core/io/FileTypeUtil.java",
+      "line": 110
+    },
+    {
+      "key": "cn.hutool.core.io.FileTypeUtil#getType(InputStream,String)",
+      "kind": "METHOD",
+      "name": "getType",
+      "file": "hutool-core/src/main/java/cn/hutool/core/io/FileTypeUtil.java",
+      "line": 130
+    }
+  ],
+  "depth": 4,
+  "includeImplementations": true,
+  "testCount": 11,
+  "tests": [
+    {
+      "distance": 1,
+      "testClass": "cn.hutool.core.img.ImgTest",
+      "testMethod": "scaleTest",
+      "key": "cn.hutool.core.img.ImgTest#scaleTest()",
+      "file": "hutool-core/src/test/java/cn/hutool/core/img/ImgTest.java",
+      "line": 98,
+      "reachedThrough": "cn.hutool.core.io.FileTypeUtil#getType(File)",
+      "edgeKind": "CALLS",
+      "risk": "HIGH",
+      "reason": "static",
+      "why": "测试直接调用目标符号",
+      "confidence": 0.5,
+      "evidence": {
+        "static": true,
+        "coverage": false
+      },
+      "via": [
+        "cn.hutool.core.img.ImgTest#scaleTest()",
+        "cn.hutool.core.io.FileTypeUtil#getType(File)"
+      ]
+    },
+    {
+      "distance": 1,
+      "testClass": "cn.hutool.core.io.FileTypeUtilTest",
+      "testMethod": "fileTypeUtilTest",
+      "key": "cn.hutool.core.io.FileTypeUtilTest#fileTypeUtilTest()",
+      "file": "hutool-core/src/test/java/cn/hutool/core/io/FileTypeUtilTest.java",
+      "line": 17,
+      "reachedThrough": "cn.hutool.core.io.FileTypeUtil#getType(File)",
+      "edgeKind": "CALLS",
+      "risk": "HIGH",
+      "reason": "static",
+      "why": "测试直接调用目标符号",
+      "confidence": 0.5,
+      "evidence": {
+        "static": true,
+        "coverage": false
+      },
+      "via": [
+        "cn.hutool.core.io.FileTypeUtilTest#fileTypeUtilTest()",
+        "cn.hutool.core.io.FileTypeUtil#getType(File)"
+      ]
+    },
+    {
+      "distance": 1,
+      "testClass": "cn.hutool.core.io.FileTypeUtilTest",
+      "testMethod": "emptyTest",
+      "key": "cn.hutool.core.io.FileTypeUtilTest#emptyTest()",
+      "file": "hutool-core/src/test/java/cn/hutool/core/io/FileTypeUtilTest.java",
+      "line": 29,
+      "reachedThrough": "cn.hutool.core.io.FileTypeUtil#getType(File)",
+      "edgeKind": "CALLS",
+      "risk": "HIGH",
+      "reason": "static",
+      "why": "测试直接调用目标符号",
+      "confidence": 0.5,
+      "evidence": {
+        "static": true,
+        "coverage": false
+      },
+      "via": [
+        "cn.hutool.core.io.FileTypeUtilTest#emptyTest()",
+        "cn.hutool.core.io.FileTypeUtil#getType(File)"
+      ]
+    },
+    {
+      "distance": 1,
+      "testClass": "cn.hutool.core.io.FileTypeUtilTest",
+      "testMethod": "docTest",
+      "key": "cn.hutool.core.io.FileTypeUtilTest#docTest()",
+      "file": "hutool-core/src/test/java/cn/hutool/core/io/FileTypeUtilTest.java",
+      "line": 37,
+      "reachedThrough": "cn.hutool.core.io.FileTypeUtil#getType(File)",
+      "edgeKind": "CALLS",
+      "risk": "HIGH",
+      "reason": "static",
+      "why": "测试直接调用目标符号",
+      "confidence": 0.5,
+      "evidence": {
+        "static": true,
+        "coverage": false
+      },
+      "via": [
+        "cn.hutool.core.io.FileTypeUtilTest#docTest()",
+        "cn.hutool.core.io.FileTypeUtil#getType(File)"
+      ]
+    },
+    {
+      "distance": 1,
+      "testClass": "cn.hutool.core.io.FileTypeUtilTest",
+      "testMethod": "ofdTest",
+      "key": "cn.hutool.core.io.FileTypeUtilTest#ofdTest()",
+      "file": "hutool-core/src/test/java/cn/hutool/core/io/FileTypeUtilTest.java",
+      "line": 45,
+      "reachedThrough": "cn.hutool.core.io.FileTypeUtil#getType(File)",
+      "edgeKind": "CALLS",
+      "risk": "HIGH",
+      "reason": "static",
+      "why": "测试直接调用目标符号",
+      "confidence": 0.5,
+      "evidence": {
+        "static": true,
+        "coverage": false
+      },
+      "via": [
+        "cn.hutool.core.io.FileTypeUtilTest#ofdTest()",
+        "cn.hutool.core.io.FileTypeUtil#getType(File)"
+      ]
+    },
+    {
+      "distance": 1,
+      "testClass": "cn.hutool.core.io.FileTypeUtilTest",
+      "testMethod": "inputStreamAndFilenameTest",
+      "key": "cn.hutool.core.io.FileTypeUtilTest#inputStreamAndFilenameTest()",
+      "file": "hutool-core/src/test/java/cn/hutool/core/io/FileTypeUtilTest.java",
+      "line": 57,
+      "reachedThrough": "cn.hutool.core.io.FileTypeUtil#getType(File)",
+      "edgeKind": "CALLS",
+      "risk": "HIGH",
+      "reason": "static",
+      "why": "测试直接调用目标符号",
+      "confidence": 0.5,
+      "evidence": {
+        "static": true,
+        "coverage": false
+      },
+      "via": [
+        "cn.hutool.core.io.FileTypeUtilTest#inputStreamAndFilenameTest()",
+        "cn.hutool.core.io.FileTypeUtil#getType(File)"
+      ]
+    },
+    {
+      "distance": 1,
+      "testClass": "cn.hutool.core.io.FileTypeUtilTest",
+      "testMethod": "issueI6MACITest",
+      "key": "cn.hutool.core.io.FileTypeUtilTest#issueI6MACITest()",
+      "file": "hutool-core/src/test/java/cn/hutool/core/io/FileTypeUtilTest.java",
+      "line": 86,
+      "reachedThrough": "cn.hutool.core.io.FileTypeUtil#getType(File)",
+      "edgeKind": "CALLS",
+      "risk": "HIGH",
+      "reason": "static",
+      "why": "测试直接调用目标符号",
+      "confidence": 0.5,
+      "evidence": {
+        "static": true,
+        "coverage": false
+      },
+      "via": [
+        "cn.hutool.core.io.FileTypeUtilTest#issueI6MACITest()",
+        "cn.hutool.core.io.FileTypeUtil#getType(File)"
+      ]
+    },
+    {
+      "distance": 1,
+      "testClass": "cn.hutool.core.io.FileTypeUtilTest",
+      "testMethod": "getTypeFromInputStream",
+      "key": "cn.hutool.core.io.FileTypeUtilTest#getTypeFromInputStream()",
+      "file": "hutool-core/src/test/java/cn/hutool/core/io/FileTypeUtilTest.java",
+      "line": 65,
+      "reachedThrough": "cn.hutool.core.io.FileTypeUtil#getType(InputStream)",
+      "edgeKind": "CALLS",
+      "risk": "HIGH",
+      "reason": "static",
+      "why": "测试直接调用目标符号",
+      "confidence": 0.5,
+      "evidence": {
+        "static": true,
+        "coverage": false
+      },
+      "via": [
+        "cn.hutool.core.io.FileTypeUtilTest#getTypeFromInputStream()",
+        "cn.hutool.core.io.FileTypeUtil#getType(InputStream)"
+      ]
+    },
+    {
+      "distance": 1,
+      "testClass": "cn.hutool.core.io.FileTypeUtilTest",
+      "testMethod": "webpTest",
+      "key": "cn.hutool.core.io.FileTypeUtilTest#webpTest()",
+      "file": "hutool-core/src/test/java/cn/hutool/core/io/FileTypeUtilTest.java",
+      "line": 76,
+      "reachedThrough": "cn.hutool.core.io.FileTypeUtil#getType(InputStream)",
+      "edgeKind": "CALLS",
+      "risk": "HIGH",
+      "reason": "static",
+      "why": "测试直接调用目标符号",
+      "confidence": 0.5,
+      "evidence": {
+        "static": true,
+        "coverage": false
+      },
+      "via": [
+        "cn.hutool.core.io.FileTypeUtilTest#webpTest()",
+        "cn.hutool.core.io.FileTypeUtil#getType(InputStream)"
+      ]
+    },
+    {
+      "distance": 1,
+      "testClass": "cn.hutool.core.io.FileTypeUtilTest",
+      "testMethod": "issue3024Test",
+      "key": "cn.hutool.core.io.FileTypeUtilTest#issue3024Test()",
+      "file": "hutool-core/src/test/java/cn/hutool/core/io/FileTypeUtilTest.java",
+      "line": 93,
+      "reachedThrough": "cn.hutool.core.io.FileTypeUtil#getType(InputStream,boolean)",
+      "edgeKind": "CALLS",
+      "risk": "HIGH",
+      "reason": "static",
+      "why": "测试直接调用目标符号",
+      "confidence": 0.5,
+      "evidence": {
+        "static": true,
+        "coverage": false
+      },
+      "via": [
+        "cn.hutool.core.io.FileTypeUtilTest#issue3024Test()",
+        "cn.hutool.core.io.FileTypeUtil#getType(InputStream,boolean)"
+      ]
+    },
+    {
+      "distance": 4,
+      "testClass": "cn.hutool.core.img.ImgUtilTest",
+      "testMethod": "backgroundRemovalTest",
+      "key": "cn.hutool.core.img.ImgUtilTest#backgroundRemovalTest()",
+      "file": "hutool-core/src/test/java/cn/hutool/core/img/ImgUtilTest.java",
+      "line": 145,
+      "reachedThrough": "cn.hutool.core.img.ImgUtil#backgroundRemoval(File,File,Color,int)",
+      "edgeKind": "CALLS",
+      "risk": "LOW",
+      "reason": "static",
+      "why": "经 3 跳调用到达（cn.hutool.core.img.ImgUtil#backgroundRemoval(File,File,Color,int)）",
+      "confidence": 0.5,
+      "evidence": {
+        "static": true,
+        "coverage": false
+      },
+      "via": [
+        "cn.hutool.core.img.ImgUtilTest#backgroundRemovalTest()",
+        "cn.hutool.core.img.ImgUtil#backgroundRemoval(File,File,Color,int)",
+        "cn.hutool.core.img.BackgroundRemoval#backgroundRemoval(File,File,Color,int)",
+        "cn.hutool.core.img.BackgroundRemoval#fileTypeValidation(File,String[])",
+        "cn.hutool.core.io.FileTypeUtil#getType(File)"
+      ]
+    }
+  ],
+  "runAllFallback": true,
+  "confidence": {
+    "level": "low",
+    "score": 0.3,
+    "basis": "static-only"
+  },
+  "caveat": "静态调用可达 ≠ 运行时覆盖率：动态调用、反射、框架回调、参数化测试可能漏报；高风险改动建议运行全部测试（run_all）。未提供 JaCoCo 覆盖率（--coverage 可提升置信度）；runAllFallback=true：不要仅凭静态结果跳过其余测试。",
+  "graph": {
+    "indexedAt": "2026-12-27T00:50:42+08:00",
+    "stale": false,
+    "resolver": "jdt",
+    "coverage": {
+      "parsed": 2277,
+      "failed": 1,
+      "unresolvedRefs": 1637,
+      "edgesByTier": {
+        "EXACT": 42213,
+        "HEURISTIC": 26,
+        "INFERRED": 107
+      }
+    }
+  }
+}

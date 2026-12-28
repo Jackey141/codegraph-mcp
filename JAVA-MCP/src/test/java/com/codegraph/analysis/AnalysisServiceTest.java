@@ -1,6 +1,7 @@
 package com.codegraph.analysis;
 
 import com.codegraph.graph.Database;
+import com.codegraph.util.Json;
 import com.codegraph.graph.GraphStore;
 import com.codegraph.indexer.ProjectIndexer;
 import org.junit.jupiter.api.Test;
@@ -183,6 +184,27 @@ class AnalysisServiceTest {
             Map<String, Object> plain = svc.report(10, false, 0, 0.1, 100, 20);
             assertFalse(plain.containsKey("ok"), plain.toString());
             assertFalse(plain.containsKey("checks"), plain.toString());
+
+            // v0.7.0 M-5：类型级依赖图 + 单文件交互 HTML（内嵌数据、无外部请求）
+            Map<String, Object> graph = svc.dependencyGraph(20);
+            List<?> gnodes = (List<?>) graph.get("nodes");
+            List<?> gedges = (List<?>) graph.get("edges");
+            assertFalse(gnodes.isEmpty(), graph.toString());
+            assertFalse(gedges.isEmpty(), graph.toString());
+            assertTrue(gnodes.stream().anyMatch(n -> String.valueOf(((Map<?, ?>) n).get("id")).contains("demo.Cycle")), graph.toString());
+            String html = DependencyGraphHtml.render(graph, svc.overview(10), List.of(), true, "2026-12-27T00:00:00+08:00");
+            assertTrue(html.contains("<!DOCTYPE html>") && html.contains("CodeGraph 依赖图"), "应输出 HTML 模板");
+            assertTrue(html.contains("demo.Cycle"), "HTML 应内嵌图数据");
+            assertFalse(html.contains("src=\"http"), "不应引用外部脚本");
+            assertFalse(html.contains("<script src"), "不应引用外部脚本");
+            // JSON 中的 < 必须转义，防止名字里带 </script> 的类型破坏页面
+            Map<String, Object> evilGraph = Json.obj("totalTypes", 1, "nodeCount", 1, "edgeCount", 0, "truncated", false,
+                    "nodes", List.of(Json.obj("id", "a<b>", "name", "X<script>x</script>", "pkg", "p", "kind", "CLASS",
+                            "file", "f", "line", 1, "complexity", 0, "in", 0, "out", 0)),
+                    "edges", List.of());
+            String evil = DependencyGraphHtml.render(evilGraph, Map.of(), List.of(), true, "t");
+            assertFalse(evil.contains("X<script>"), "内嵌数据应转义 <");
+            assertTrue(evil.contains("X\\u003cscript"), "应转义为 \\u003c");
         }
     }
 

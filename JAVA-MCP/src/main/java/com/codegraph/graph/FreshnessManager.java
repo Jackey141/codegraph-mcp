@@ -90,7 +90,8 @@ public final class FreshnessManager {
         List<Path> files;
         try {
             existing = store.loadFiles();
-            files = SourceScanner.scan(root);
+            // 与索引器同一范围规则：清单存在时只统计清单内仓库、并跳过 excluded 文件
+            files = Workspace.filterScoped(root, SourceScanner.scan(root), Workspace.read(root).orElse(null));
         } catch (IOException | RuntimeException e) {
             return empty;
         }

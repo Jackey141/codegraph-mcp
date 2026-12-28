@@ -1,0 +1,25 @@
+{
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/临时产物/scratch/bench-real/self-v071-jdt.db",
+  "filesScanned": 103,
+  "filesIndexed": 103,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 2067,
+  "edges": 5565,
+  "edgesWritten": 5751,
+  "edgesPruned": 0,
+  "unresolvedRefs": 0,
+  "durationMs": 16116,
+  "resolverMode": "jdt",
+  "precise": {
+    "parsedFiles": 103,
+    "tool": "eclipse-jdt",
+    "sourceRoots": 4,
+    "callFacts": 17699,
+    "batchParse": true,
+    "classpathEntries": 57,
+    "typeFacts": 153
+  }
+}

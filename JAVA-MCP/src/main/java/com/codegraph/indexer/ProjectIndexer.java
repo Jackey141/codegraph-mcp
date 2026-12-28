@@ -5,11 +5,14 @@ import com.codegraph.graph.FileRecord;
 import com.codegraph.graph.GraphStore;
 import com.codegraph.graph.IndexLock;
 import com.codegraph.graph.Schema;
+import com.codegraph.graph.Workspace;
 import com.codegraph.model.Edge;
 import com.codegraph.model.EdgeKind;
+import com.codegraph.model.EdgeTier;
 import com.codegraph.model.IndexResult;
 import com.codegraph.model.Symbol;
 import com.codegraph.model.UnresolvedRef;
+import com.codegraph.util.Json;
 import com.codegraph.util.Text;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,6 +26,7 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -78,6 +82,21 @@ public final class ProjectIndexer {
      */
     public IndexResult index(Path repoRoot, Path dbPath, boolean full, ResolverMode requestedMode,
                              List<Path> classpath, Path scipFile) throws IOException {
+        Attempt attempt = indexOnce(repoRoot, dbPath, full, requestedMode, classpath, scipFile);
+        if (attempt.retryFull()) {
+            // v0.7.3：workspace 冲突隔离范围变化（新增/消除跨仓冲突或清单变更），需要全量重建以统一符号 key 口径；
+            // 上一次尝试的锁与数据库连接已在 indexOnce 内关闭，这里重新进入不会自锁
+            log.info("workspace 冲突隔离范围发生变化，自动全量重建图谱");
+            attempt = indexOnce(repoRoot, dbPath, true, requestedMode, classpath, scipFile);
+        }
+        return attempt.result();
+    }
+
+    private record Attempt(IndexResult result, boolean retryFull) {
+    }
+
+    private Attempt indexOnce(Path repoRoot, Path dbPath, boolean full, ResolverMode requestedMode,
+                              List<Path> classpath, Path scipFile) throws IOException {
         long t0 = System.currentTimeMillis();
         Path root = repoRoot.toAbsolutePath().normalize();
         Path dbFile = dbPath.toAbsolutePath().normalize();
@@ -110,7 +129,9 @@ public final class ProjectIndexer {
                 store.clearAll();
             }
             Map<String, FileRecord> existing = full ? Map.of() : store.loadFiles();
-            List<Path> files = SourceScanner.scan(root);
+            // v0.7.2：存在 workspace 清单时只索引清单内仓库（并应用 exclude 模式）
+            Workspace.Manifest wsManifest = Workspace.read(root).orElse(null);
+            List<Path> files = Workspace.filterScoped(root, SourceScanner.scan(root), wsManifest);
 
             Set<String> seen = new HashSet<>();
             List<Pending> changed = new ArrayList<>();
@@ -141,10 +162,68 @@ public final class ProjectIndexer {
             ResolverMode effectiveMode = mode;
             SolverContext solver = null;
             PreciseResolver precise = null;
+            boolean jdtTakeover = false;
             Map<String, Object> preciseInfo = new LinkedHashMap<>();
+            SolverContext.Inputs inputs = null;
             if (mode != ResolverMode.FAST) {
                 try {
-                    solver = SolverContext.create(root, files, classpath);
+                    // v0.8.0：源码根 + classpath 发现独立于 JavaSymbolSolver；JDT 完整接管时不需要初始化 Solver
+                    inputs = SolverContext.prepareInputs(root, files, classpath);
+                } catch (Throwable t) {
+                    if (mode == ResolverMode.SOLVER) {
+                        throw new IllegalStateException("无法启用 Symbol Solver（--resolver=solver）: " + t, t);
+                    }
+                    log.warn("源码根/classpath 准备失败，回退解析: {}", t.toString());
+                    effectiveMode = (mode == ResolverMode.AUTO || mode == ResolverMode.JDT)
+                            ? ResolverMode.FAST : ResolverMode.AUTO;
+                    if (mode == ResolverMode.JDT) {
+                        preciseInfo.put("fallback", "jdt-unavailable: solver context missing");
+                    }
+                }
+            }
+            if (inputs != null && mode == ResolverMode.JDT) {
+                // M-10 完整接管（v0.8.0）：无 Lombok 仓库不创建 Symbol Solver——继承/调用/类型引用（REFERENCES_TYPE）
+                // 均由 JDT 绑定事实给出，分发边由结构级兜底（或精确覆写）生成；
+                // 使用 Lombok 的仓库保留 Solver：JDT 没有注解处理，看不到 builder/getter 等合成成员
+                boolean lombok = LombokSupport.usesLombok(root, files);
+                try {
+                    precise = JdtResolver.create(root, inputs.sourceRoots(), inputs.classpathEntries(), !lombok);
+                    effectiveMode = ResolverMode.JDT;
+                    jdtTakeover = !lombok;
+                    log.info("JDT 绑定解析已启用（sourceRoots={}, classpath={}, lombok={}, solver={}）",
+                            inputs.sourceRoots().size(), inputs.classpathEntries().size(), lombok,
+                            lombok ? "enabled" : "skipped");
+                } catch (Throwable t) {
+                    log.warn("JDT 初始化失败，回退 auto 解析: {}", t.toString());
+                    effectiveMode = ResolverMode.AUTO;
+                    precise = null;
+                    preciseInfo.put("fallback", "jdt-unavailable: " + t);
+                }
+                if (lombok) {
+                    try {
+                        solver = SolverContext.fromInputs(inputs);
+                        log.info("Symbol Solver 已启用（{}；JDT+Lombok）", solver.summary());
+                    } catch (Throwable t) {
+                        log.warn("Symbol Solver 初始化失败，回退 fast 解析: {}", t.toString());
+                        if (effectiveMode == ResolverMode.JDT) {
+                            effectiveMode = ResolverMode.FAST;
+                            precise = null;
+                            preciseInfo.put("fallback", "jdt-unavailable: solver context missing");
+                        }
+                    }
+                } else if (precise == null) {
+                    // JDT 不可用 → 回退 auto 需要 Solver；Solver 也不可用则回退 fast
+                    try {
+                        solver = SolverContext.fromInputs(inputs);
+                        log.info("Symbol Solver 已启用（{}；JDT 回退）", solver.summary());
+                    } catch (Throwable t) {
+                        log.warn("Symbol Solver 初始化失败，回退 fast 解析: {}", t.toString());
+                        effectiveMode = ResolverMode.FAST;
+                    }
+                }
+            } else if (inputs != null) {
+                try {
+                    solver = SolverContext.fromInputs(inputs);
                     log.info("Symbol Solver 已启用（{}）", solver.summary());
                 } catch (Throwable t) {
                     // 缺少 symbol-solver 依赖 / 初始化异常：solver（严格模式）直接失败；其余模式回退
@@ -155,50 +234,82 @@ public final class ProjectIndexer {
                     effectiveMode = mode == ResolverMode.AUTO ? ResolverMode.FAST : ResolverMode.AUTO;
                 }
             }
-            // JDT 初始化先于分析器创建：JDT 生效时分析阶段跳过逐调用点的 Solver 解析（调用关系由 JDT 绑定事实给出）
-            if (mode == ResolverMode.JDT) {
-                if (solver == null) {
-                    // Solver 上下文不可用（拿不到源码根 / classpath）→ 回退 auto/fast
-                    effectiveMode = ResolverMode.FAST;
-                    preciseInfo.put("fallback", "jdt-unavailable: solver context missing");
-                    log.warn("JDT 模式缺少 Solver 上下文，回退 fast 解析");
-                } else {
-                    try {
-                        precise = JdtResolver.create(root, solver.sourceRoots(), solver.classpathEntries());
-                        effectiveMode = ResolverMode.JDT;
-                        log.info("JDT 绑定解析已启用（sourceRoots={}, classpath={}）",
-                                solver.sourceRoots().size(), solver.classpathEntries().size());
-                    } catch (Throwable t) {
-                        log.warn("JDT 初始化失败，回退 auto 解析: {}", t.toString());
-                        effectiveMode = ResolverMode.AUTO;
-                        preciseInfo.put("fallback", "jdt-unavailable: " + t);
-                    }
-                }
-            }
-            if (mode != ResolverMode.FAST) {
+            if (solver != null || precise != null) {
                 boolean jdtActive = precise != null && effectiveMode == ResolverMode.JDT;
                 // JDT 生效且仓库不用 Lombok 时跳过逐调用点的 Solver 解析（JDT 绑定事实覆盖调用关系，省一半耗时）；
-                // 用 Lombok 的仓库保留 Solver 兜底：JDT 没有注解处理，看不到 builder/getter 等合成成员
-                boolean resolveCallsWithSolver = !jdtActive || LombokSupport.usesLombok(root, files);
+                // 用 Lombok 的仓库保留 Solver 兜底：JDT 没有注解处理，看不到 builder/getter 等合成成员。
+                // jdtActive 为真时，jdtTakeover=false 即上面已判定的 Lombok 仓库，直接复用，避免再全仓扫描一遍源码
+                boolean resolveCallsWithSolver = solver != null && (!jdtActive || !jdtTakeover);
                 analyzer = new JavaFileAnalyzer(solver, resolveCallsWithSolver);
             }
+            if (effectiveMode == ResolverMode.JDT && precise != null) {
+                preciseInfo.put("solver", jdtTakeover ? "skipped" : "enabled");
+            }
             List<ParsedFile> parsed = new ArrayList<>();
+            Map<String, Pending> pendingByRel = new LinkedHashMap<>();
             int parseFailures = 0;
             for (Pending p : changed) {
                 try {
                     ParsedFile pf = analyzer.analyze(root, p.path);
-                    int lines = Text.countLines(Text.read(p.path));
-                    store.replaceFileAndSymbols(
-                            new FileRecord(p.rel, pf.packageName(), p.hash, p.size, lines, pf.testFile(), p.mtime),
-                            pf.symbols());
-                    store.replaceAnnotations(p.rel, pf.annotations());
                     parsed.add(pf);
+                    pendingByRel.put(pf.path(), p);
                 } catch (ParseFailureException e) {
                     parseFailures++;
                     log.warn("解析失败 {}: {}", p.rel, e.getMessage());
                     // 记录哈希避免每次重试；后续文件修正后哈希变化会重新解析
                     store.upsertFileOnly(new FileRecord(p.rel, "", p.hash, p.size, 0, false, p.mtime));
                 }
+            }
+
+            // v0.7.1：同名符号（相同 symbol_key 来自不同文件）检测（单仓库 / 无清单时沿用）。
+            // v0.7.3：配置了 workspace 清单时改用 SymbolScoper 的跨仓冲突（同时做命名空间隔离）。
+            Map<String, String> symbolOwner = new HashMap<>();
+            for (Symbol dbSym : store.allSymbols()) {
+                symbolOwner.putIfAbsent(SymbolScoper.stripScope(dbSym.key()), dbSym.filePath());
+            }
+            Map<String, java.util.Set<String>> legacyConflictFiles = new LinkedHashMap<>();
+            for (ParsedFile pf : parsed) {
+                for (Symbol sym : pf.symbols()) {
+                    String base = SymbolScoper.stripScope(sym.key());
+                    String prev = symbolOwner.putIfAbsent(base, pf.path());
+                    if (prev != null && !prev.equals(pf.path())) {
+                        java.util.Set<String> owners = legacyConflictFiles.computeIfAbsent(base, k -> new LinkedHashSet<>());
+                        owners.add(prev);
+                        owners.add(pf.path());
+                    }
+                }
+            }
+
+            // v0.7.3：跨仓冲突隔离决策（必须在写符号前确定：隔离后的 key 决定 symbols 主键与边端点）
+            Set<String> changedRels = new HashSet<>();
+            for (Pending p : changed) {
+                changedRels.add(p.rel);
+            }
+            List<Symbol> unchangedSymbols = new ArrayList<>();
+            for (Symbol s : store.allSymbols()) {
+                if (!changedRels.contains(s.filePath())) {
+                    unchangedSymbols.add(s);
+                }
+            }
+            SymbolScoper scoper = SymbolScoper.build(wsManifest, unchangedSymbols, parsed);
+            String newScopeSig = scoper.signature();
+            String storedScopeSig = store.getMeta(Workspace.META_SCOPE_SIG).orElse(null);
+            if (!full && !java.util.Objects.equals(storedScopeSig, newScopeSig)) {
+                // 冲突集合 / 隔离分配变化（新增或消除冲突、清单增删仓库等）：增量无法安全重写已有符号 key，交给外层全量重建
+                return new Attempt(null, true);
+            }
+
+            // 写入文件与符号（隔离后的符号 key）；注解 symbol_key 同步改写
+            for (ParsedFile pf : parsed) {
+                Pending p = pendingByRel.get(pf.path());
+                String repo = scoper.active() ? scoper.repoOfFile(pf.path()) : null;
+                int lines = Text.countLines(Text.read(p.path));
+                List<Symbol> syms = scoper.active() ? scoper.scopeSymbols(pf.symbols(), repo) : pf.symbols();
+                store.replaceFileAndSymbols(
+                        new FileRecord(p.rel, pf.packageName(), p.hash, p.size, lines, pf.testFile(), p.mtime), syms);
+                List<com.codegraph.model.AnnotationRecord> anns = scoper.active()
+                        ? scoper.scopeAnnotations(pf.annotations(), repo) : pf.annotations();
+                store.replaceAnnotations(p.rel, anns);
             }
 
             // 全量符号索引（DB 中全部 + 新增），以及已有 EXTENDS 关系
@@ -228,22 +339,8 @@ public final class ProjectIndexer {
             ResolverMode callMode = precise == null ? effectiveMode
                     : (effectiveMode == ResolverMode.SCIP ? ResolverMode.SOLVER : ResolverMode.AUTO);
 
-            // 第一遍：类型级边（继承关系要先进入索引，后续调用才能沿父类链解析）
-            Map<ParsedFile, List<Edge>> typeEdgesByFile = new LinkedHashMap<>();
-            Map<ParsedFile, List<UnresolvedRef>> unresolvedByFile = new LinkedHashMap<>();
-            for (ParsedFile pf : parsed) {
-                List<UnresolvedRef> unresolved = new ArrayList<>();
-                List<Edge> typeEdges = CallResolver.resolveTypeEdges(pf, index, unresolved);
-                for (Edge e : typeEdges) {
-                    if (e.kind() == EdgeKind.EXTENDS) {
-                        index.addSuper(e.srcKey(), e.dstKey());
-                    }
-                }
-                typeEdgesByFile.put(pf, typeEdges);
-                unresolvedByFile.put(pf, unresolved);
-            }
-
-            // 精确层批量预解析（JDT 用 createASTs 一次建环境，比逐文件新建 parser 省去重复的 classpath 初始化）
+            // 精确层批量预解析（JDT 用 createASTs 一次建环境，比逐文件新建 parser 省去重复的 classpath 初始化）；
+            // 必须在第一遍类型边之前：M-10 需要 JDT 的类型继承事实来生成 EXTENDS/IMPLEMENTS 精确边
             if (precise != null) {
                 List<String> rels = new ArrayList<>(parsed.size());
                 for (ParsedFile pf : parsed) {
@@ -252,13 +349,126 @@ public final class ProjectIndexer {
                 precise.prepare(rels);
             }
 
+            // 第一遍：类型级边（继承关系要先进入索引，后续调用才能沿父类链解析）
+            Map<ParsedFile, List<Edge>> typeEdgesByFile = new LinkedHashMap<>();
+            Map<ParsedFile, List<UnresolvedRef>> unresolvedByFile = new LinkedHashMap<>();
+            List<GraphStore.ExternalRef> externalRefs = new ArrayList<>();
+            JdtResolver jdtTypeResolver = precise instanceof JdtResolver jdt ? jdt : null;
+            for (ParsedFile pf : parsed) {
+                store.deleteExternalTypesForFile(pf.path());
+                String repo = scoper.active() ? scoper.repoOfFile(pf.path()) : null;
+                List<Edge> typeEdges = new ArrayList<>();
+                List<GraphStore.ExternalRef> fileExternals = new ArrayList<>();
+                Set<String> jdtOwners = new HashSet<>();
+                if (jdtTypeResolver != null) {
+                    // M-10：JDT 类型绑定接管类型声明的父类/父接口（仓库内→EXACT 边；仓库外→external_types 记 FQN）
+                    for (JdtResolver.TypeFact tf : jdtTypeResolver.typeFacts(pf.path())) {
+                        Symbol ownerSym = index.get(tf.ownerFqn());
+                        if (ownerSym == null || !ownerSym.isType()) {
+                            continue;
+                        }
+                        jdtOwners.add(tf.ownerFqn());
+                        for (JdtResolver.ParentRef pr : tf.parents()) {
+                            EdgeKind ek = "EXTENDS".equals(pr.kind()) ? EdgeKind.EXTENDS : EdgeKind.IMPLEMENTS;
+                            Symbol tgt = index.get(pr.fqn());
+                            if (tgt != null && tgt.isType()) {
+                                if (tgt.key().equals(tf.ownerFqn())
+                                        || tgt.key().startsWith(tf.ownerFqn() + ".")
+                                        || tf.ownerFqn().startsWith(tgt.key() + ".")) {
+                                    continue;
+                                }
+                                typeEdges.add(new Edge(tf.ownerFqn(), tgt.key(), ek, tf.line(), 1.0, pf.path(),
+                                        EdgeTier.EXACT, Edge.RESOLVER_JDT));
+                            } else {
+                                fileExternals.add(new GraphStore.ExternalRef(tf.ownerFqn(), pr.fqn(), ek.name(), pf.path(), tf.line()));
+                            }
+                        }
+                    }
+                }
+                // v0.8.0：JDT 完整接管（无 Solver）时，继承/类型引用都由 JDT 绑定事实给出
+                boolean jdtTakesTypeRefs = jdtTypeResolver != null && jdtTakeover;
+                if (!jdtTakesTypeRefs) {
+                    // 未被 JDT 接管的 owner：沿用 TypeRef 外部父类型记录（简单名/FQN 原样）
+                    for (ParsedFile.TypeRef tr : pf.typeRefs()) {
+                        if (tr.kind() == EdgeKind.REFERENCES_TYPE || jdtOwners.contains(tr.ownerKey())) {
+                            continue;
+                        }
+                        if (index.resolveType(tr.targetSimpleName(), pf.packageName(), pf.imports()).isEmpty()) {
+                            String fqn = tr.targetSimpleName();
+                            if (fqn != null && !fqn.isBlank()) {
+                                fileExternals.add(new GraphStore.ExternalRef(tr.ownerKey(), fqn, tr.kind().name(), pf.path(), tr.line()));
+                            }
+                        }
+                    }
+                }
+                List<UnresolvedRef> unresolved = new ArrayList<>();
+                if (jdtTakesTypeRefs) {
+                    List<JdtResolver.RefFact> refFacts = jdtTypeResolver.refFacts(pf.path());
+                    boolean hasFacts = !jdtTypeResolver.typeFacts(pf.path()).isEmpty() || !refFacts.isEmpty();
+                    if (hasFacts) {
+                        Set<String> seenRef = new HashSet<>();
+                        for (JdtResolver.RefFact rf : refFacts) {
+                            Symbol ownerSym = index.get(rf.ownerFqn());
+                            if (ownerSym == null || !ownerSym.isType()) {
+                                continue;
+                            }
+                            if (!seenRef.add(rf.ownerFqn() + "->" + rf.targetFqn())) {
+                                continue;
+                            }
+                            Symbol tgt = index.get(rf.targetFqn());
+                            if (tgt == null || !tgt.isType()) {
+                                // 外部类型（JDK / 三方库）：不建边、不记缺口（与 Solver 口径一致）
+                                continue;
+                            }
+                            if (tgt.key().equals(rf.ownerFqn())
+                                    || tgt.key().startsWith(rf.ownerFqn() + ".")
+                                    || rf.ownerFqn().startsWith(tgt.key() + ".")) {
+                                continue;
+                            }
+                            typeEdges.add(new Edge(rf.ownerFqn(), tgt.key(), EdgeKind.REFERENCES_TYPE, rf.line(), 1.0,
+                                    pf.path(), EdgeTier.EXACT, Edge.RESOLVER_JDT));
+                        }
+                    } else {
+                        // JDT 对该文件无事实（绑定/解析失败，常见于外部依赖缺失的演示模块）：退回 AST 简单名解析（INFERRED），
+                        // 不记 TYPE_NOT_IN_GRAPH（避免简单名噪声；与旧版精确层对外部类型静默的口径一致）
+                        typeEdges.addAll(CallResolver.resolveTypeEdges(pf, index, null, null));
+                    }
+                } else {
+                    typeEdges.addAll(CallResolver.resolveTypeEdges(pf, index, unresolved, jdtOwners.isEmpty() ? null : jdtOwners));
+                }
+                for (Edge e : typeEdges) {
+                    if (e.kind() == EdgeKind.EXTENDS) {
+                        index.addSuper(e.srcKey(), e.dstKey());
+                    }
+                }
+                // v0.7.3：边/外部父类型/未解析引用按文件所属仓库做隔离改写（raw 解析 → 落库前统一改写）
+                if (scoper.active()) {
+                    typeEdges = scoper.scopeEdges(typeEdges, repo);
+                    unresolved = scoper.scopeUnresolved(unresolved, repo);
+                    fileExternals = scoper.scopeExternals(fileExternals, repo);
+                }
+                externalRefs.addAll(fileExternals);
+                typeEdgesByFile.put(pf, typeEdges);
+                unresolvedByFile.put(pf, unresolved);
+            }
+
             // 第二遍：调用边 + 分发边（P1-2）+ 未解析引用
             int edgesWritten = 0;
             for (ParsedFile pf : parsed) {
+                String repo = scoper.active() ? scoper.repoOfFile(pf.path()) : null;
                 List<Edge> all = new ArrayList<>(typeEdgesByFile.getOrDefault(pf, List.of()));
                 List<UnresolvedRef> unresolved = unresolvedByFile.computeIfAbsent(pf, k -> new ArrayList<>());
-                all.addAll(CallResolver.resolveCalls(pf, index, unresolved, callMode, precise));
-                all.addAll(CallResolver.resolveDispatchEdges(pf, index));
+                List<Edge> callEdges = new ArrayList<>(CallResolver.resolveCalls(pf, index, unresolved, callMode, precise));
+                callEdges.addAll(CallResolver.resolveDispatchEdges(pf, index));
+                if (jdtTakeover && jdtTypeResolver != null) {
+                    // v0.8.0：无 Solver 时由 JDT 覆写事实生成 DISPATCHES_TO（EXACT/jdt）；结构级兜底稍后按唯一索引去重
+                    callEdges.addAll(jdtDispatchEdges(jdtTypeResolver.overrideFacts(pf.path()), pf.path(), index));
+                }
+                if (scoper.active()) {
+                    callEdges = scoper.scopeEdges(callEdges, repo);
+                    unresolved = scoper.scopeUnresolved(unresolved, repo);
+                }
+                all.addAll(callEdges);
                 store.insertEdges(all);
                 store.replaceUnresolvedRefs(pf.path(), unresolved);
                 edgesWritten += all.size();
@@ -274,6 +484,8 @@ public final class ProjectIndexer {
             int pruned = store.pruneDanglingEdges();
             store.pruneDanglingUnresolved();
             store.pruneDanglingCoverage();
+            store.pruneDanglingExternalTypes();
+            store.insertExternalTypes(externalRefs);
             store.setMeta(META_REPO_ROOT, root.toString().replace('\\', '/'));
             store.setMeta(META_INDEXED_AT, OffsetDateTime.now().truncatedTo(ChronoUnit.SECONDS)
                     .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
@@ -281,6 +493,76 @@ public final class ProjectIndexer {
             store.setMeta(META_SCHEMA_VERSION, Schema.SCHEMA_VERSION);
             store.setMeta(META_RESOLVER_MODE, effectiveMode.id());
             writeGitMeta(store, root);
+            // v0.6.0：刷新检索产物（FTS5 符号索引 + Javadoc/Markdown/ADR 文档节点）
+            store.rebuildSymbolFts();
+            store.rebuildDocuments(root);
+
+            // v0.7.1/v0.7.2：多仓 workspace 清单（仓库/排除模式）与同名符号（跨仓 FQN）冲突检测
+            if (wsManifest != null) {
+                store.setMeta(Workspace.META_MANIFEST, "true");
+                store.setMeta(Workspace.META_REPOS, Workspace.reposJson(wsManifest.repos()));
+                if (!wsManifest.excludes().isEmpty()) {
+                    store.setMeta(Workspace.META_EXCLUDES, Workspace.excludesJson(wsManifest.excludes()));
+                } else {
+                    store.deleteMeta(Workspace.META_EXCLUDES);
+                }
+            } else {
+                store.deleteMeta(Workspace.META_MANIFEST);
+                store.deleteMeta(Workspace.META_REPOS);
+                store.deleteMeta(Workspace.META_EXCLUDES);
+            }
+            // v0.7.3：隔离决策元数据（供 stats / workspace status / doctor 展示）
+            if (scoper.active()) {
+                store.setMeta(Workspace.META_SCOPE, scoper.entriesJson());
+                store.setMeta(Workspace.META_SCOPE_SIG, scoper.signature());
+            } else {
+                store.deleteMeta(Workspace.META_SCOPE);
+                store.deleteMeta(Workspace.META_SCOPE_SIG);
+            }
+            // 冲突元数据：清单模式下用 scoper 的跨仓冲突（附 canonical/scoped 分配），否则沿用同名文件检测
+            List<Object> conflictList = new ArrayList<>();
+            int conflicts;
+            if (wsManifest != null && !wsManifest.repos().isEmpty()) {
+                List<SymbolScoper.Conflict> cs = scoper.conflicts();
+                conflicts = cs.size();
+                for (SymbolScoper.Conflict c : cs) {
+                    if (conflictList.size() >= 50) {
+                        break;
+                    }
+                    Map<String, Object> item = new LinkedHashMap<>();
+                    item.put("key", c.key());
+                    item.put("files", c.files());
+                    item.put("canonicalRepo", c.canonicalRepo());
+                    item.put("isolated", !c.scoped().isEmpty());
+                    List<Object> scopedItems = new ArrayList<>();
+                    for (Map.Entry<String, String> se : c.scoped().entrySet()) {
+                        scopedItems.add(Json.obj("repo", se.getKey(), "key", se.getValue()));
+                    }
+                    item.put("scoped", scopedItems);
+                    conflictList.add(item);
+                }
+            } else {
+                conflicts = legacyConflictFiles.size();
+                for (Map.Entry<String, java.util.Set<String>> en : legacyConflictFiles.entrySet()) {
+                    if (conflictList.size() >= 50) {
+                        break;
+                    }
+                    conflictList.add(Json.obj("key", en.getKey(), "files", new ArrayList<>(en.getValue())));
+                }
+            }
+            if (conflicts > 0) {
+                store.setMeta(Workspace.META_CONFLICT_COUNT, String.valueOf(conflicts));
+                store.setMeta(Workspace.META_CONFLICTS, Json.compact(conflictList));
+                if (scoper.active()) {
+                    log.warn("检测到 {} 个跨仓同名符号（相同 FQN 来自多个仓库）；已按仓库命名空间隔离（非首个仓库加 <repo>:: 前缀，共 {} 个隔离符号），详见 stats.workspace",
+                            conflicts, scoper.scopedEntries().size());
+                } else {
+                    log.warn("检测到 {} 个同名符号（相同 FQN 来自多个文件，多仓场景为跨仓冲突）；图谱以最后写入的声明为准，详见 stats.workspace.conflicts", conflicts);
+                }
+            } else {
+                store.deleteMeta(Workspace.META_CONFLICT_COUNT);
+                store.deleteMeta(Workspace.META_CONFLICTS);
+            }
 
             GraphStore.Stats stats = store.stats();
             if (precise != null) {
@@ -291,7 +573,7 @@ public final class ProjectIndexer {
                     log.debug("精确解析器关闭异常（忽略）: {}", e.toString());
                 }
             }
-            return new IndexResult(
+            return new Attempt(new IndexResult(
                     root.toString().replace('\\', '/'),
                     dbFile.toString().replace('\\', '/'),
                     files.size(),
@@ -306,13 +588,51 @@ public final class ProjectIndexer {
                     stats.unresolvedRefs(),
                     System.currentTimeMillis() - t0,
                     effectiveMode.id(),
-                    preciseInfo);
+                    preciseInfo), false);
         }
     }
 
+    /**
+     * v0.8.0：把 JDT 覆写事实映射为 DISPATCHES_TO 边（EXACT/jdt）。两端符号必须都在图谱内；
+     * line 取实现方法声明的起始行（与结构级兜底边一致，便于唯一索引去重）。
+     */
+    private static List<Edge> jdtDispatchEdges(List<JdtResolver.OverrideFact> facts, String file, SymbolIndex index) {
+        if (facts == null || facts.isEmpty()) {
+            return List.of();
+        }
+        List<Edge> out = new ArrayList<>();
+        for (JdtResolver.OverrideFact f : facts) {
+            Symbol implType = index.get(f.ownerFqn());
+            Symbol ancType = index.get(f.ancestorOwnerFqn());
+            if (implType == null || !implType.isType() || ancType == null || !ancType.isType()) {
+                continue;
+            }
+            Symbol impl = findMethodByParams(index, f.ownerFqn(), f.name(), f.paramSimple());
+            Symbol anc = findMethodByParams(index, f.ancestorOwnerFqn(), f.ancestorName(), f.ancestorParamSimple());
+            if (impl == null || anc == null || impl.key().equals(anc.key())) {
+                continue;
+            }
+            out.add(new Edge(anc.key(), impl.key(), EdgeKind.DISPATCHES_TO, impl.startLine(), 1.0, file,
+                    EdgeTier.EXACT, Edge.RESOLVER_JDT));
+        }
+        return out;
+    }
+
+    private static Symbol findMethodByParams(SymbolIndex index, String owner, String name, List<String> params) {
+        List<Symbol> cands = index.methodsOf(owner, name);
+        if (cands == null || cands.isEmpty()) {
+            return null;
+        }
+        for (Symbol s : cands) {
+            if (TypeNames.paramTypes(s.key()).equals(params)) {
+                return s;
+            }
+        }
+        return cands.size() == 1 ? cands.get(0) : null;
+    }
+
     /** 结构级分发边：同方法名 + 同参数签名 key + 类型层级（EXTENDS/IMPLEMENTS 的传递闭包）。 */
-    private static int writeStructuralDispatchEdges(GraphStore store) {
-        List<Symbol> all = store.allSymbols();
+    private static int writeStructuralDispatchEdges(GraphStore store) {        List<Symbol> all = store.allSymbols();
         Map<String, Set<String>> parents = new LinkedHashMap<>();
         for (EdgeKind k : List.of(EdgeKind.EXTENDS, EdgeKind.IMPLEMENTS)) {
             for (Edge e : store.edgesByKind(k)) {

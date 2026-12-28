@@ -50,7 +50,11 @@ class BenchTest {
     @Test
     void runsAllToolsAndReportsLatencyBytesAndTokens() throws Exception {
         Map<String, Object> res = Bench.run(db, tasks, 3, 4000, false);
-        assertEquals("0.5.2", res.get("version"));
+        assertEquals("0.8.1", res.get("version"));
+        Map<String, Object> mem = (Map<String, Object>) res.get("memory");
+        assertNotNull(mem, "应包含 memory 块");
+        assertTrue(((Number) mem.get("peakHeapUsedBytes")).longValue() > 0);
+        assertTrue(mem.containsKey("gcCount") && mem.containsKey("gcTimeMs"));
         assertEquals(Boolean.FALSE, res.get("compact"));
         assertEquals(3, ((Number) res.get("runs")).intValue());
         assertEquals(1, ((Number) res.get("warmup")).intValue());

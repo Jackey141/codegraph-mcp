@@ -8,6 +8,9 @@ import com.codegraph.graph.GraphStore;
 import com.codegraph.util.Json;
 import com.codegraph.util.MiniJson;
 
+import java.lang.management.GarbageCollectorMXBean;
+import java.lang.management.ManagementFactory;
+import java.lang.management.MemoryMXBean;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -34,7 +37,7 @@ import java.util.function.Supplier;
  */
 public final class Bench {
 
-    public static final String VERSION = "0.5.2";
+    public static final String VERSION = "0.8.1";
     private static final int MIN_RUNS = 1;
     private static final int MAX_RUNS = 200;
 
@@ -48,6 +51,9 @@ public final class Bench {
         if (!Files.isRegularFile(db)) {
             throw new IllegalArgumentException("图谱库不存在: " + db);
         }
+        long gcCount0 = totalGcCount();
+        long gcTime0 = totalGcTime();
+        long peakHeap = heapUsed();
         try (Database d = Database.open(db)) {
             GraphStore store = new GraphStore(d);
             String dbDisplay = db.toString().replace('\\', '/');
@@ -75,15 +81,25 @@ public final class Bench {
             List<Object> results = new ArrayList<>();
             long totalBytes = 0;
             double totalP50 = 0;
+            long taskPeak = 0;
             for (Task t : tasks) {
                 Map<String, Object> r = runTask(t, svc, ccs, fm, n, maxTokens, compact);
                 results.add(r);
                 totalBytes += ((Number) r.get("bytes")).longValue();
                 totalP50 += ((Number) r.get("p50Ms")).doubleValue();
+                if (r.get("peakHeapUsedBytes") instanceof Number p) {
+                    taskPeak = Math.max(taskPeak, p.longValue());
+                }
             }
             out.put("tasks", results);
             out.put("total", Json.obj("tasks", tasks.size(), "bytes", totalBytes, "estTokens", (totalBytes + 2) / 3,
                     "sumP50Ms", round2(totalP50)));
+            out.put("memory", Json.obj(
+                    "peakHeapUsedBytes", Math.max(peakHeap, taskPeak),
+                    "maxHeapBytes", Runtime.getRuntime().maxMemory(),
+                    "gcCount", totalGcCount() - gcCount0,
+                    "gcTimeMs", totalGcTime() - gcTime0,
+                    "note", "JVM 进程内采样：峰值堆为每次查询后 used 堆最大值（非 OS RSS）；gcCount/gcTimeMs 为全部 GarbageCollectorMXBean 的增量"));
             return out;
         }
     }
@@ -97,12 +113,14 @@ public final class Bench {
 
         long[] samples = new long[runs];
         int bytes = warmBytes.length;
+        long peakHeap = heapUsed();
         for (int i = 0; i < runs; i++) {
             long t0 = System.nanoTime();
             Map<String, Object> res = call.get();
             long t1 = System.nanoTime();
             samples[i] = (t1 - t0) / 1000L; // 微秒，避免毫秒取整为 0
             bytes = Json.compact(res).getBytes(StandardCharsets.UTF_8).length;
+            peakHeap = Math.max(peakHeap, heapUsed());
         }
         Arrays.sort(samples);
         double avgUs = 0;
@@ -121,6 +139,7 @@ public final class Bench {
         r.put("avgMs", round2(avgUs / 1000.0));
         r.put("bytes", bytes);
         r.put("estTokens", (bytes + 2) / 3);
+        r.put("peakHeapUsedBytes", peakHeap);
         Object budget = warm.get("budget");
         if (budget instanceof Map<?, ?> bm && bm.get("truncated") != null) {
             r.put("truncated", bm.get("truncated"));
@@ -260,6 +279,31 @@ public final class Bench {
         int rank = (int) Math.ceil(p / 100.0 * sorted.length);
         int idx = Math.max(0, Math.min(sorted.length - 1, rank - 1));
         return sorted[idx];
+    }
+
+    private static long heapUsed() {
+        MemoryMXBean m = ManagementFactory.getMemoryMXBean();
+        return m.getHeapMemoryUsage().getUsed();
+    }
+
+    private static long totalGcCount() {
+        long n = 0;
+        for (GarbageCollectorMXBean g : ManagementFactory.getGarbageCollectorMXBeans()) {
+            if (g.getCollectionCount() > 0) {
+                n += g.getCollectionCount();
+            }
+        }
+        return n;
+    }
+
+    private static long totalGcTime() {
+        long n = 0;
+        for (GarbageCollectorMXBean g : ManagementFactory.getGarbageCollectorMXBeans()) {
+            if (g.getCollectionTime() > 0) {
+                n += g.getCollectionTime();
+            }
+        }
+        return n;
     }
 
     static double round2(double v) {

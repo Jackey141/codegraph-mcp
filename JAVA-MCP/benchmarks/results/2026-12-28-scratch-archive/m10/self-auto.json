@@ -1,0 +1,16 @@
+{
+  "repoRoot": "F:/WWProJect/JAVA-MCP",
+  "dbPath": "F:/WWProJect/临时产物/scratch/m10/self-auto.db",
+  "filesScanned": 104,
+  "filesIndexed": 104,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 2235,
+  "edges": 6173,
+  "edgesWritten": 6373,
+  "edgesPruned": 0,
+  "unresolvedRefs": 57,
+  "durationMs": 13186,
+  "resolverMode": "auto"
+}

@@ -1,0 +1,15 @@
+{
+  "_comment": "MCP 客户端配置示例（stdio）。推荐自动生成：在目标仓库执行 codegraph install --repo <仓库> --write-rules（默认只写仓库内 .mcp.json，不触碰全局个人目录；支持 --client cursor/vscode 或 --dry-run 预览）。也可手动把 mcpServers.codegraph 复制到客户端配置：--db 指向已索引图谱库（先 codegraph index <仓库>）。",
+  "mcpServers": {
+    "codegraph": {
+      "command": "F:/WWProJect/临时产物/tools/jdk-21.0.13.1+2/bin/java.exe",
+      "args": [
+        "-jar",
+        "F:/WWProJect/JAVA-MCP/target/codegraph-mcp.jar",
+        "mcp",
+        "--db",
+        "F:/WWProJect/JAVA-MCP/fixtures/shop/.codegraph/graph.db"
+      ]
+    }
+  }
+}

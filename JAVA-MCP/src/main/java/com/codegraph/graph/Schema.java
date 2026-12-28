@@ -10,6 +10,8 @@ package com.codegraph.graph;
  * <p>v3 增补：symbols.complexity / symbols.origin（P1-3/P1-4）、annotations 表（框架注解语义）、
  * modules / module_deps 表（Maven/Gradle 构建模型）。
  * <p>v4 增补：coverage_methods 表（P2 JaCoCo 方法级覆盖，按符号 key + 测试标签存储；聚合行 test_label=''）。
+ * <p>v5 增补（v0.6.0）：symbols_fts（FTS5 符号检索，含 javadoc）、documents + documents_fts（Javadoc / Markdown / ADR 文档节点）、
+ * external_types（classpath 外的父类型/父接口，供外部继承链与框架识别）。
  */
 public final class Schema {
 
@@ -114,6 +116,45 @@ public final class Schema {
             )
             """,
             """
+            CREATE VIRTUAL TABLE IF NOT EXISTS symbols_fts USING fts5(
+              symbol_key UNINDEXED,
+              name,
+              qualified_name,
+              signature,
+              javadoc,
+              tokenize='unicode61'
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS documents (
+              doc_key    TEXT PRIMARY KEY,
+              kind       TEXT NOT NULL,
+              title      TEXT,
+              file_path  TEXT,
+              line       INTEGER NOT NULL DEFAULT 0,
+              symbol_key TEXT,
+              content    TEXT
+            )
+            """,
+            """
+            CREATE VIRTUAL TABLE IF NOT EXISTS documents_fts USING fts5(
+              doc_key UNINDEXED,
+              title,
+              content,
+              tokenize='unicode61'
+            )
+            """,
+            """
+            CREATE TABLE IF NOT EXISTS external_types (
+              child_key  TEXT NOT NULL,
+              parent_fqn TEXT NOT NULL,
+              edge_kind  TEXT NOT NULL,
+              file_path  TEXT,
+              line       INTEGER NOT NULL DEFAULT 0,
+              UNIQUE(child_key, parent_fqn, edge_kind)
+            )
+            """,
+            """
             CREATE TABLE IF NOT EXISTS coverage_methods (
               symbol_key     TEXT NOT NULL,
               class_name     TEXT NOT NULL,
@@ -163,5 +204,5 @@ public final class Schema {
             {"symbols", "origin", "TEXT"}
     };
 
-    public static final String SCHEMA_VERSION = "4";
+    public static final String SCHEMA_VERSION = "5";
 }

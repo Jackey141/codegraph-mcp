@@ -1,0 +1,184 @@
+{
+  "schema": "codegraph-bench/1",
+  "generatedAt": "2026-12-26T12:45:45Z",
+  "name": "p3-shop",
+  "tool": {
+    "version": "0.5.0",
+    "jar": "F:/WWProJect/JAVA-MCP/target/codegraph-mcp.jar"
+  },
+  "environment": {
+    "os": "Windows-11-10.0.26100-SP0",
+    "python": "3.13.14",
+    "java": "openjdk version \"21.0.13.1\" 2026-11-17 LTS",
+    "cpuCount": 32
+  },
+  "repo": {
+    "name": "p3-shop",
+    "path": "F:/WWProJect/JAVA-MCP/fixtures/shop",
+    "gitCommit": null,
+    "gitDirty": null
+  },
+  "index": {
+    "rebuilt": true,
+    "resolverMode": "auto",
+    "durationMs": 658,
+    "wallMs": 796.9,
+    "filesScanned": 10,
+    "filesIndexed": 10,
+    "parseFailures": 0,
+    "symbols": 44,
+    "edges": 53,
+    "unresolvedRefs": 2
+  },
+  "db": {
+    "path": "F:/WWProJect/JAVA-MCP/fixtures/shop/.codegraph/graph.db",
+    "bytes": 180224
+  },
+  "tasksFile": "F:/WWProJect/JAVA-MCP/benchmarks/tasks/shop.json",
+  "benchWallMs": 594.9,
+  "bench": {
+    "version": "0.5.0",
+    "db": "F:/WWProJect/JAVA-MCP/fixtures/shop/.codegraph/graph.db",
+    "dbBytes": 180224,
+    "repoRoot": "F:/WWProJect/JAVA-MCP/fixtures/shop",
+    "journalMode": "wal",
+    "graph": {
+      "files": 10,
+      "symbols": 44,
+      "edges": 53,
+      "edgesByTier": {
+        "EXACT": 53
+      },
+      "edgesByResolver": {
+        "symbol-solver": 53
+      },
+      "resolverMode": "auto",
+      "unresolvedRefs": 2
+    },
+    "runs": 7,
+    "warmup": 1,
+    "tokenMethod": "bytes/3 (与 TokenBudget 同口径的估算，非精确 tokenizer)",
+    "maxTokens": 4000,
+    "compact": false,
+    "tasksFile": "F:/WWProJect/JAVA-MCP/benchmarks/tasks/shop.json",
+    "tasks": [
+      {
+        "name": "explore: placeOrder (auto, limit 5)",
+        "tool": "explore",
+        "runs": 7,
+        "p50Ms": 4.8,
+        "p95Ms": 6.04,
+        "minMs": 4.21,
+        "maxMs": 6.04,
+        "avgMs": 4.86,
+        "bytes": 8269,
+        "estTokens": 2757,
+        "truncated": false,
+        "mode": "auto"
+      },
+      {
+        "name": "explore: com.acme.shop.service (area)",
+        "tool": "explore",
+        "runs": 7,
+        "p50Ms": 7.95,
+        "p95Ms": 12.87,
+        "minMs": 6.45,
+        "maxMs": 12.87,
+        "avgMs": 8.92,
+        "bytes": 11203,
+        "estTokens": 3735,
+        "truncated": true,
+        "mode": "area"
+      },
+      {
+        "name": "callers: OrderService#placeOrder (depth 2)",
+        "tool": "callers",
+        "runs": 7,
+        "p50Ms": 0.9,
+        "p95Ms": 1.94,
+        "minMs": 0.8,
+        "maxMs": 1.94,
+        "avgMs": 1.05,
+        "bytes": 2490,
+        "estTokens": 830,
+        "truncated": false
+      },
+      {
+        "name": "impact: PricingCalculator#calculate (depth 3)",
+        "tool": "impact",
+        "runs": 7,
+        "p50Ms": 0.84,
+        "p95Ms": 0.89,
+        "minMs": 0.79,
+        "maxMs": 0.89,
+        "avgMs": 0.84,
+        "bytes": 3155,
+        "estTokens": 1052,
+        "truncated": false
+      },
+      {
+        "name": "affected-tests: PricingCalculator#calculate (depth 4)",
+        "tool": "affected-tests",
+        "runs": 7,
+        "p50Ms": 0.91,
+        "p95Ms": 1.13,
+        "minMs": 0.89,
+        "maxMs": 1.13,
+        "avgMs": 0.98,
+        "bytes": 2652,
+        "estTokens": 884,
+        "truncated": false
+      },
+      {
+        "name": "change-context: PricingCalculator.java (compact)",
+        "tool": "change-context",
+        "runs": 7,
+        "p50Ms": 1.49,
+        "p95Ms": 1.57,
+        "minMs": 1.2,
+        "maxMs": 1.57,
+        "avgMs": 1.42,
+        "bytes": 4869,
+        "estTokens": 1623,
+        "truncated": false,
+        "mode": "files"
+      },
+      {
+        "name": "index-status",
+        "tool": "index-status",
+        "runs": 7,
+        "p50Ms": 3.48,
+        "p95Ms": 4.08,
+        "minMs": 3.2,
+        "maxMs": 4.08,
+        "avgMs": 3.56,
+        "bytes": 661,
+        "estTokens": 221
+      },
+      {
+        "name": "stats",
+        "tool": "stats",
+        "runs": 7,
+        "p50Ms": 0.21,
+        "p95Ms": 0.25,
+        "minMs": 0.19,
+        "maxMs": 0.25,
+        "avgMs": 0.21,
+        "bytes": 766,
+        "estTokens": 256
+      }
+    ],
+    "total": {
+      "tasks": 8,
+      "bytes": 34065,
+      "estTokens": 11355,
+      "sumP50Ms": 20.58
+    }
+  },
+  "notes": [
+    "延迟为进程内 service 调用耗时（不含 MCP JSON-RPC、JVM 启动与模型推理）",
+    "token 为紧凑 JSON UTF-8 字节数/3 的估算口径，与 TokenBudget 一致，非精确 tokenizer",
+    "每个任务先预热 1 次不计入统计，再执行 runs 次；P50/P95 用最近秩法",
+    "索引耗时为单独一次 index --full 子进程（含 JVM 启动），JSON 内 durationMs 为索引内部耗时"
+  ]
+}

@@ -1,0 +1,710 @@
+{
+ "generatedAt": "2026-12-27T01:39:16+08:00",
+ "endpoint": "https://text.pollinations.ai/openai",
+ "model": "openai-fast",
+ "servedModels": [
+  "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b"
+ ],
+ "mode": "pollinations-keyless",
+ "runs": 1,
+ "arms": [
+  "A",
+  "C",
+  "B"
+ ],
+ "tasks": 8,
+ "armSummary": {
+  "A": {
+   "calls": 8,
+   "ok": 8,
+   "meanRecall": 0.0312,
+   "exactRate": 0.0,
+   "avgContextChars": 2979,
+   "avgPromptTokens": 1053.2,
+   "avgLatencyMs": 4526
+  },
+  "C": {
+   "calls": 8,
+   "ok": 8,
+   "meanRecall": 0.1562,
+   "exactRate": 0.125,
+   "avgContextChars": 2996,
+   "avgPromptTokens": 1079.4,
+   "avgLatencyMs": 6218
+  },
+  "B": {
+   "calls": 8,
+   "ok": 8,
+   "meanRecall": 0.6528,
+   "exactRate": 0.625,
+   "avgContextChars": 756,
+   "avgPromptTokens": 436.6,
+   "avgLatencyMs": 4612
+  }
+ },
+ "results": [
+  {
+   "run": 1,
+   "task": "callers-caesar",
+   "kind": "callers",
+   "arm": "A",
+   "contextChars": 3221,
+   "promptChars": 3367,
+   "answer": "无法确定。上下文中未提供 cn.hutool.core.codec.Caesar 类或 encode 方法的相关信息。",
+   "latencyMs": 1237,
+   "promptTokens": 1118,
+   "completionTokens": 34,
+   "totalTokens": 1152,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.codec.CaesarTest#allOffsetTest()",
+     "cn.hutool.core.codec.CaesarTest#caesarTest()",
+     "cn.hutool.core.codec.CaesarTest#encodeDecodeSymmetryTest()",
+     "cn.hutool.core.codec.CaesarTest#encodeNegativeOffsetTest()",
+     "cn.hutool.core.codec.CaesarTest#mixedTextTest()",
+     "cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()",
+     "cn.hutool.core.codec.CaesarTest#nonLetterTextTest()",
+     "cn.hutool.core.codec.CaesarTest#offsetPeriodTest()",
+     "cn.hutool.core.codec.CaesarTest#roundTripTest()"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "callers-caesar",
+   "kind": "callers",
+   "arm": "B",
+   "contextChars": 1476,
+   "promptChars": 1617,
+   "answer": "cn.hutool.core.codec.Caesar#encode",
+   "latencyMs": 8026,
+   "promptTokens": 753,
+   "completionTokens": 13,
+   "totalTokens": 766,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.codec.CaesarTest#allOffsetTest()",
+     "cn.hutool.core.codec.CaesarTest#caesarTest()",
+     "cn.hutool.core.codec.CaesarTest#encodeDecodeSymmetryTest()",
+     "cn.hutool.core.codec.CaesarTest#encodeNegativeOffsetTest()",
+     "cn.hutool.core.codec.CaesarTest#mixedTextTest()",
+     "cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()",
+     "cn.hutool.core.codec.CaesarTest#nonLetterTextTest()",
+     "cn.hutool.core.codec.CaesarTest#offsetPeriodTest()",
+     "cn.hutool.core.codec.CaesarTest#roundTripTest()"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "callers-urlbuilder-addpath",
+   "kind": "callers",
+   "arm": "A",
+   "contextChars": 1579,
+   "promptChars": 1734,
+   "answer": "cn.hutool.core.net.url.UrlBuilder#addPath(CharSequence)",
+   "latencyMs": 6470,
+   "promptTokens": 717,
+   "completionTokens": 18,
+   "totalTokens": 735,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest()",
+     "cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest2()",
+     "cn.hutool.core.net.UrlBuilderTest#addPathTest()",
+     "cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPath()",
+     "cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPathAndQuery()",
+     "cn.hutool.core.net.UrlBuilderTest#testMultiQueryWithChinese()",
+     "cn.hutool.core.net.UrlBuilderTest#testPathAndQuery()",
+     "cn.hutool.core.net.UrlBuilderTest#testQueryWithChinese()",
+     "cn.hutool.core.net.url.UrlBuilder#appendPath(CharSequence)"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "callers-urlbuilder-addpath",
+   "kind": "callers",
+   "arm": "B",
+   "contextChars": 900,
+   "promptChars": 1049,
+   "answer": "cn.hutool.core.net.url.UrlBuilder#addPath(CharSequence)",
+   "latencyMs": 991,
+   "promptTokens": 502,
+   "completionTokens": 18,
+   "totalTokens": 520,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest()",
+     "cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest2()",
+     "cn.hutool.core.net.UrlBuilderTest#addPathTest()",
+     "cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPath()",
+     "cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPathAndQuery()",
+     "cn.hutool.core.net.UrlBuilderTest#testMultiQueryWithChinese()",
+     "cn.hutool.core.net.UrlBuilderTest#testPathAndQuery()",
+     "cn.hutool.core.net.UrlBuilderTest#testQueryWithChinese()",
+     "cn.hutool.core.net.url.UrlBuilder#appendPath(CharSequence)"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "callers-dateutil-between",
+   "kind": "callers",
+   "arm": "A",
+   "contextChars": 3145,
+   "promptChars": 3301,
+   "answer": "根据提供的上下文，直接调用 `cn.hutool.core.date.DateUtil#between(Date,Date,DateUnit)` 的符号为：\n\n*   `cn.hutool.core.date.DateUtil#between(Date beginDate, Date endDate, DateUnit unit)` (第1517行)",
+   "latencyMs": 5381,
+   "promptTokens": 1145,
+   "completionTokens": 67,
+   "totalTokens": 1212,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.date.DateUtil#betweenDay(Date,Date,boolean)",
+     "cn.hutool.core.date.DateUtil#betweenWeek(Date,Date,boolean)",
+     "cn.hutool.core.date.DateUtil#formatBetween(Date,Date)",
+     "cn.hutool.core.date.DateUtil#formatBetween(Date,Date,Level)",
+     "cn.hutool.core.date.DateUtilTest#betweenTest()",
+     "cn.hutool.core.date.DateUtilTest#betweenTest2()",
+     "cn.hutool.core.date.DateUtilTest#betweenTest3()",
+     "cn.hutool.core.date.DateUtilTest#endOfWeekTest()",
+     "cn.hutool.core.date.DateUtilTest#formatBetweenTest()"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "callers-dateutil-between",
+   "kind": "callers",
+   "arm": "B",
+   "contextChars": 1248,
+   "promptChars": 1399,
+   "answer": "根据提供的上下文，直接调用 `cn.hutool.core.date.DateUtil#between(Date,Date,DateUnit)` 的符号如下：\n\n*   `cn.hutool.core.date.DateUtil#betweenDay(Date,Date,boolean)`\n*   `cn.hutool.core.date.DateUtil#betweenWeek(Date,Date,boolean)`\n\n**说明**：上下文中未直接列出 `DateUnit` 类型的 `between` 方法调用，上述列出的符号为 `betweenDay` 和 `betweenWeek`，它们是基于 `DateUnit` 枚举的具体实现方法。",
+   "latencyMs": 6095,
+   "promptTokens": 640,
+   "completionTokens": 137,
+   "totalTokens": 777,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 2,
+    "total": 9,
+    "recall": 0.2222,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.date.DateUtil#formatBetween(Date,Date)",
+     "cn.hutool.core.date.DateUtil#formatBetween(Date,Date,Level)",
+     "cn.hutool.core.date.DateUtilTest#betweenTest()",
+     "cn.hutool.core.date.DateUtilTest#betweenTest2()",
+     "cn.hutool.core.date.DateUtilTest#betweenTest3()",
+     "cn.hutool.core.date.DateUtilTest#endOfWeekTest()",
+     "cn.hutool.core.date.DateUtilTest#formatBetweenTest()"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "callees-strjoiner-append",
+   "kind": "callees",
+   "arm": "A",
+   "contextChars": 3168,
+   "promptChars": 3319,
+   "answer": "无法确定",
+   "latencyMs": 3234,
+   "promptTokens": 1137,
+   "completionTokens": 5,
+   "totalTokens": 1142,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 2,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.text.CharSequenceUtil#length(CharSequence)",
+     "cn.hutool.core.text.StrJoiner#append(CharSequence,int,int)"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "callees-strjoiner-append",
+   "kind": "callees",
+   "arm": "B",
+   "contextChars": 158,
+   "promptChars": 303,
+   "answer": "- cn.hutool.core.text.CharSequenceUtil#length(CharSequence)\n- cn.hutool.core.text.StrJoiner#append(CharSequence,int,int)",
+   "latencyMs": 6811,
+   "promptTokens": 212,
+   "completionTokens": 35,
+   "totalTokens": 247,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 2,
+    "total": 2,
+    "recall": 1.0,
+    "exact": true,
+    "missing": []
+   }
+  },
+  {
+   "run": 1,
+   "task": "inheritance-generic-annotation",
+   "kind": "inheritance",
+   "arm": "A",
+   "contextChars": 3055,
+   "promptChars": 3208,
+   "answer": "无法确定。",
+   "latencyMs": 5874,
+   "promptTokens": 951,
+   "completionTokens": 6,
+   "totalTokens": 957,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 2,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.annotation.AbstractAnnotationSynthesizer",
+     "cn.hutool.core.annotation.SynthesizedAggregateAnnotation"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "inheritance-generic-annotation",
+   "kind": "inheritance",
+   "arm": "B",
+   "contextChars": 168,
+   "promptChars": 309,
+   "answer": "cn.hutool.core.annotation.AbstractAnnotationSynthesizer, cn.hutool.core.annotation.SynthesizedAggregateAnnotation",
+   "latencyMs": 1992,
+   "promptTokens": 195,
+   "completionTokens": 24,
+   "totalTokens": 219,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 2,
+    "total": 2,
+    "recall": 1.0,
+    "exact": true,
+    "missing": []
+   }
+  },
+  {
+   "run": 1,
+   "task": "detail-annotationutil",
+   "kind": "detail",
+   "arm": "A",
+   "contextChars": 3250,
+   "promptChars": 3442,
+   "answer": "# 方法定位与复杂度分析\n\n## 文件位置\n- **相对路径**：`hutool-core/src/main/java/cn/hutool/core/annotation/AnnotationUtil.java`\n- **起始行**：624\n- **结束行**：646\n\n## 圈复杂度\n- **复杂度**：3\n\n## 方法签名\n```java\npublic static <T extends Annotation> T getSynthesizedAnnotation(AnnotatedElement annotatedEle, Class<T> annotationType)\n```\n\n## 方法功能\n该方法用于从指定的 `AnnotatedElement`（如字段、方法、类）中获取合成注解。它会遍历传入的注解数组，利用 `AbstractAnnotationSynthesizer` 逻辑合成目标注解类型。\n\n---\n\n*以上信息完全基于提供的上下文检索结果。*",
+   "latencyMs": 6022,
+   "promptTokens": 992,
+   "completionTokens": 208,
+   "totalTokens": 1200,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 1,
+    "total": 4,
+    "recall": 0.25,
+    "exact": false,
+    "missing": [
+     "623",
+     "655",
+     "7"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "detail-annotationutil",
+   "kind": "detail",
+   "arm": "B",
+   "contextChars": 372,
+   "promptChars": 558,
+   "answer": "文件相对路径: hutool-core/src/main/java/cn/hutool/core/annotation/AnnotationUtil.java\n起始行: 623\n结束行: 655\n圈复杂度: 7",
+   "latencyMs": 5374,
+   "promptTokens": 280,
+   "completionTokens": 52,
+   "totalTokens": 332,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 4,
+    "total": 4,
+    "recall": 1.0,
+    "exact": true,
+    "missing": []
+   }
+  },
+  {
+   "run": 1,
+   "task": "module-json-util",
+   "kind": "module",
+   "arm": "A",
+   "contextChars": 3195,
+   "promptChars": 3309,
+   "answer": "无法确定。",
+   "latencyMs": 3037,
+   "promptTokens": 1190,
+   "completionTokens": 6,
+   "totalTokens": 1196,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 2,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "hutool-json",
+     "hutool-core"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "module-json-util",
+   "kind": "module",
+   "arm": "B",
+   "contextChars": 202,
+   "promptChars": 310,
+   "answer": "该类位于 `hutool-json` 模块。该模块直接依赖 `hutool-core`。",
+   "latencyMs": 6402,
+   "promptTokens": 215,
+   "completionTokens": 31,
+   "totalTokens": 246,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 2,
+    "total": 2,
+    "recall": 1.0,
+    "exact": true,
+    "missing": []
+   }
+  },
+  {
+   "run": 1,
+   "task": "affected-tests-filetype",
+   "kind": "affected-tests",
+   "arm": "A",
+   "contextChars": 3226,
+   "promptChars": 3374,
+   "answer": "无法确定。",
+   "latencyMs": 4958,
+   "promptTokens": 1176,
+   "completionTokens": 6,
+   "totalTokens": 1182,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 11,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.img.ImgTest#scaleTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#fileTypeUtilTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#emptyTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#docTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#ofdTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#inputStreamAndFilenameTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#issueI6MACITest()",
+     "cn.hutool.core.io.FileTypeUtilTest#getTypeFromInputStream()",
+     "cn.hutool.core.io.FileTypeUtilTest#webpTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#issue3024Test()",
+     "cn.hutool.core.img.ImgUtilTest#backgroundRemovalTest()"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "affected-tests-filetype",
+   "kind": "affected-tests",
+   "arm": "B",
+   "contextChars": 1528,
+   "promptChars": 1671,
+   "answer": "以下测试方法受影响：\n\n- cn.hutool.core.img.ImgTest#scaleTest()\n- cn.hutool.core.io.FileTypeUtilTest#fileTypeUtilTest()\n- cn.hutool.core.io.FileTypeUtilTest#emptyTest()\n- cn.hutool.core.io.FileTypeUtilTest#docTest()\n- cn.hutool.core.io.FileTypeUtilTest#ofdTest()\n- cn.hutool.core.io.FileTypeUtilTest#inputStreamAndFilenameTest()\n- cn.hutool.core.io.FileTypeUtilTest#issueI6MACITest()\n- cn.hutool.core.io.FileTypeUtilTest#getTypeFromInputStream()\n- cn.hutool.core.io.FileTypeUtilTest#webpTest()\n- cn.hutool.core.io.FileTypeUtilTest#issue3024Test()\n- cn.hutool.core.img.ImgUtilTest#backgroundRemovalTest()",
+   "latencyMs": 1208,
+   "promptTokens": 696,
+   "completionTokens": 191,
+   "totalTokens": 887,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 11,
+    "total": 11,
+    "recall": 1.0,
+    "exact": true,
+    "missing": []
+   }
+  },
+  {
+   "run": 1,
+   "task": "callers-caesar",
+   "kind": "callers",
+   "arm": "C",
+   "contextChars": 3220,
+   "promptChars": 3379,
+   "answer": "Caesar.encode(String, int)",
+   "latencyMs": 8725,
+   "promptTokens": 1121,
+   "completionTokens": 8,
+   "totalTokens": 1129,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.codec.CaesarTest#allOffsetTest()",
+     "cn.hutool.core.codec.CaesarTest#caesarTest()",
+     "cn.hutool.core.codec.CaesarTest#encodeDecodeSymmetryTest()",
+     "cn.hutool.core.codec.CaesarTest#encodeNegativeOffsetTest()",
+     "cn.hutool.core.codec.CaesarTest#mixedTextTest()",
+     "cn.hutool.core.codec.CaesarTest#nonCaesarCharKeepTest()",
+     "cn.hutool.core.codec.CaesarTest#nonLetterTextTest()",
+     "cn.hutool.core.codec.CaesarTest#offsetPeriodTest()",
+     "cn.hutool.core.codec.CaesarTest#roundTripTest()"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "callers-urlbuilder-addpath",
+   "kind": "callers",
+   "arm": "C",
+   "contextChars": 1603,
+   "promptChars": 1771,
+   "answer": "cn.hutool.core.net.url.UrlBuilder#addPath(CharSequence)",
+   "latencyMs": 8247,
+   "promptTokens": 746,
+   "completionTokens": 18,
+   "totalTokens": 764,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest()",
+     "cn.hutool.core.net.UrlBuilderTest#addPathEncodeTest2()",
+     "cn.hutool.core.net.UrlBuilderTest#addPathTest()",
+     "cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPath()",
+     "cn.hutool.core.net.UrlBuilderTest#testChineseFragmentWithPathAndQuery()",
+     "cn.hutool.core.net.UrlBuilderTest#testMultiQueryWithChinese()",
+     "cn.hutool.core.net.UrlBuilderTest#testPathAndQuery()",
+     "cn.hutool.core.net.UrlBuilderTest#testQueryWithChinese()",
+     "cn.hutool.core.net.url.UrlBuilder#appendPath(CharSequence)"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "callers-dateutil-between",
+   "kind": "callers",
+   "arm": "C",
+   "contextChars": 3240,
+   "promptChars": 3409,
+   "answer": "cn.hutool.core.date.DateUtil#between(Date, Date, DateUnit)",
+   "latencyMs": 5296,
+   "promptTokens": 1189,
+   "completionTokens": 18,
+   "totalTokens": 1207,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 9,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.date.DateUtil#betweenDay(Date,Date,boolean)",
+     "cn.hutool.core.date.DateUtil#betweenWeek(Date,Date,boolean)",
+     "cn.hutool.core.date.DateUtil#formatBetween(Date,Date)",
+     "cn.hutool.core.date.DateUtil#formatBetween(Date,Date,Level)",
+     "cn.hutool.core.date.DateUtilTest#betweenTest()",
+     "cn.hutool.core.date.DateUtilTest#betweenTest2()",
+     "cn.hutool.core.date.DateUtilTest#betweenTest3()",
+     "cn.hutool.core.date.DateUtilTest#endOfWeekTest()",
+     "cn.hutool.core.date.DateUtilTest#formatBetweenTest()"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "callees-strjoiner-append",
+   "kind": "callees",
+   "arm": "C",
+   "contextChars": 3216,
+   "promptChars": 3380,
+   "answer": "StrJoiner.java:205: append(Object obj)",
+   "latencyMs": 4284,
+   "promptTokens": 1200,
+   "completionTokens": 14,
+   "totalTokens": 1214,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 2,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.text.CharSequenceUtil#length(CharSequence)",
+     "cn.hutool.core.text.StrJoiner#append(CharSequence,int,int)"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "inheritance-generic-annotation",
+   "kind": "inheritance",
+   "arm": "C",
+   "contextChars": 3105,
+   "promptChars": 3265,
+   "answer": "无法确定。",
+   "latencyMs": 5104,
+   "promptTokens": 978,
+   "completionTokens": 6,
+   "totalTokens": 984,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 2,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.annotation.AbstractAnnotationSynthesizer",
+     "cn.hutool.core.annotation.SynthesizedAggregateAnnotation"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "detail-annotationutil",
+   "kind": "detail",
+   "arm": "C",
+   "contextChars": 3148,
+   "promptChars": 3353,
+   "answer": "根据提供的上下文，该方法定义如下：\n\n*   **定义文件**：`hutool-core/src/main/java/cn/hutool/core/annotation/AnnotationUtil.java`\n*   **起始行**：624\n*   **结束行**：624（根据上下文仅检测到一行匹配）\n*   **圈复杂度**：无法确定（上下文中未提供圈复杂度信息）",
+   "latencyMs": 7496,
+   "promptTokens": 982,
+   "completionTokens": 106,
+   "totalTokens": 1088,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 1,
+    "total": 4,
+    "recall": 0.25,
+    "exact": false,
+    "missing": [
+     "623",
+     "655",
+     "7"
+    ]
+   }
+  },
+  {
+   "run": 1,
+   "task": "module-json-util",
+   "kind": "module",
+   "arm": "C",
+   "contextChars": 3237,
+   "promptChars": 3364,
+   "answer": "该类位于 `hutool-json` 模块。该模块直接依赖的仓库内模块为：`hutool-core`、`hutool-log`、`hutool-reflect`、`hutool-util`。",
+   "latencyMs": 5446,
+   "promptTokens": 1243,
+   "completionTokens": 60,
+   "totalTokens": 1303,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 2,
+    "total": 2,
+    "recall": 1.0,
+    "exact": true,
+    "missing": []
+   }
+  },
+  {
+   "run": 1,
+   "task": "affected-tests-filetype",
+   "kind": "affected-tests",
+   "arm": "C",
+   "contextChars": 3204,
+   "promptChars": 3365,
+   "answer": "# 测试方法符号\n\n- `cn.hutool.core.io.FileTypeUtilTest#getType` (2行)",
+   "latencyMs": 5148,
+   "promptTokens": 1176,
+   "completionTokens": 29,
+   "totalTokens": 1205,
+   "servedModel": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+   "error": null,
+   "score": {
+    "matched": 0,
+    "total": 11,
+    "recall": 0.0,
+    "exact": false,
+    "missing": [
+     "cn.hutool.core.img.ImgTest#scaleTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#fileTypeUtilTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#emptyTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#docTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#ofdTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#inputStreamAndFilenameTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#issueI6MACITest()",
+     "cn.hutool.core.io.FileTypeUtilTest#getTypeFromInputStream()",
+     "cn.hutool.core.io.FileTypeUtilTest#webpTest()",
+     "cn.hutool.core.io.FileTypeUtilTest#issue3024Test()",
+     "cn.hutool.core.img.ImgUtilTest#backgroundRemovalTest()"
+    ]
+   }
+  }
+ ]
+}

@@ -323,4 +323,68 @@ class InstallerTest {
     private static List<Map<String, Object>> list(Object o) {
         return (List<Map<String, Object>>) o;
     }
+
+    @Test
+    void defaultInstallAvoidsHardcodingPortableJdkPath() throws Exception {
+        Installer.Options o = options();
+        o.javaExe = "";
+        Map<String, Object> res = new Installer().install(o);
+        Map<String, Object> entry = map(map(MiniJson.parse(Files.readString(configFile, StandardCharsets.UTF_8)))
+                .get("mcpServers"));
+        String cmd = String.valueOf(map(entry.get("codegraph")).get("command"));
+        assertFalse(cmd.contains("tools/jdk"), "不应把便携 JDK 绝对路径写死在默认配置中: " + cmd);
+        assertTrue(res.containsKey("portability"), "应给出可移植性说明");
+        if (!"java".equals(cmd)) {
+            assertTrue(res.containsKey("javaWarning"), "回退当前 JVM 时应给出告警");
+        }
+    }
+
+    @Test
+    void launcherOptionWritesStartScriptInsteadOfJdkPath() throws Exception {
+        Path pkg = tmp.resolve("dist");
+        Path start = pkg.resolve("Start").resolve("start.cmd");
+        Path jar = pkg.resolve("target").resolve("codegraph-mcp.jar");
+        Files.createDirectories(start.getParent());
+        Files.createDirectories(jar.getParent());
+        Files.writeString(start, "@echo off\n", StandardCharsets.UTF_8);
+        Files.writeString(jar, "jar", StandardCharsets.UTF_8);
+
+        Installer.Options o = options();
+        o.javaExe = "";
+        o.jar = jar.toString();
+        o.launcher = true;
+        Map<String, Object> res = new Installer().install(o);
+        assertEquals("launcher", res.get("mode"));
+        Map<String, Object> entry = map(map(MiniJson.parse(Files.readString(configFile, StandardCharsets.UTF_8)))
+                .get("mcpServers"));
+        Map<String, Object> codegraph = map(entry.get("codegraph"));
+        assertEquals(start.toString().replace('\\', '/'), codegraph.get("command"));
+        String dbDisplay = repo.resolve(".codegraph").resolve("graph.db").toString().replace('\\', '/');
+        assertEquals(List.of("mcp", "--db", dbDisplay), codegraph.get("args"));
+    }
+
+    @Test
+    void ciFlagWritesWorkflowTemplateAndDoesNotClobberExisting() throws Exception {
+        Installer.Options o = options();
+        o.ci = true;
+        Map<String, Object> res = new Installer().install(o);
+        Map<String, Object> ci = map(res.get("ci"));
+        assertEquals("created", ci.get("action"));
+        Path wf = repo.resolve(".github").resolve("workflows").resolve("codegraph.yml");
+        assertTrue(Files.isRegularFile(wf), "应写入 CI 工作流模板");
+        String text = Files.readString(wf, StandardCharsets.UTF_8);
+        assertTrue(text.contains("codegraph-mcp.jar report") && text.contains("--check"), "模板应含 report --check 门禁");
+        assertTrue(text.contains("index . --db .codegraph/graph.db"), "模板应含索引步骤");
+
+        Map<String, Object> again = map(new Installer().install(o).get("ci"));
+        assertEquals("unchanged", again.get("action"), "重复安装应幂等");
+
+        Files.writeString(wf, "# custom workflow\n", StandardCharsets.UTF_8);
+        Map<String, Object> conflict = map(new Installer().install(o).get("ci"));
+        assertEquals("exists", conflict.get("action"), "已有工作流不应被默认覆盖");
+        assertEquals("# custom workflow\n", Files.readString(wf, StandardCharsets.UTF_8));
+        o.force = true;
+        Map<String, Object> forced = map(new Installer().install(o).get("ci"));
+        assertEquals("updated", forced.get("action"), "--force 才覆盖已有工作流");
+    }
 }

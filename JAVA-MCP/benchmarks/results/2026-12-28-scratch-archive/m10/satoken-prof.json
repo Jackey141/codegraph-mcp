@@ -1,0 +1,561 @@
+{
+  "repoRoot": "F:/WWProJect/临时产物/bench-repos/Sa-Token-master",
+  "dbPath": "F:/WWProJect/临时产物/scratch/m10/satoken-prof.db",
+  "filesScanned": 1034,
+  "filesIndexed": 1034,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 0,
+  "symbols": 6647,
+  "edges": 11862,
+  "edgesWritten": 14032,
+  "edgesPruned": 0,
+  "unresolvedRefs": 2687,
+  "durationMs": 179287,
+  "resolverMode": "jdt",
+  "precise": {
+    "overrideFacts": 832,
+    "batchParse": true,
+    "tool": "eclipse-jdt",
+    "classpathEntries": 162,
+    "sourceRoots": 128,
+    "typeFacts": 966,
+    "refFacts": 3905,
+    "solver": "skipped",
+    "parsedFiles": 1009,
+    "callFacts": 14625
+  },
+  "workspace": {
+    "configured": false,
+    "repos": [],
+    "conflictCount": 563,
+    "conflicts": [
+      {
+        "key": "com.pj.test.TestController",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redis-sb4/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson-cluster/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson-sb3/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson-sb4/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-async/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-beetl/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-bom-import/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-bug-reproduce/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-freemarker/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-hutool-timed-cache/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-loveqq-boot/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-oauth2/sa-token-demo-oauth2-server/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-quick-login-sb3/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-quick-login/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-solon-redisson/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-solon/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-springboot-redis/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-springboot3-redis/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-springboot4-redis/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-test/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-thymeleaf/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-webflux-springboot3/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-webflux-springboot4/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-webflux/src/main/java/com/pj/test/TestController.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.TestController#stringRedisTemplate",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redis-sb4/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/TestController.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.TestController#login(String)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redis-sb4/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson-cluster/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson-sb3/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson-sb4/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-beetl/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-freemarker/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-loveqq-boot/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-solon-redisson/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-solon/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-thymeleaf/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-webflux-springboot3/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-webflux-springboot4/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-webflux/src/main/java/com/pj/test/TestController.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.TestController#test()",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redis-sb4/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson-cluster/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson-sb3/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson-sb4/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-bom-import/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-hutool-timed-cache/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-loveqq-boot/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-solon-redisson/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-solon/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-springboot-redis/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-springboot3-redis/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-springboot4-redis/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-test/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-webflux-springboot3/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-webflux-springboot4/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-webflux/src/main/java/com/pj/test/TestController.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.TestController#redissonClient",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redisson-cluster/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson-sb3/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson-sb4/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-alone-redisson/src/main/java/com/pj/test/TestController.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#serialVersionUID",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#CODE_SUCCESS",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#CODE_ERROR",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#CODE_WARNING",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#CODE_NOT_JUR",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#CODE_NOT_LOGIN",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#CODE_INVALID_REQUEST",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#code",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#msg",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#data",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#dataCount",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#<init>(int,String,Object,Long)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getCode()",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#setMsg(String)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getMsg()",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#setData(Object)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getData(Class)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getSuccess()",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getSuccess(String)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getSuccess(String,Object)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getSuccessData(Object)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getSuccessArray(Object)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getError()",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getError(String)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getWarning()",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getWarning(String)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getNotLogin()",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getNotJur(String)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#get(int,String)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getPageData(Long,Object)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getByLine(int)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#getByBoolean(boolean)",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.AjaxJson#toString()",
+        "files": [
+          "sa-token-demo/sa-token-demo-alone-redis-cluster/src/main/java/com/pj/test/AjaxJson.java",
+          "sa-token-demo/sa-token-demo-alone-redis/src/main/java/com/pj/test/AjaxJson.java"
+        ]
+      },
+      {
+        "key": "com.pj.satoken.SaTokenConfigure",
+        "files": [
+          "sa-token-demo/sa-token-demo-apikey/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-async/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-beetl/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-case/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-device-lock/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-freemarker/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-hutool-timed-cache/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-json-typing-security-for-solon/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-jwt/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-loveqq-boot/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-oauth2/sa-token-demo-oauth2-server/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-solon-redisson/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-solon/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot-low-version/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot-redis/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot3-redis/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot4-redis/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-sse/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-test/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-thymeleaf/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-webflux-springboot3/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-webflux-springboot4/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-webflux/src/main/java/com/pj/satoken/SaTokenConfigure.java"
+        ]
+      },
+      {
+        "key": "com.pj.satoken.SaTokenConfigure#addInterceptors(InterceptorRegistry)",
+        "files": [
+          "sa-token-demo/sa-token-demo-apikey/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-async/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-case/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-device-lock/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-hutool-timed-cache/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-jwt/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-oauth2/sa-token-demo-oauth2-server/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot-low-version/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot-redis/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot3-redis/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot4-redis/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-sse/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-test/src/main/java/com/pj/satoken/SaTokenConfigure.java"
+        ]
+      },
+      {
+        "key": "com.pj.satoken.SaTokenConfigure#getSaServletFilter()",
+        "files": [
+          "sa-token-demo/sa-token-demo-apikey/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-async/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-case/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-device-lock/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-hutool-timed-cache/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-oauth2/sa-token-demo-oauth2-server/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot-low-version/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot-redis/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot3-redis/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot4-redis/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/satoken/SaTokenConfigure.java",
+          "sa-token-demo/sa-token-demo-test/src/main/java/com/pj/satoken/SaTokenConfigure.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.TestController#logout()",
+        "files": [
+          "sa-token-demo/sa-token-demo-async/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-beetl/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-freemarker/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-solon-redisson/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-solon/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-test/src/main/java/com/pj/test/TestController.java",
+          "sa-token-demo/sa-token-demo-thymeleaf/src/main/java/com/pj/test/TestController.java"
+        ]
+      },
+      {
+        "key": "com.pj.current.GlobalException",
+        "files": [
+          "sa-token-demo/sa-token-demo-async/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-bom-import/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-caffeine/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-case/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-device-lock/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-hutool-timed-cache/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-springboot-low-version/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-springboot-redisson/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-springboot-redis/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-springboot3-redis/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-springboot4-redis/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-sse/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-ssm/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-test/src/main/java/com/pj/current/GlobalException.java"
+        ]
+      },
+      {
+        "key": "com.pj.current.GlobalException#handlerException(Exception)",
+        "files": [
+          "sa-token-demo/sa-token-demo-async/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-bom-import/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-caffeine/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-case/src/main/java/com/pj/current/GlobalException.java",
+          "sa-token-demo/sa-token-demo-sse/src/main/java/com/pj/current/GlobalException.java"
+        ]
+      },
+      {
+        "key": "com.pj.SaTokenDemoApplication",
+        "files": [
+          "sa-token-demo/sa-token-demo-bom-import/src/main/java/com/pj/SaTokenDemoApplication.java",
+          "sa-token-demo/sa-token-demo-caffeine/src/main/java/com/pj/SaTokenDemoApplication.java",
+          "sa-token-demo/sa-token-demo-hutool-timed-cache/src/main/java/com/pj/SaTokenDemoApplication.java",
+          "sa-token-demo/sa-token-demo-springboot-redisson/src/main/java/com/pj/SaTokenDemoApplication.java",
+          "sa-token-demo/sa-token-demo-springboot-redis/src/main/java/com/pj/SaTokenDemoApplication.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/SaTokenDemoApplication.java"
+        ]
+      },
+      {
+        "key": "com.pj.SaTokenDemoApplication#main(String[])",
+        "files": [
+          "sa-token-demo/sa-token-demo-bom-import/src/main/java/com/pj/SaTokenDemoApplication.java",
+          "sa-token-demo/sa-token-demo-caffeine/src/main/java/com/pj/SaTokenDemoApplication.java",
+          "sa-token-demo/sa-token-demo-hutool-timed-cache/src/main/java/com/pj/SaTokenDemoApplication.java",
+          "sa-token-demo/sa-token-demo-springboot-redisson/src/main/java/com/pj/SaTokenDemoApplication.java",
+          "sa-token-demo/sa-token-demo-springboot-redis/src/main/java/com/pj/SaTokenDemoApplication.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/SaTokenDemoApplication.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.LoginController",
+        "files": [
+          "sa-token-demo/sa-token-demo-apikey/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-caffeine/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-device-lock/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-hutool-timed-cache/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot-low-version/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot-redisson/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot-redis/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot3-redis/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot4-redis/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-sse/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-test/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-websocket-spring/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-websocket/src/main/java/com/pj/test/LoginController.java"
+        ]
+      },
+      {
+        "key": "com.pj.test.LoginController#logout()",
+        "files": [
+          "sa-token-demo/sa-token-demo-apikey/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-caffeine/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-device-lock/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-hutool-timed-cache/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot-low-version/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot-redisson/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot-redis/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot3-redis/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot4-redis/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-sse/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-test/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-websocket-spring/src/main/java/com/pj/test/LoginController.java",
+          "sa-token-demo/sa-token-demo-websocket/src/main/java/com/pj/test/LoginController.java"
+        ]
+      },
+      {
+        "key": "com.pj.satoken.StpInterfaceImpl",
+        "files": [
+          "sa-token-demo/sa-token-demo-beetl/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-case/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-freemarker/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-hutool-timed-cache/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-loveqq-boot/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-solon-redisson/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-solon/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-springboot-redis/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-springboot3-redis/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-springboot4-redis/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-springboot/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-ssm/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-test/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-thymeleaf/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-webflux-springboot3/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-webflux-springboot4/src/main/java/com/pj/satoken/StpInterfaceImpl.java",
+          "sa-token-demo/sa-token-demo-webflux/src/main/java/com/pj/satoken/StpInterfaceImpl.java"
+        ]
+      }
+    ],
+    "isolated": false
+  }
+}

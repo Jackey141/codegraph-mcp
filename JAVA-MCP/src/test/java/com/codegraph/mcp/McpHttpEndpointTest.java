@@ -1,0 +1,168 @@
+package com.codegraph.mcp;
+
+import com.codegraph.indexer.ProjectIndexer;
+import com.codegraph.util.MiniJson;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/** v0.7.0（M-4）MCP Streamable HTTP 端点：会话、鉴权、工具/资源、错误语义。 */
+class McpHttpEndpointTest {
+
+    private static final Path FIXTURE = Path.of("fixtures", "shop").toAbsolutePath().normalize();
+    private static final String TOKEN = "s3cret-token";
+    private static final HttpClient CLIENT = HttpClient.newHttpClient();
+    private static McpHttpEndpoint endpoint;
+    private static String base;
+    private static String sessionId;
+
+    @BeforeAll
+    static void setUp() throws Exception {
+        Path tmp = Files.createTempDirectory("cg-mcp-http-test");
+        Path dbFile = tmp.resolve("graph.db");
+        new ProjectIndexer().index(FIXTURE, dbFile, false);
+        endpoint = new McpHttpEndpoint(dbFile, "127.0.0.1", 0, "/mcp", TOKEN);
+        endpoint.start();
+        base = "http://127.0.0.1:" + endpoint.boundPort() + "/mcp";
+    }
+
+    @AfterAll
+    static void tearDown() {
+        if (endpoint != null) {
+            endpoint.stop();
+        }
+    }
+
+    private HttpResponse<String> post(String body, String sid, String token) throws Exception {
+        HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(base))
+                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json, text/event-stream");
+        if (sid != null) {
+            b.header("Mcp-Session-Id", sid);
+        }
+        if (token != null) {
+            b.header("Authorization", "Bearer " + token);
+        }
+        return CLIENT.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> parse(String json) {
+        return (Map<String, Object>) MiniJson.parse(json);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> map(Object o) {
+        return (Map<String, Object>) o;
+    }
+
+    @Test
+    void initializeAuthSessionAndLifecycle() throws Exception {
+        // 无 token -> 401 + WWW-Authenticate
+        HttpResponse<String> unauth = post("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}", null, null);
+        assertEquals(401, unauth.statusCode());
+        assertTrue(unauth.headers().firstValue("WWW-Authenticate").orElse("").contains("Bearer"));
+        // 错误 token -> 401
+        assertEquals(401, post("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}", null, "wrong").statusCode());
+
+        // initialize -> 200 + Mcp-Session-Id + 能力/服务器信息
+        HttpResponse<String> init = post("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t\",\"version\":\"1\"}}}", null, TOKEN);
+        assertEquals(200, init.statusCode());
+        sessionId = init.headers().firstValue("Mcp-Session-Id").orElse(null);
+        assertNotNull(sessionId, "initialize 应返回 Mcp-Session-Id");
+        Map<String, Object> r = map(parse(init.body()).get("result"));
+        assertEquals("2025-06-18", r.get("protocolVersion"));
+        assertEquals("codegraph-mcp", map(r.get("serverInfo")).get("name"));
+        assertTrue(map(r.get("capabilities")).containsKey("tools"));
+
+        // notifications/initialized -> 202 空体
+        HttpResponse<String> notif = post("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", sessionId, TOKEN);
+        assertEquals(202, notif.statusCode());
+        assertEquals("", notif.body());
+
+        // 无会话调用 -> 400 + JSON-RPC error
+        HttpResponse<String> noSid = post("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}", null, TOKEN);
+        Map<String, Object> noSidBody = parse(noSid.body());
+        assertTrue(noSidBody.containsKey("error"), noSid.body());
+        // 未知会话 -> 404
+        assertEquals(404, post("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}", "no-such-session", TOKEN).statusCode());
+
+        // GET -> 405（不提供 SSE 推送），OPTIONS -> 204 + CORS
+        HttpRequest get = HttpRequest.newBuilder(URI.create(base)).header("Authorization", "Bearer " + TOKEN).GET().build();
+        assertEquals(405, CLIENT.send(get, HttpResponse.BodyHandlers.ofString()).statusCode());
+        HttpRequest opt = HttpRequest.newBuilder(URI.create(base)).method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build();
+        HttpResponse<String> optRes = CLIENT.send(opt, HttpResponse.BodyHandlers.ofString());
+        assertEquals(204, optRes.statusCode());
+        assertEquals("*", optRes.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
+        assertTrue(optRes.headers().firstValue("Access-Control-Expose-Headers").orElse("").contains("Mcp-Session-Id"));
+    }
+
+    @Test
+    void toolsListAndCallMatchStdioSemantics() throws Exception {
+        HttpResponse<String> list = post("{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"tools/list\"}", sessionId, TOKEN);
+        assertEquals(200, list.statusCode());
+        List<?> tools = (List<?>) map(parse(list.body()).get("result")).get("tools");
+        List<String> names = tools.stream().map(t -> String.valueOf(map(t).get("name"))).sorted().toList();
+        assertEquals(List.of("affected-tests", "callers", "change-context", "explore", "impact", "index-status", "overview", "sync"), names);
+
+        // tools/call explore
+        HttpResponse<String> call = post("{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"explore\",\"arguments\":{\"query\":\"placeOrder\",\"maxTokens\":2000}}}", sessionId, TOKEN);
+        assertEquals(200, call.statusCode());
+        Map<String, Object> callRes = map(parse(call.body()).get("result"));
+        assertEquals(Boolean.FALSE, callRes.get("isError"));
+        List<?> content = (List<?>) callRes.get("content");
+        String text = String.valueOf(map(content.get(0)).get("text"));
+        assertTrue(text.contains("placeOrder"), text.substring(0, Math.min(200, text.length())));
+
+        // 未知工具 -> JSON-RPC -32602，消息带真实工具名
+        HttpResponse<String> unknown = post("{\"jsonrpc\":\"2.0\",\"id\":12,\"method\":\"tools/call\",\"params\":{\"name\":\"unknown_tool\",\"arguments\":{}}}", sessionId, TOKEN);
+        Map<String, Object> err = map(parse(unknown.body()).get("error"));
+        assertEquals(-32602.0, ((Number) err.get("code")).doubleValue());
+        assertTrue(String.valueOf(err.get("message")).contains("unknown_tool"), unknown.body());
+
+        // 业务错误（符号不存在）-> 200 + result.isError=true（不是协议错误）
+        HttpResponse<String> missing = post("{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{\"name\":\"callers\",\"arguments\":{\"symbol\":\"nonexistent_xyz_999\"}}}", sessionId, TOKEN);
+        assertEquals(200, missing.statusCode());
+        Map<String, Object> missRes = map(parse(missing.body()).get("result"));
+        // 与 stdio 版一致：业务错误以 payload.error 返回（isError=false），协议层错误才是 JSON-RPC error
+        assertTrue(String.valueOf(map(((List<?>) missRes.get("content")).get(0)).get("text")).contains("未找到符号"), missing.body());
+
+        // 资源：list + read(codegraph://skill) + 未知资源
+        HttpResponse<String> rl = post("{\"jsonrpc\":\"2.0\",\"id\":14,\"method\":\"resources/list\"}", sessionId, TOKEN);
+        List<?> resources = (List<?>) map(parse(rl.body()).get("result")).get("resources");
+        assertEquals("codegraph://skill", map(resources.get(0)).get("uri"));
+        HttpResponse<String> rr = post("{\"jsonrpc\":\"2.0\",\"id\":15,\"method\":\"resources/read\",\"params\":{\"uri\":\"codegraph://skill\"}}", sessionId, TOKEN);
+        String skill = String.valueOf(map(((List<?>) map(parse(rr.body()).get("result")).get("contents")).get(0)).get("text"));
+        assertTrue(skill.contains("explore") && skill.length() > 500);
+        HttpResponse<String> badRes = post("{\"jsonrpc\":\"2.0\",\"id\":16,\"method\":\"resources/read\",\"params\":{\"uri\":\"codegraph://nope\"}}", sessionId, TOKEN);
+        assertEquals(-32002.0, ((Number) map(parse(badRes.body()).get("error")).get("code")).doubleValue());
+
+        // 未知方法 -> -32601；ping -> {}
+        HttpResponse<String> nope = post("{\"jsonrpc\":\"2.0\",\"id\":17,\"method\":\"foo/bar\"}", sessionId, TOKEN);
+        assertEquals(-32601.0, ((Number) map(parse(nope.body()).get("error")).get("code")).doubleValue());
+        HttpResponse<String> ping = post("{\"jsonrpc\":\"2.0\",\"id\":18,\"method\":\"ping\"}", sessionId, TOKEN);
+        assertTrue(parse(ping.body()).containsKey("result"));
+
+        // DELETE 结束会话后，再用同一会话应 404
+        HttpRequest del = HttpRequest.newBuilder(URI.create(base)).header("Authorization", "Bearer " + TOKEN)
+                .header("Mcp-Session-Id", sessionId).DELETE().build();
+        assertEquals(204, CLIENT.send(del, HttpResponse.BodyHandlers.ofString()).statusCode());
+        assertEquals(404, post("{\"jsonrpc\":\"2.0\",\"id\":19,\"method\":\"tools/list\"}", sessionId, TOKEN).statusCode());
+    }
+}
