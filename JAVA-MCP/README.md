@@ -4,7 +4,7 @@
 再通过 MCP（stdio）暴露 **8 个工具**（`explore`、`callers`、`impact`、`affected-tests`、`change-context`、`index-status`、`sync`、`overview`）与使用技能资源，
 让 Claude Code / Codex / Cursor 之类的 Agent 直接查图谱，而不是反复 grep 找代码。
 
-> 当前版本 **0.8.1（v0.8.1 = v0.8.0 披露限制修复：JDT varargs 覆写参数按组件类型匹配、JDT 使用全部源码根（Solver 仍 128）、Lombok 判定不再全仓重复扫描；**145 个测试全绿**）；v0.8.0 = M-10 完整接管：`--resolver jdt` 下无 Lombok 仓库不再初始化 Symbol Solver，继承 / 调用 / 类型引用 `REFERENCES_TYPE` / 覆写分发 `DISPATCHES_TO` 四类事实全部由一次 JDT 批量绑定解析给出（`precise.solver=skipped`）；Lombok 仓库保留 Solver（`solver=enabled`）；Sa-Token jdt 55.7 s → 22.3 s；基础为 v0.7.4 workspace 收尾、v0.7.3 跨仓冲突符号命名空间隔离、v0.7.2 workspace 清单增强、v0.7.1 M-10 部分（JDT 类型继承绑定）与多仓 workspace 清单、v0.7.0 B4 批次、v0.6.0 B3 检索/文档/外部父类型、v0.5.5 B2 Web/HTTP 对齐、v0.5.4 B1 校验与错误码、v0.5.3 P1 修复、v0.5.2 真实仓库压测与 LLM A/B、v0.5.1 精确模式/SCIP/JDT、v0.5 P2 覆盖率选测、v0.4 P1 深度分析、v0.3 Symbol Solver 与 v0.2 P0 全套）**：可编译、可打包、可索引任意 Java 仓库；8 个 MCP 工具 + 1 个资源端到端跑通；查询前自动增量同步；`install`/`doctor`/`change`/`bench` 等 CLI 齐备；fixtures/shop 53 条边全部 EXACT（`auto`/`--resolver jdt`/`--resolver scip` 真实 SCIP 均 53）；自身工程（104 文件 / 2,235 符号，带 `CODEGRAPH_M2_REPOSITORY`）`auto`/`jdt` 均 6,173 边一致，`jdt` 未解析 9；真实仓库压测：**Sa-Token（134 模块 / 1,034 文件 / 6,647 符号，无 Lombok）** `auto` 88.8 s / 11,983 边 / 2,527 未解析，`jdt`（完整接管、`solver=skipped`）**22.3 s** / 11,767 边 / 3,930 未解析（v0.7.1 基线 55.7 s / 11,782 / 3,934）；**Hutool 5.8.48（23 模块 / 2,277 文件 / 26,945 符号，Lombok）** 预取依赖后 `jdt` 42,335 边 / 1,627 未解析 / 169.1 s（`solver=enabled`，与 v0.7.1 基线 42,344 / 1,622 / 170.0 s 基本一致）；**145 个测试全绿**（含 Lombok `isSynthetic` 崩溃、JDT 构造器重载消歧、JDT 接管/ Lombok 保留 Solver 回归、MCP 未知工具名与 `install` 可移植性回归、真实 scip-java 夹具端到端与子进程 stdio MCP 测试）；基准与发布包已产出。详见根目录 `CHANGELOG.md`、`word/05-基准测试报告.md`、`word/06-自主执行日志.md`、`word/08-更新说明-v0.5.md`、`word/09-v0.5.1-优化与对比报告.md`、`word/10-真实仓库压测报告.md`、`word/11-LLM-AB量化实验报告.md`、`word/12-全量体验测试报告.md`、`word/18-v0.7.3-冲突符号命名空间隔离.md`、`word/19-v0.7.4-workspace收尾与嵌套发现.md` 与 `word/20-v0.8.0-JDT完整接管.md`。
+> 当前版本 **0.8.2（v0.8.2 = 缺陷修复：`SolverContext` 自动 classpath 上限 64→400 与 `ClasspathInference.MAX_JARS` 对齐，不再截断推断出的依赖 jar；`doctor` 对 0 符号图谱（含全部解析失败）改判 `error` / `ok=false`；**147 个测试全绿**）；v0.8.1 = v0.8.0 披露限制修复：JDT varargs 覆写参数按组件类型匹配、JDT 使用全部源码根（Solver 仍 128）、Lombok 判定不再全仓重复扫描；**145 个测试全绿**）；v0.8.0 = M-10 完整接管：`--resolver jdt` 下无 Lombok 仓库不再初始化 Symbol Solver，继承 / 调用 / 类型引用 `REFERENCES_TYPE` / 覆写分发 `DISPATCHES_TO` 四类事实全部由一次 JDT 批量绑定解析给出（`precise.solver=skipped`）；Lombok 仓库保留 Solver（`solver=enabled`）；Sa-Token jdt 55.7 s → 22.3 s；基础为 v0.7.4 workspace 收尾、v0.7.3 跨仓冲突符号命名空间隔离、v0.7.2 workspace 清单增强、v0.7.1 M-10 部分（JDT 类型继承绑定）与多仓 workspace 清单、v0.7.0 B4 批次、v0.6.0 B3 检索/文档/外部父类型、v0.5.5 B2 Web/HTTP 对齐、v0.5.4 B1 校验与错误码、v0.5.3 P1 修复、v0.5.2 真实仓库压测与 LLM A/B、v0.5.1 精确模式/SCIP/JDT、v0.5 P2 覆盖率选测、v0.4 P1 深度分析、v0.3 Symbol Solver 与 v0.2 P0 全套）**：可编译、可打包、可索引任意 Java 仓库；8 个 MCP 工具 + 1 个资源端到端跑通；查询前自动增量同步；`install`/`doctor`/`change`/`bench` 等 CLI 齐备；fixtures/shop 53 条边全部 EXACT（`auto`/`--resolver jdt`/`--resolver scip` 真实 SCIP 均 53）；自身工程（104 文件 / 2,235 符号，带 `CODEGRAPH_M2_REPOSITORY`）`auto`/`jdt` 均 6,173 边一致，`jdt` 未解析 9；真实仓库压测：**Sa-Token（134 模块 / 1,034 文件 / 6,647 符号，无 Lombok）** `auto` 88.8 s / 11,983 边 / 2,527 未解析，`jdt`（完整接管、`solver=skipped`）**22.3 s** / 11,767 边 / 3,930 未解析（v0.7.1 基线 55.7 s / 11,782 / 3,934）；**Hutool 5.8.48（23 模块 / 2,277 文件 / 26,945 符号，Lombok）** 预取依赖后 `jdt` 42,335 边 / 1,627 未解析 / 169.1 s（`solver=enabled`，与 v0.7.1 基线 42,344 / 1,622 / 170.0 s 基本一致）；**147 个测试全绿**（含 Lombok `isSynthetic` 崩溃、JDT 构造器重载消歧、JDT 接管/ Lombok 保留 Solver 回归、MCP 未知工具名与 `install` 可移植性回归、真实 scip-java 夹具端到端与子进程 stdio MCP 测试）；基准与发布包已产出。详见根目录 `CHANGELOG.md`、`word/05-基准测试报告.md`、`word/06-自主执行日志.md`、`word/08-更新说明-v0.5.md`、`word/09-v0.5.1-优化与对比报告.md`、`word/10-真实仓库压测报告.md`、`word/11-LLM-AB量化实验报告.md`、`word/12-全量体验测试报告.md`、`word/18-v0.7.3-冲突符号命名空间隔离.md`、`word/19-v0.7.4-workspace收尾与嵌套发现.md`、`word/20-v0.8.0-JDT完整接管.md`、`word/21-v0.8.1-JDT限制修复.md` 与 `word/22-v0.8.2-classpath与doctor修复.md`。
 > 产品展示页：工作区 `web/index.html`（单文件静态页，无外部依赖，浏览器直接打开；已随发布包分发）。
 
 ## 目录结构
@@ -21,7 +21,7 @@ JAVA-MCP/
 ├─ scripts/
 │  ├─ build.cmd / build.sh     构建包装脚本（自动找 临时产物/tools 下的 JDK 21 + Maven）
 │  ├─ codegraph.cmd / .sh      CLI 启动脚本
-│  ├─ release.cmd / release.sh 发布打包（生成 ../dist/codegraph-mcp-0.8.1.zip）
+│  ├─ release.cmd / release.sh 发布打包（生成 ../dist/codegraph-mcp-0.8.2.zip）
 │  └─ mcp_probe.py             原始 JSON-RPC 冒烟探测（不依赖 MCP SDK，覆盖 8 工具 + 资源 + 覆盖率选测）
 ├─ src/main/java/com/codegraph/
 │  ├─ Main.java                CLI 入口：index / mcp / explore / callers / impact / affected-tests / change / sync / status / install / doctor / bench / stats / coverage / test-impact / cycles / dead-code / hotspots / coupling / complexity / overview / report / watch
@@ -227,7 +227,7 @@ server 会通过 `instructions` + 资源 `codegraph://skill` 告诉模型怎么�
   - Spring Data 仓库：`@Repository` 或继承仓库内 `*Repository`/`JpaRepository`/`CrudRepository` 类型的接口/类。
 - CLI：`cycles [--kind calls|types|all]`、`dead-code [--include-public]`、`hotspots`、`coupling`、`complexity`、`overview`、`report [--out file.md] [--check] [--json]`、`watch [--interval ms] [--max-polls N]`。
 
-## 已知限制（v0.8.1，另见 word/12 / word/13 全量体验测试与排期）
+## 已知限制（v0.8.2，另见 word/12 / word/13 全量体验测试与排期）
 
 - **JDT 完整接管的边界**：无 Lombok 仓库不再启用 Solver（`precise.solver=skipped`），绑定失败的文件退回 AST 简单名解析（`INFERRED`、不记 `TYPE_NOT_IN_GRAPH`）；Lombok 仓库保留 Solver（`solver=enabled`，JDT 无注解处理）；源码根发现上限 1024，JDT 完整接管使用全部根（Symbol Solver 仍只取前 128 个以控制内存/初始化成本）；varargs 覆写已按组件类型与符号 key 对齐（v0.8.1）；SCIP 模式仍以 Solver 为回退。
 - **workspace 发现与校验的边界**：`workspace init` 默认只扫直接子目录（`--deep` 等价 `--depth 3` / `--depth 1..5` 递归，遇到仓库目录停止深入）；`Workspace.isRepoDir` 对无构建标记且浅层 ≤2 层无 `.java` 的布局识别不到；`workspace add --force` 只跳过目录类型校验、不跳过路径重叠校验；`workspace status.unlisted` 仅扫描 2 层。
@@ -263,14 +263,15 @@ server 会通过 `instructions` + 资源 `codegraph://skill` 告诉模型怎么�
 scripts\build.cmd test
 ```
 
-共 **145 个**测试（v0.1 为 16 个；P0-1/2 后 25 个；P0-3/4/5 后 43 个；P0-6 后 59 个；P0-7 后 63 个；P1-1 后 70 个；P1-2~P1-4 后 82 个；v0.5 P2 后 98 个；v0.5.1 后 100 个；v0.5.2 后 102 个；v0.5.3 后 109 个；v0.5.4 后 118 个；v0.5.5 后 120 个；v0.6.0 后 124 个；v0.7.0 后 130 个；v0.7.1 后 135 个；v0.7.2 后 138 个；v0.7.3 后 139 个；v0.7.4 后 141 个；v0.8.0 后 143 个；v0.8.1 后 145 个）：
+共 **147 个**测试（v0.1 为 16 个；P0-1/2 后 25 个；P0-3/4/5 后 43 个；P0-6 后 59 个；P0-7 后 63 个；P1-1 后 70 个；P1-2~P1-4 后 82 个；v0.5 P2 后 98 个；v0.5.1 后 100 个；v0.5.2 后 102 个；v0.5.3 后 109 个；v0.5.4 后 118 个；v0.5.5 后 120 个；v0.6.0 后 124 个；v0.7.0 后 130 个；v0.7.1 后 135 个；v0.7.2 后 138 个；v0.7.3 后 139 个；v0.7.4 后 141 个；v0.8.0 后 143 个；v0.8.1 后 145 个；v0.8.2 后 147 个）：
 
 - `ProjectIndexerTest`（6）：全量索引、增量跳过、单文件修改、文件删除与悬空边清理、坏文件容错、全量重建；含旧 v1 库自动迁移、tier/resolver/unresolved_refs 记录、git 元数据。
 - `GraphQueryServiceTest`（24）：explore 源码切片/关系、callers 多层、impact 类型展开、affected-tests、符号解析、未找到提示、stats 的 tier/unresolved/coverage；含 graph 状态块、预算裁剪与 budget.next、detail=brief/full、compact、impact/affected-tests 预算、非法 detail 拒绝；v0.2 新增 **explore auto pack（files/callPaths/impact/tests/nextSteps）**、**flow 多跳链+链上文件**、**area 按包分组**、**symbol 旧结构**、**auto pack 紧预算裁剪**、**affected-tests risk/reason/via/caveat**。
 - `ChangeContextServiceTest`（7）：files 模式全链路、git 工作区单方法定位、`base...head` 提交区间、预算+compact、未索引文件、hunk 解析、路径归一化（拒绝 `..`/仓外路径）。
 - `FreshnessManagerTest`（5）：修改文件后自动同步且查询看到新边、冷却跳过/force 绕过、新增+删除文件与悬空边清理、status 输出、索引锁并发拒绝+释放后可索引。
 - `InstallerTest`（10）：创建+幂等、合并保留其它 server、冲突不覆盖与 `--force`、卸载与空文件删除、非法现有配置拒绝、规则围栏创建/幂等/卸载、追加已有 `CLAUDE.md` 并原位替换、围栏不成对报错、dry-run、cursor/vscode 路径与 key、自定义 `--rules-file` 与越界拒绝。
-- `DoctorTest`（3）：健康仓库全 ok、缺库 error 不抛异常、落后+未接入仅 warn。
+- `ClasspathInferenceTest`（5）：pom/gradle 解析、属性替换与传递依赖、多本地仓、非法 XML 拒绝；v0.8.2 `solverInputsKeepMoreThan64InferredJars`（80 个伪造 jar 全部进入 `SolverContext.prepareInputs`，不再被旧上限 64 截断）。
+- `DoctorTest`（6）：健康仓库全 ok、缺库报错、落后+未接入仅 warn、空图谱与覆盖率数据检查、覆盖率导入行数；v0.8.2 `allParseFailuresMakeDoctorFail`（1 个坏 `.java` → 0 符号图谱 `ok=false` / `graph=error`）。
 - `MiniJsonTest`（3）：嵌套/转义/数字/空容器/键顺序、非法输入拒绝。
 - `SolverResolutionTest`（4）：fixtures/shop `auto` 全部 53 边 EXACT（0 悬空；含 2 条 DISPATCHES_TO）、`solver` 严格 vs `fast` 启发式、切换解析模式自动全量重建（再索引回到增量）、自建迷你仓库验证隐式 `this` 继承调用/接口与链式 `new`/三种重载/静态工厂/record（构造器·访问器·`this(x,0)`）/`demo.List` 与 `java.util.List` 撞名不产生假边/`computeIfAbsent(...).add(v)` 不再生成 NAME_ONLY 假边（含 FAST 对照组）。
 - `ClasspathInferenceTest`（4）：pom 的 parent 版本继承+`<properties>`+`dependencyManagement`+classifier+optional/system 跳过；从配置的两处本地仓为 pom 与 gradle 坐标定位 jar 去重；拒绝 DOCTYPE XML、坏 pom 不抛异常；**传递依赖**（parent dependencyManagement 提供版本、compile/runtime 传递、test/provided/optional 不传递）。
@@ -314,6 +315,7 @@ scripts\build.cmd test
 - ✅ `--resolver jdt|scip` 精确模式（失败自动回退 + warning）；fixtures/shop 53/53 EXACT；v0.5.1 真实 scip-java 0.12.3 验证通过（自身 4408 边 / 0 未解析，与 jdt 逐条一致）。
 - ✅ JaCoCo 覆盖率导入（Schema v4 `coverage_methods`）+ `affected-tests --coverage/--shadow`（`reason/evidence/confidence/runAllFallback/caveat`、聚合不归因、`shadow` 灰度）+ CLI `coverage`/`test-impact` + MCP `coverage`/`shadow` 参数。
 - ✅ **v0.5.1 收尾**：JDT 批量 `createASTs` + 行索引 + 跳过 Solver 调用解析（Lombok 保留回退）；精确层/类型边未解析清零（自身 `jdt`/`scip` 0，`auto` 57 → 44）；真实 SCIP 兼容修复（反引号、重载消歧、`nameLine`、形参符号过滤、构造 owner 过滤）；100 测试全绿。
+- ✅ **v0.8.2**：classpath 上限对齐（64→400，与 `ClasspathInference.MAX_JARS` 一致）+ `doctor` 对 0 符号图谱（含全解析失败）判 error / `ok=false`；147 测试全绿；见 `word/22`。
 - ✅ **v0.8.1**：v0.8.0 限制修复（varargs 覆写参数按组件类型匹配、JDT 使用全部源码根而 Solver 仍限 128、Lombok 判定复用不再全仓扫描）；145 测试全绿；见 `word/21-v0.8.1-JDT限制修复.md`。
 - ✅ **v0.8.0**：M-10 完整接管（`SolverContext.Inputs` 解耦输入发现；`JdtResolver` 新增 `refFacts` 类型引用与 `overrideFacts` 覆写事实；无 Lombok 仓库 `solver=skipped` 不启用 Symbol Solver，Lombok 仓库保留 Solver；修复 owner 栈 NPE 与批处理中止；Sa-Token jdt 22.3 s / 11,767 边 / 3,930 未解析）；143 测试全绿；见 `word/20`。
 - ✅ **v0.7.4**：workspace 收尾（`workspace init --deep/--depth 1..5` 递归发现嵌套仓库；`workspace add` 校验目录像 Java 仓库、拒绝根目录与已有仓库路径重叠，`--force` 跳过类型校验；`workspace status` 增加 `unlisted` 与 hint）；141 测试全绿；见 `word/19`。
@@ -334,4 +336,4 @@ scripts\build.cmd test
 - 根目录 [`NOTICE`](../NOTICE)：版权行与随 fat jar 分发的第三方依赖许可清单（v0.3 补全 21 个内嵌 artifact；v0.5 追加 Eclipse JDT 及传递依赖：`org.eclipse.*` EPL-2.0、`org.osgi.*` EDL-1.0、JNA LGPL-2.1+/Apache-2.0）
 - `pom.xml`：`<licenses>` 已声明 Apache-2.0
 
-对外分发：执行 `scripts/release.sh`（Windows 用 `scripts\release.cmd`）生成 `dist/codegraph-mcp-0.8.1.zip`，包内已包含 fat jar、`LICENSE`、`NOTICE`、Start 脚本、教程、产品展示页 `web/index.html`、规则模板与配置示例；单独分发 `target/codegraph-mcp.jar` 时请一并附带 `LICENSE` 与 `NOTICE`。若需改用 MIT：替换根 `LICENSE`、`pom.xml` `<licenses>`、`NOTICE` 三处即可。
+对外分发：执行 `scripts/release.sh`（Windows 用 `scripts\release.cmd`）生成 `dist/codegraph-mcp-0.8.2.zip`，包内已包含 fat jar、`LICENSE`、`NOTICE`、Start 脚本、教程、产品展示页 `web/index.html`、规则模板与配置示例；单独分发 `target/codegraph-mcp.jar` 时请一并附带 `LICENSE` 与 `NOTICE`。若需改用 MIT：替换根 `LICENSE`、`pom.xml` `<licenses>`、`NOTICE` 三处即可。

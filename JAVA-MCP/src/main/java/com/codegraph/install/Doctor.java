@@ -24,7 +24,7 @@ import java.util.Map;
  */
 public final class Doctor {
 
-    public static final String VERSION = "0.8.1";
+    public static final String VERSION = "0.8.2";
 
     public Map<String, Object> check(Path repoOption, Path dbPath) {
         List<Map<String, Object>> checks = new ArrayList<>();
@@ -114,8 +114,10 @@ public final class Doctor {
 
             if (!repoOk) {
                 add(checks, "graph", "error", "图谱记录的仓库目录不存在: " + repoRootStr + "；请重新执行 codegraph index <repo> --full");
-            } else if (st.files() == 0) {
-                add(checks, "graph", "error", "图谱为空（仓库下没有可索引的 .java 文件）；请先执行 codegraph index <repo> --full");
+            } else if (st.files() == 0 || st.symbols() == 0) {
+                add(checks, "graph", "error", "图谱为空（" + st.files() + " 文件 / " + st.symbols() + " 符号 / "
+                        + st.edges() + " 边" + (st.parseFailures() > 0 ? "；有 " + st.parseFailures() + " 个文件解析失败" : "")
+                        + "）；请修正源码或解析错误后重新执行 codegraph index <repo> --full", graphInfo);
             } else if (st.parseFailures() > 0) {
                 add(checks, "graph", "warn", "已索引 " + st.files() + " 文件 / " + st.symbols() + " 符号 / "
                         + st.edges() + " 边；有 " + st.parseFailures() + " 个文件解析失败", graphInfo);

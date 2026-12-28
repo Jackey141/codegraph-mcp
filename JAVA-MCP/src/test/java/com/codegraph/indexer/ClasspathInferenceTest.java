@@ -256,6 +256,39 @@ class ClasspathInferenceTest {
         }
     }
 
+    @Test
+    void solverInputsKeepMoreThan64InferredJars() throws Exception {
+        // 回归：ClasspathInference 可推断到 400 个 jar，但 SolverContext 曾截断到 64，导致依赖多的仓库缺 classpath
+        Path m2 = tmp.resolve("m2-many");
+        Path repo = tmp.resolve("many-deps");
+        Path src = Files.createDirectories(repo.resolve("src/main/java/demo"));
+        Path app = src.resolve("App.java");
+        Files.writeString(app, "package demo;\npublic class App { }\n", StandardCharsets.UTF_8);
+        StringBuilder deps = new StringBuilder();
+        for (int i = 0; i < 80; i++) {
+            fakeJar(m2, "org.example", "lib" + i, "1.0", null);
+            deps.append("  <dependency><groupId>org.example</groupId><artifactId>lib").append(i)
+                    .append("</artifactId><version>1.0</version></dependency>\n");
+        }
+        Files.writeString(repo.resolve("pom.xml"),
+                "<project><modelVersion>4.0.0</modelVersion><groupId>demo</groupId><artifactId>app</artifactId>"
+                        + "<version>1.0</version><dependencies>\n" + deps + "</dependencies></project>",
+                StandardCharsets.UTF_8);
+        String old = System.getProperty("codegraph.m2.repo");
+        try {
+            System.setProperty("codegraph.m2.repo", m2.toString());
+            SolverContext.Inputs in = SolverContext.prepareInputs(repo, List.of(app), List.of());
+            assertEquals(80, in.jars().size(), "Solver 输入不应把推断出的 jar 截断到旧上限 64: " + in.jars().size());
+            assertEquals(80, in.classpathEntries().size(), in.toString());
+        } finally {
+            if (old == null) {
+                System.clearProperty("codegraph.m2.repo");
+            } else {
+                System.setProperty("codegraph.m2.repo", old);
+            }
+        }
+    }
+
     private static Path fakePom(Path m2, String group, String artifact, String version, String xml) throws IOException {
         Path pom = m2.resolve(group.replace('.', '/')).resolve(artifact).resolve(version)
                 .resolve(artifact + "-" + version + ".pom");

@@ -98,7 +98,7 @@
 - **JDT 完整接管（v0.8.0，M-10 完成）**：`--resolver jdt` 下无 Lombok 的仓库**不再初始化 Symbol Solver**（`precise.solver="skipped"`）：继承（`typeFacts`，仓库外父类型 FQN 入 `external_types`）、调用（`callFacts`）、类型引用（`refFacts`，只在仓库内类型间建 `REFERENCES_TYPE`）与方法覆写（`overrideFacts`，生成 `DISPATCHES_TO`）四类事实全部来自一次 JDT 批量绑定解析，全部边为 `EXACT`/`resolver=jdt`；JDT 对某文件无事实（绑定恢复失败）时退回 AST 简单名解析（`INFERRED`，不记类型缺口）。使用 Lombok 的仓库保留 Solver 兜底（JDT 无注解处理，看不到合成成员），`precise.solver="enabled"`；JDT 初始化失败自动回退 `auto`（需 Solver）或 `fast`，`precise.fallback` 记录原因。实测 Sa-Token（1,034 文件，无 Lombok）：jdt 17.8–18.3 s（v0.7.1 55.7 s，约 3×；auto 88.8 s → 约 5×），边数/未解析与 Solver 基线基本一致（11,767 vs 11,782；3,930 vs 3,934）。
 - **JDT 限制修复（v0.8.1）**：varargs 覆写（`run(String...)`）按组件类型 `String` 与符号 key 对齐，重载下不再丢失 `DISPATCHES_TO`；JDT 使用全部源码根（发现上限 1024），Symbol Solver 仍只取前 128 个；Lombok 判定结果复用，不再对全仓做第二次 `usesLombok` 扫描。
 
-## 边界与限制（v0.8.1：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.2：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。

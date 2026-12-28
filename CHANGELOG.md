@@ -1,6 +1,23 @@
 # Changelog
 
-本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描。
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错）。
+
+## [0.8.2] - 2026-12-28
+
+v0.8.2 = **缺陷修复**：`SolverContext` 自动 classpath 上限由 64 对齐到 `ClasspathInference` 的 400（不再静默截断推断出的依赖 jar）；`doctor` 对「有文件但 0 符号（全部解析失败）」的图谱改判 `error` / `ok=false`（与空图谱口径一致）。**147 项测试全绿**（新增 2 项回归），Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **`SolverContext.MAX_AUTO_CLASSPATH` 64 → 400**（`indexer/SolverContext.java`）：`ClasspathInference.MAX_JARS=400` 推断出的 jar 此前在 `prepareInputs` 循环里只保留前 64 个（且 `collectJars` 仓库 `lib/` 扫描也限 64），依赖较多的仓库（如预取依赖的 Hutool 恰好命中 64）被静默截断导致不必要的 `METHOD_NOT_FOUND` / `TYPE_NOT_IN_GRAPH`。上限与 `MAX_JARS` 对齐后不再截断（显式 `--classpath` 仍可继续追加）；实测 Hutool 预取 `jdt` 的 `classpathEntries` 106 → 144、未解析 **1,627 → 1,557（−70）**、边数 42,335 不变；Sa-Token（推断未触及 64）口径不变。
+- **`Doctor` 空图谱判定**（`install/Doctor.java`）：此前仅 `st.files()==0` 判 `error`，「有 `.java` 但全部解析失败、0 符号 / 0 边」只给 `warn` 且顶层 `ok=true`；现 `st.files()==0 || st.symbols()==0` 一律 `graph=error`（消息含文件数/符号数/边数与解析失败数）+ `ok=false`，自动化可据此拦住坏图谱。
+
+### 测试
+- `ClasspathInferenceTest.solverInputsKeepMoreThan64InferredJars`：伪造本地 Maven 仓 80 个 jar + 80 条依赖的 pom，断言 `SolverContext.prepareInputs(...).jars()` 为 80（修复前为 64）。
+- `DoctorTest.allParseFailuresMakeDoctorFail`：1 个语法错误的 `.java` 建索引后断言 `ok=false`、`graph=error` 且消息含「图谱为空」与「解析失败」。
+- **147 项测试全绿**；页面文案 0.8.2 / 147 项测试；发布包 `dist/codegraph-mcp-0.8.2.zip` 与 `-jre.zip`。
+
+### 披露
+- classpath 上限放宽到 400 后，超多依赖仓库的 JDT/Solver 初始化与索引耗时可能相应增加；如只需限定依赖请用 `--classpath`。
+- 仍未修的限制：FTS5 unicode61 无中文分词（需 Schema 变更评估 trigram）；`GET /mcp` 无 SSE；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 待 `ZHIPUAI_API_KEY`。
 
 ## [0.8.1] - 2026-12-28
 

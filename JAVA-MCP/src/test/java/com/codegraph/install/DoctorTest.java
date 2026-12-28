@@ -110,6 +110,24 @@ class DoctorTest {
     }
 
     @Test
+    void allParseFailuresMakeDoctorFail() throws Exception {
+        // 有文件但 0 符号（全部解析失败）时不应再报 ok=true
+        Path repo = tmp.resolve("broken-src");
+        Files.createDirectories(repo.resolve("src"));
+        Files.writeString(repo.resolve("src").resolve("Bad.java"),
+                "package demo;\npublic class Bad { public void f( }\n", StandardCharsets.UTF_8);
+        Path db = repo.resolve(".codegraph").resolve("graph.db");
+        new ProjectIndexer().index(repo, db, true);
+        Map<String, Object> res = new Doctor().check(repo, db);
+        assertEquals(Boolean.FALSE, res.get("ok"), "0 符号的图谱应判失败: " + res);
+        assertEquals("error", check(res, "graph").get("level"), res.toString());
+        assertTrue(String.valueOf(check(res, "graph").get("message")).contains("图谱为空"),
+                String.valueOf(check(res, "graph").get("message")));
+        assertTrue(String.valueOf(check(res, "graph").get("message")).contains("解析失败"),
+                String.valueOf(check(res, "graph").get("message")));
+    }
+
+    @Test
     void coverageDataCheckReportsImportedRows() throws Exception {
         Path repo = tmp.resolve("with-cov");
         copyDir(FIXTURE, repo, ".codegraph");

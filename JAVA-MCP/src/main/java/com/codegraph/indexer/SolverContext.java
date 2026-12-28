@@ -73,7 +73,8 @@ public final class SolverContext {
     private static final int MAX_DETECTED_ROOTS = 1024;
     /** Symbol Solver 的源码根上限：每个根一个 JavaParserTypeSolver，过多会显著增加初始化与内存开销。 */
     private static final int MAX_SOLVER_ROOTS = 128;
-    private static final int MAX_AUTO_CLASSPATH = 64;
+    /** 自动发现的 classpath jar 上限（与 {@link ClasspathInference#MAX_JARS} 对齐，避免推断出 400 个却被截断到 64）。 */
+    private static final int MAX_AUTO_CLASSPATH = 400;
 
     private final JavaSymbolSolver symbolSolver;
     private final List<Path> sourceRoots;

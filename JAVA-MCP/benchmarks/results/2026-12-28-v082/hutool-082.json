@@ -1,0 +1,28 @@
+{
+  "repoRoot": "F:/WWProJect/临时产物/bench-repos/hutool-v5-master",
+  "dbPath": "F:/WWProJect/临时产物/scratch/hutool-082.db",
+  "filesScanned": 2278,
+  "filesIndexed": 2277,
+  "filesUnchanged": 0,
+  "filesRemoved": 0,
+  "parseFailures": 1,
+  "symbols": 26945,
+  "edges": 42335,
+  "edgesWritten": 44361,
+  "edgesPruned": 0,
+  "unresolvedRefs": 1557,
+  "durationMs": 146813,
+  "resolverMode": "jdt",
+  "precise": {
+    "callFacts": 66829,
+    "parsedFiles": 2277,
+    "solver": "enabled",
+    "refFacts": 0,
+    "typeFacts": 2543,
+    "sourceRoots": 42,
+    "classpathEntries": 144,
+    "tool": "eclipse-jdt",
+    "batchParse": true,
+    "overrideFacts": 0
+  }
+}
