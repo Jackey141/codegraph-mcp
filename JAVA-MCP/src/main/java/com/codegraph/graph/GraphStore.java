@@ -11,6 +11,7 @@ import com.codegraph.model.Symbol;
 import com.codegraph.model.SymbolKind;
 import com.codegraph.model.UnresolvedRef;
 import com.codegraph.util.Json;
+import com.codegraph.util.Text;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -971,7 +972,8 @@ public final class GraphStore {
                         if (size > 256 * 1024) {
                             continue;
                         }
-                        content = java.nio.file.Files.readString(f, java.nio.charset.StandardCharsets.UTF_8);
+                        // v0.8.16：与 memory 读取一致按 UTF-8→GBK 回退解码（此前 GBK 编码的 Markdown/ADR 抛 MalformedInputException 被静默跳过）
+                        content = Text.read(f);
                     } catch (Exception e) {
                         continue;
                     }

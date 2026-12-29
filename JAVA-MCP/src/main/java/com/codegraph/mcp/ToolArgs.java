@@ -69,9 +69,19 @@ final class ToolArgs {
         if (v instanceof Number n) {
             return n.intValue();
         }
+        String s = String.valueOf(v).trim();
         try {
-            return Integer.parseInt(String.valueOf(v).trim());
+            return Integer.parseInt(s);
         } catch (NumberFormatException e) {
+            // v0.8.15：模型可能把整数传成字符串浮点（"8.0"），此前直接报错
+            try {
+                double d = Double.parseDouble(s);
+                if (Double.isFinite(d) && d == Math.rint(d) && d >= Integer.MIN_VALUE && d <= Integer.MAX_VALUE) {
+                    return (int) d;
+                }
+            } catch (NumberFormatException ignored) {
+                // 落到统一报错
+            }
             throw new IllegalArgumentException("参数 " + key + " 需要是整数，实际为: " + v);
         }
     }
@@ -84,6 +94,12 @@ final class ToolArgs {
         if (v instanceof Boolean b) {
             return b;
         }
-        return Boolean.parseBoolean(String.valueOf(v).trim());
+        // v0.8.15：与 CLI Args 同口径解析布尔字面量；此前 "yes"/"1"/"on" 被 Boolean.parseBoolean 静默判为 false（覆盖默认值）
+        String s = String.valueOf(v).trim().toLowerCase(java.util.Locale.ROOT);
+        return switch (s) {
+            case "true", "1", "yes", "on" -> true;
+            case "false", "0", "no", "off" -> false;
+            default -> throw new IllegalArgumentException("参数 " + key + " 需要是布尔值，实际为: " + v);
+        };
     }
 }

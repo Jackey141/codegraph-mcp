@@ -82,6 +82,20 @@ class CommandSpecTest {
     }
 
     @Test
+    void includeImplementationsAcceptsAllBooleanLiterals() {
+        // 回归（v0.8.16）：Args/Main.boolOption/ToolArgs 都接受 1/0/yes/no/on/off，但 CommandSpec 只认 true/false
+        for (String v : new String[]{"yes", "YES", "1", "on", "no", "0", "off", "true", "false"}) {
+            Args a = Args.parse(new String[]{"callers", "sym", "--include-implementations", v}, 1);
+            CommandSpec.validate("callers", a);
+            assertEquals("sym", a.positional(0, null), v);
+        }
+        Args eq = Args.parse(new String[]{"impact", "sym", "--include-implementations=on"}, 1);
+        CommandSpec.validate("impact", eq);
+        assertThrows(IllegalArgumentException.class, () ->
+                CommandSpec.validate("callers", Args.parse(new String[]{"callers", "sym", "--include-implementations", "maybe"}, 1)));
+    }
+
+    @Test
     void acceptsValidOptionsAndChecksSharedRanges() {
         CommandSpec.validate("explore", Args.parse(new String[]{"explore", "a", "--max-tokens", "100", "--limit", "5"}, 0));
         CommandSpec.validate("callers", Args.parse(new String[]{"callers", "a", "--depth", "0", "--include-implementations", "false"}, 0));

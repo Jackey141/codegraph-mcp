@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.14";
+    private static final String VERSION = "0.8.16";
 
     private Main() {
     }
@@ -695,10 +695,17 @@ public final class Main {
         Path repo = a.option("repo").map(p -> Paths.get(p).toAbsolutePath().normalize())
                 .orElseGet(() -> Paths.get("").toAbsolutePath().normalize());
         Path adrDir = repo.resolve(".codegraph").resolve("adr");
-        Path db = CliSupport.dbFromOption(a);
+        // v0.8.16：未显式 --db 时默认库随 --repo 定位（与 doctor 一致；此前固定当前目录 .codegraph/graph.db）
+        Path db = a.option("db")
+                .map(p -> Paths.get(p).toAbsolutePath().normalize())
+                .orElseGet(() -> repo.resolve(".codegraph").resolve("graph.db"));
         switch (sub) {
             case "add" -> {
                 String title = a.positional(1, null);
+                if (title != null) {
+                    // v0.8.15：标题换行折叠为空格，避免破坏 frontmatter 与 # 标题（此前只给 frontmatter 替换了 \n）
+                    title = title.replaceAll("\\s*\\r?\\n\\s*", " ").trim();
+                }
                 String content = a.stringOption("content", "");
                 if (content.isBlank() && a.option("file").isPresent()) {
                     Path src = Paths.get(a.option("file").get()).toAbsolutePath().normalize();
@@ -730,8 +737,15 @@ public final class Main {
                 }
                 String id = String.format("%04d", maxId + 1);
                 Path file = adrDir.resolve(id + "-" + slug + ".md");
-                String symbols = a.stringOption("symbols", "").trim();
-                String md = "---\ntitle: " + title.replace("\n", " ") + "\ndate: " + java.time.LocalDate.now() + "\n"
+                // v0.8.15：--symbols 逐项去空白并丢弃空项（" a , , b " → "a, b"；此前原样写进 frontmatter 与 JSON）
+                List<String> symbolList = new ArrayList<>();
+                for (String s : a.stringOption("symbols", "").split(",")) {
+                    if (!s.isBlank()) {
+                        symbolList.add(s.trim());
+                    }
+                }
+                String symbols = String.join(", ", symbolList);
+                String md = "---\ntitle: " + title + "\ndate: " + java.time.LocalDate.now() + "\n"
                         + (symbols.isBlank() ? "" : "symbols: " + symbols + "\n") + "---\n\n# " + title + "\n\n" + content + "\n";
                 Files.writeString(file, md);
                 boolean indexed = false;
@@ -746,7 +760,7 @@ public final class Main {
                 out.put("id", id);
                 out.put("file", file.toString().replace('\\', '/'));
                 out.put("title", title);
-                out.put("symbols", symbols.isBlank() ? List.of() : List.of(symbols.split(",")));
+                out.put("symbols", symbolList);
                 out.put("indexed", indexed);
                 out.put("hint", indexed
                         ? "已写入 .codegraph/adr 并纳入 documents（explore --mode docs 可检索）"

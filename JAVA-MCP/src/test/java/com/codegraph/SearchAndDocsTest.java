@@ -300,6 +300,21 @@ class SearchAndDocsTest {
     }
 
     @Test
+    void memoryAddNormalizesTitleAndSymbols() throws Exception {
+        // 回归（v0.8.15）：标题含换行只给 frontmatter 替换了 \n（# 标题仍跨行）；--symbols 未去空白且保留空项
+        Path repo = tmp.resolve("adr-norm-repo");
+        Path adr = Files.createDirectories(repo.resolve(".codegraph/adr"));
+        String out = runMain("memory", "add", "第一行\n第二行", "--content", "正文", "--symbols", " a , , b ",
+                "--repo", repo.toString(), "--db", repo.resolve("none.db").toString());
+        assertTrue(out.contains("\"title\": \"第一行 第二行\""), out);
+        assertFalse(out.contains("\" a \""), out);
+        String text = Files.readString(adr.resolve("0001-adr.md"));
+        assertTrue(text.contains("title: 第一行 第二行"), text);
+        assertTrue(text.contains("# 第一行 第二行"), text);
+        assertTrue(text.contains("symbols: a, b"), text);
+    }
+
+    @Test
     void memoryReadsGbkEncodedAdrFiles() throws Exception {
         // 回归（v0.8.14）：memory add/show/search/list 曾只用 UTF-8 读取，GBK 编码的 ADR 会抛 MalformedInputException
         Path repo = tmp.resolve("adr-gbk-repo");
@@ -345,6 +360,39 @@ class SearchAndDocsTest {
         String out = runMain("memory", "search", "memory", "--repo", repo.toString(),
                 "--db", repo.resolve("none.db").toString());
         assertTrue(out.contains("README.md"), out);
+    }
+
+    @Test
+    void memoryCommandsDefaultDbToRepoDirectory() throws Exception {
+        // 回归（v0.8.16）：memory 未显式 --db 时曾固定用当前目录 .codegraph/graph.db，--repo 指向的仓库库被忽略
+        Path repo = writeDemoRepo();
+        new ProjectIndexer().index(repo, repo.resolve(".codegraph/graph.db"), false);
+        String addOut = runMain("memory", "add", "默认库决策", "--content", "ZZMEMDBSENTINEL 决策正文",
+                "--repo", repo.toString());
+        assertTrue(addOut.contains("\"indexed\": true"), addOut);
+        String searchOut = runMain("memory", "search", "ZZMEMDBSENTINEL", "--repo", repo.toString());
+        assertTrue(searchOut.contains("adr:.codegraph/adr/0001-adr.md"), searchOut);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void documentsIndexReadsGbkMarkdown() throws Exception {
+        // 回归（v0.8.16）：rebuildDocuments 只用 UTF-8 读取 Markdown/ADR，GBK 文件抛异常被静默跳过
+        Path repo = tmp.resolve("gbk-docs-repo");
+        Path src = Files.createDirectories(repo.resolve("src/main/java/demo"));
+        Files.writeString(src.resolve("Pricing.java"),
+                "package demo;\npublic class Pricing { public double tax(double a) { return a; } }\n",
+                StandardCharsets.UTF_8);
+        Path docs = Files.createDirectories(repo.resolve("docs"));
+        java.nio.charset.Charset gbk = java.nio.charset.Charset.forName("GBK");
+        Files.write(docs.resolve("guide.md"), "# 退款说明\nZZGBKDOCSENTINEL 退款流程说明\n".getBytes(gbk));
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphQueryService svc = new GraphQueryService(new GraphStore(d), dbFile.toString());
+            Map<String, Object> res = svc.explore("ZZGBKDOCSENTINEL", 5, false, "brief", "docs", 0, false);
+            List<Map<String, Object>> docList = (List<Map<String, Object>>) res.get("documents");
+            assertTrue(docList.stream().anyMatch(m -> "docs/guide.md".equals(m.get("file"))), res.toString());
+        }
     }
 
     private static String runMain(String... args) throws Exception {

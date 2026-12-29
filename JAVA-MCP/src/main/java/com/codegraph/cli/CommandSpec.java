@@ -17,6 +17,8 @@ public final class CommandSpec {
 
     private static final Set<String> COMMON_OPTIONS = Set.of("db");
     private static final Set<String> COMMON_FLAGS = Set.of("help", "h");
+    /** 布尔字面量集合（与 Args.BOOL_VALUES / Main.boolOption / MCP ToolArgs.boolValue 同口径）。 */
+    private static final Set<String> BOOL_VALUES = Set.of("true", "false", "1", "0", "yes", "no", "on", "off");
 
     private record Spec(String usage, Set<String> options, Set<String> flags) {
     }
@@ -117,8 +119,9 @@ public final class CommandSpec {
         checkedInt(a, "max-nodes", 10, 500);
         checkedDouble(a, "min-exact-ratio", 0, 1);
         a.option("include-implementations").ifPresent(v -> {
-            if (!"true".equalsIgnoreCase(v) && !"false".equalsIgnoreCase(v)) {
-                throw new IllegalArgumentException("--include-implementations 需要 true 或 false，实际为: " + v);
+            // v0.8.16：与 Args/Main.boolOption/ToolArgs 同口径，接受 true/false/1/0/yes/no/on/off（此前只认 true/false）
+            if (!BOOL_VALUES.contains(v.trim().toLowerCase(java.util.Locale.ROOT))) {
+                throw new IllegalArgumentException("--include-implementations 需要 true 或 false（或 1/0、yes/no、on/off），实际为: " + v);
             }
         });
     }
