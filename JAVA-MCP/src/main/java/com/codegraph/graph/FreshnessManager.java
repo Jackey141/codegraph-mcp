@@ -5,6 +5,7 @@ import com.codegraph.indexer.ResolverMode;
 import com.codegraph.indexer.SourceScanner;
 import com.codegraph.model.IndexResult;
 import com.codegraph.util.Json;
+import com.codegraph.util.MiniJson;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -166,10 +167,10 @@ public final class FreshnessManager {
             return remember(outcome("up-to-date"));
         }
         try {
-            // 同步沿用图谱库已记录的解析模式（避免 auto/fast 切换触发意外全量重建）
+            // 同步沿用图谱库已记录的解析模式（避免 auto/fast 切换触发意外全量重建）与显式 --classpath
             ResolverMode storedMode = ResolverMode.fromId(
                     store.getMeta(ProjectIndexer.META_RESOLVER_MODE).orElse(null), ResolverMode.AUTO);
-            IndexResult r = new ProjectIndexer().index(root, dbPath, false, storedMode, List.of());
+            IndexResult r = new ProjectIndexer().index(root, dbPath, false, storedMode, storedClasspath());
             Map<String, Object> o = new LinkedHashMap<>();
             o.put("synced", r.filesIndexed() > 0 || r.filesRemoved() > 0);
             o.put("reason", "changes-detected");
@@ -183,6 +184,30 @@ public final class FreshnessManager {
             Map<String, Object> o = outcome("sync-failed: " + e.getMessage());
             return remember(o);
         }
+    }
+
+    /** 读取索引时记录下来的显式 --classpath（JSON 数组）；缺失或损坏时返回空列表。 */
+    private List<Path> storedClasspath() {
+        String raw = store.getMeta(ProjectIndexer.META_CLASSPATH).orElse(null);
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        try {
+            Object parsed = MiniJson.parse(raw);
+            if (parsed instanceof List<?> list) {
+                List<Path> out = new ArrayList<>();
+                for (Object o : list) {
+                    String s = o == null ? "" : String.valueOf(o).trim();
+                    if (!s.isEmpty()) {
+                        out.add(Path.of(s));
+                    }
+                }
+                return out;
+            }
+        } catch (RuntimeException ignored) {
+            // 元数据损坏时按无额外 classpath 处理
+        }
+        return List.of();
     }
 
     private static Map<String, Object> outcome(String reason) {

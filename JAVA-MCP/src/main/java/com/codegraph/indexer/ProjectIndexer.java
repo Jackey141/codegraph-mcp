@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
@@ -60,6 +61,8 @@ public final class ProjectIndexer {
     public static final String META_GIT_DIRTY = "git_dirty";
     /** SCIP 精确模式使用的索引文件路径（绝对路径，便于增量同步时复用）。 */
     public static final String META_SCIP_FILE = "scip_file";
+    /** v0.8.4：显式 --classpath 条目（JSON 数组），供自动同步/增量索引沿用，避免丢失外部依赖 jar。 */
+    public static final String META_CLASSPATH = "classpath";
 
     public static final String RESOLVER_MODE_FAST = "fast";
 
@@ -111,6 +114,15 @@ public final class ProjectIndexer {
             String storedMode = store.getMeta(META_RESOLVER_MODE).orElse(null);
             if (!full && storedMode != null && !storedMode.equals(mode.id())) {
                 log.info("解析模式变化 {} -> {}，自动全量重建图谱", storedMode, mode.id());
+                full = true;
+            }
+            // v0.8.5：显式 classpath 变化（新增/替换/清空）会让既有文件的解析结果失效，必须全量重建，否则未变文件保留旧边
+            String storedClasspathMeta = store.getMeta(META_CLASSPATH).orElse(null);
+            String newClasspathMeta = classpathMetaValue(classpath);
+            if (!full && !Objects.equals(storedClasspathMeta, newClasspathMeta)) {
+                log.info("classpath 变化（{} -> {}），自动全量重建图谱",
+                        storedClasspathMeta == null ? "无" : storedClasspathMeta,
+                        newClasspathMeta == null ? "无" : newClasspathMeta);
                 full = true;
             }
             // SCIP 精确模式的索引文件：显式 --scip > 库中记录（增量/同步）> <repo>/index.scip
@@ -492,6 +504,7 @@ public final class ProjectIndexer {
             store.setMeta(META_LAST_INDEXED_AT, String.valueOf(System.currentTimeMillis()));
             store.setMeta(META_SCHEMA_VERSION, Schema.SCHEMA_VERSION);
             store.setMeta(META_RESOLVER_MODE, effectiveMode.id());
+            writeClasspathMeta(store, classpath);
             writeGitMeta(store, root);
             // v0.6.0：刷新检索产物（FTS5 符号索引 + Javadoc/Markdown/ADR 文档节点）
             store.rebuildSymbolFts();
@@ -662,6 +675,30 @@ public final class ProjectIndexer {
         }
         store.insertEdges(edges);
         return edges.size();
+    }
+
+    /** 显式 --classpath 的规范元数据值（绝对路径、/ 分隔的 JSON 数组）；为空返回 null。 */
+    private static String classpathMetaValue(List<Path> classpath) {
+        if (classpath == null || classpath.isEmpty()) {
+            return null;
+        }
+        List<Object> items = new ArrayList<>();
+        for (Path p : classpath) {
+            if (p != null) {
+                items.add(p.toAbsolutePath().normalize().toString().replace('\\', '/'));
+            }
+        }
+        return items.isEmpty() ? null : Json.compact(items);
+    }
+
+    /** 记录显式 --classpath；为空则删除元数据，供自动同步/增量索引沿用。 */
+    private static void writeClasspathMeta(GraphStore store, List<Path> classpath) {
+        String value = classpathMetaValue(classpath);
+        if (value == null) {
+            store.deleteMeta(META_CLASSPATH);
+        } else {
+            store.setMeta(META_CLASSPATH, value);
+        }
     }
 
     /** 记录 git 提交与工作区脏状态；非 git 仓库（或未安装 git）记空串，不影响索引。 */

@@ -34,8 +34,8 @@ import com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeS
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStream;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -68,7 +68,13 @@ public final class SolverContext {
 
     private static final Logger log = LoggerFactory.getLogger(SolverContext.class);
     private static final Pattern PACKAGE = Pattern.compile(
-            "(?m)^\\s*package\\s+([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\s*;");
+            "^\\s*package\\s+([A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*)\\s*;");
+    /** 顶层类型声明：读到它仍未发现 package 即视为默认包，避免无 package 的文件被整文件扫描。 */
+    private static final Pattern TYPE_DECL = Pattern.compile(
+            "^\\s*(?:(?:public|protected|private|abstract|final|static|sealed|non-sealed|strictfp)\\s+)*"
+                    + "(?:class|interface|enum|record|@interface)\\b");
+    /** 扫描 package 声明的字符预算（防异常超长文件）；正常文件读到 package/类型声明即停止。 */
+    private static final int MAX_HEADER_CHARS = 1_000_000;
     /** 反推源码根的安全上限（JDT 完整接管会使用全部根，Solver 另受 {@link #MAX_SOLVER_ROOTS} 限制）。 */
     private static final int MAX_DETECTED_ROOTS = 1024;
     /** Symbol Solver 的源码根上限：每个根一个 JavaParserTypeSolver，过多会显著增加初始化与内存开销。 */
@@ -130,11 +136,17 @@ public final class SolverContext {
         }
         detectRepoClasspath(root, jars, classDirs);
         // Maven/Gradle 直接依赖 → 本地仓库 jar（尽力而为；--classpath 仍可追加）
-        for (Path jar : ClasspathInference.infer(root)) {
+        List<Path> inferred = ClasspathInference.infer(root);
+        int inferredAdded = 0;
+        for (Path jar : inferred) {
             if (jars.size() >= MAX_AUTO_CLASSPATH) {
+                log.warn("classpath 条目已达上限 {}，忽略剩余 {} 个推断 jar；其余请用 --classpath 显式指定",
+                        MAX_AUTO_CLASSPATH, inferred.size() - inferredAdded);
                 break;
             }
-            jars.add(jar);
+            if (jars.add(jar)) {
+                inferredAdded++;
+            }
         }
         List<String> entries = new ArrayList<>();
         for (Path j : jars) {
@@ -215,8 +227,8 @@ public final class SolverContext {
         Path abs = p.toAbsolutePath().normalize();
         if (Files.isDirectory(abs)) {
             classDirs.add(abs);
-            // 目录下若直接放 jar（常见于 lib 目录被当作 classpath 传入），一并加入
-            collectJars(abs, 1, jars);
+            // 目录下若直接放 jar（常见于 lib 目录被当作 classpath 传入），一并加入；显式 --classpath 不受自动推断上限约束
+            collectJars(abs, 1, jars, Integer.MAX_VALUE);
         } else if (Files.isRegularFile(abs) && abs.getFileName().toString().toLowerCase().endsWith(".jar")) {
             jars.add(abs);
         } else if (Files.isRegularFile(abs)) {
@@ -228,10 +240,11 @@ public final class SolverContext {
 
     /** 自动发现仓库自带依赖：lib/、libs/ 下的 jar；target/classes、build/classes/java/* 等编译产物目录。 */
     private static void detectRepoClasspath(Path root, LinkedHashSet<Path> jars, LinkedHashSet<Path> classDirs) {
+        boolean truncated = false;
         for (String lib : List.of("lib", "libs", "local-lib")) {
             Path dir = root.resolve(lib);
             if (Files.isDirectory(dir)) {
-                collectJars(dir, 3, jars);
+                truncated |= collectJars(dir, 3, jars, MAX_AUTO_CLASSPATH);
             }
         }
         for (String rel : List.of("target/classes", "build/classes/java/main", "build/classes/java/test")) {
@@ -240,21 +253,36 @@ public final class SolverContext {
                 classDirs.add(dir);
             }
         }
-        if (jars.size() > MAX_AUTO_CLASSPATH) {
-            log.warn("仓库 lib 下 jar 过多（{} 个），仅取前 {} 个；其余请用 --classpath 显式指定", jars.size(), MAX_AUTO_CLASSPATH);
+        if (truncated) {
+            log.warn("仓库 lib 下 jar 超过上限 {}，仅取前 {} 个；其余请用 --classpath 显式指定",
+                    MAX_AUTO_CLASSPATH, MAX_AUTO_CLASSPATH);
         }
     }
 
-    private static void collectJars(Path dir, int maxDepth, LinkedHashSet<Path> out) {
+    /**
+     * 收集目录下的 jar（按路径排序，受 {@code limit} 总量约束）；返回是否因达到上限而截断。
+     * 上限按「总集合大小」而不是每个目录各取 limit，避免多个 lib 目录/显式条目叠加后超出上限却只告警不截断。
+     */
+    private static boolean collectJars(Path dir, int maxDepth, LinkedHashSet<Path> out, int limit) {
+        if (out.size() >= limit) {
+            return true;
+        }
+        boolean[] truncated = {false};
         try (Stream<Path> s = Files.walk(dir, maxDepth)) {
             s.filter(Files::isRegularFile)
                     .filter(p -> p.getFileName().toString().toLowerCase().endsWith(".jar"))
                     .sorted()
-                    .limit(MAX_AUTO_CLASSPATH)
-                    .forEach(p -> out.add(p.toAbsolutePath().normalize()));
+                    .forEach(p -> {
+                        if (out.size() >= limit) {
+                            truncated[0] = true;
+                        } else {
+                            out.add(p.toAbsolutePath().normalize());
+                        }
+                    });
         } catch (IOException | RuntimeException e) {
             log.debug("扫描 classpath jar 失败 {}: {}", dir, e.toString());
         }
+        return truncated[0];
     }
 
     /** 由 .java 文件的 package 声明反推源码根（去掉包路径后的目录）。 */
@@ -281,18 +309,63 @@ public final class SolverContext {
         return new ArrayList<>(roots);
     }
 
+    /**
+     * 读取 .java 文件的 package 声明：按行流式扫描并剥离注释，不设 4KB 头部上限
+     * （长版权/生成注释后的 package 曾读不到 → 源码根误判为包目录，导致 Solver/JDT 类型解析失败）。
+     */
     static String readPackage(Path file) {
-        try (InputStream in = Files.newInputStream(file)) {
-            byte[] buf = in.readNBytes(4096);
-            String head = new String(buf, StandardCharsets.UTF_8);
-            if (head.startsWith("\uFEFF")) {
-                head = head.substring(1);
+        try (BufferedReader in = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+            boolean inBlock = false;
+            int scanned = 0;
+            String line;
+            boolean first = true;
+            while ((line = in.readLine()) != null && scanned < MAX_HEADER_CHARS) {
+                scanned += line.length() + 1;
+                if (first && !line.isEmpty() && line.charAt(0) == '\uFEFF') {
+                    line = line.substring(1);
+                }
+                first = false;
+                StringBuilder clean = new StringBuilder(line.length());
+                int i = 0;
+                while (i < line.length()) {
+                    if (inBlock) {
+                        int end = line.indexOf("*/", i);
+                        if (end < 0) {
+                            i = line.length();
+                        } else {
+                            inBlock = false;
+                            i = end + 2;
+                        }
+                    } else {
+                        int b = line.indexOf("/*", i);
+                        int c = line.indexOf("//", i);
+                        if (c >= 0 && (b < 0 || c < b)) {
+                            clean.append(line, i, c);
+                            break;
+                        }
+                        if (b >= 0) {
+                            clean.append(line, i, b);
+                            inBlock = true;
+                            i = b + 2;
+                        } else {
+                            clean.append(line, i, line.length());
+                            break;
+                        }
+                    }
+                }
+                String s = clean.toString();
+                Matcher m = PACKAGE.matcher(s);
+                if (m.find()) {
+                    return m.group(1);
+                }
+                if (TYPE_DECL.matcher(s).find()) {
+                    return "";
+                }
             }
-            Matcher m = PACKAGE.matcher(head);
-            return m.find() ? m.group(1) : "";
         } catch (IOException | RuntimeException e) {
             return "";
         }
+        return "";
     }
 
     private static String display(Path p) {

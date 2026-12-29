@@ -1,6 +1,92 @@
 # Changelog
 
-本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错）。
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错），v0.8.3 为检索与推断修复（Gradle 多模块 classpath 推断、长注释头源码根识别、中文 FTS/docs LIKE 兜底、`workspace status --deep/--depth`、`lib/` jar 总量上限），v0.8.4 为同步与 POM 解析修复（显式 classpath 跨自动同步保留、中文多词 LIKE 逐词 AND、pom 不截断且去 BOM、`explore` usage 补全），v0.8.5 为同步与检索修复续（显式 classpath 变化触发全量重建、FTS 空结果任意查询回退 LIKE 子串、Gradle map 写法依赖推断）。
+
+## [0.8.5] - 2026-12-29
+
+v0.8.5 = **同步与检索修复（续）**：显式 `--classpath` 变化（新增/替换/清空）在增量索引时自动触发全量重建，未变文件不再保留旧解析边；`explore --mode fts` / `docs` 的 LIKE 兜底不再限于含汉字查询，FTS 无命中时任何非空查询都回退 LIKE 子串匹配（驼峰/英文子串如 `pplyTax`、`undin` 可命中）；Gradle Groovy map 写法依赖（`group:`/`name|module:`/`version:`）纳入 classpath 推断。**158 项测试全绿**（新增 3 项回归；12 项按环境跳过），Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **classpath 变化未触发全量重建**（`indexer/ProjectIndexer.java`）：v0.8.4 把显式 `--classpath` 写入元数据 `classpath`，但增量 `indexOnce` 只比较 `resolver_mode`，未比较 `classpath`；显式 `--classpath` 新增/替换/清空后，未变文件沿用旧 classpath 解析出的旧边（新 jar 未参与解析）。现增量路径比较已存 `meta.classpath` 与本次 `classpathMetaValue(classpath)`，不一致即升级全量重建并记日志；抽出 `classpathMetaValue` 供写入与比较共用。
+- **FTS 空结果兜底仅限汉字**（`graph/GraphStore.java`）：v0.8.3/v0.8.4 的 LIKE 兜底只在查询含汉字时触发；`unicode61` 不拆驼峰，`pplyTax`（`applyTax` 子串）、`undin`（`rounding` 子串）等 ASCII 子串在 `mode=fts` / `docs` 下 FTS 无命中却也不回退，直接返回空。现 `searchSymbolFts` / `searchDocuments` 在 FTS 命中为空且查询非空时一律回退到既有的逐词 AND LIKE 匹配（`likeSymbolHits` / `likeDocumentHits`），删除不再使用的 `containsHan`。
+- **Gradle map 写法依赖未推断**（`indexer/ClasspathInference.java`）：`parseGradles` 只匹配 `'g:a:v'` 字符串坐标，Groovy 的 `implementation group: 'com.thirdparty', name: 'delta', version: '1.0.0'`（`module:` 亦可）被忽略。现新增 `GRADLE_MAP_DEP` 正则（支持 `implementation`/`api`/`compileOnly`/`runtimeOnly`/`testImplementation`/`testCompileOnly`/`testRuntimeOnly`/`annotationProcessor`/`kapt`），与 `GRADLE_DEP` 一同匹配。
+
+### 测试
+- `ProjectIndexerTest` 6 → **7**：`classpathChangeTriggersFullRebuild`（同 classpath 再索引 `filesUnchanged()>0`；换 classpath 后 `filesUnchanged()==0` 且 `filesIndexed()>0`；清空 classpath 同样触发全量重建）。
+- `SearchAndDocsTest` 6 → **7**：`ftsFallsBackToSubstringForCamelCaseTokens`（`explore("pplyTax", mode=fts)` 命中 `applyTax`；`explore("undin", mode=docs)` 命中文档并给出 `[undin]` 片段）。
+- `ClasspathInferenceTest` 9 → **10**：`gradleMapNotationDependenciesAreInferred`（`group/name/version` 与 `group/module/version` 两种 map 写法均被推断）。
+- 全量 **158 项，0 失败**（12 项按环境跳过）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.5。
+
+### 构建与发布校验
+- `mvn test`：**158 项，0 失败**（12 项按环境跳过）；`mvn -DskipTests package`：jar 40,565,670 B（md5 `fb7abba91147466aca32cbffffba6535`）。
+- 发布 `dist/codegraph-mcp-0.8.5.zip` 与 `dist/codegraph-mcp-0.8.5-jre.zip`（sha256 见同目录 `.sha256` 与 `word/25`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致。
+- CLI 冒烟：`explore 'ax' --mode fts` 命中 `demo.Pay#tax(double)`（FTS 空结果回退 LIKE 子串）；`explore '退款' --mode docs` 返回 `javadoc:demo.Pay` 与 `md:README.md` 并带 `[退款]` 片段；`codegraph version` = 0.8.5。
+- `scripts/mcp_probe.py`：**PROBE OK**（server version 0.8.5）。
+
+### 披露
+- FTS 空结果回退 LIKE 现在适用于任意非空查询（含英文/驼峰子串），无命中时对大库有全表 LIKE 扫描成本；FTS5 `unicode61` 分词本身未改，中文分词/trigram 仍需 Schema 变更评估。
+- 显式 `--classpath` 变化会触发一次全量重建（耗时等同 `--full`），仅在元数据与本次传入不一致时发生。
+- Gradle map 写法只支持 `group` + `name|module` + `version` 的顺序与字面量字符串，不支持变量/version catalog；`parseGradles` 仍只覆盖上述配置名。
+- 仍未修限制：`GET /mcp` 无 SSE；跨仓冲突类型按 FQN 引用时 canonical 优先；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 仍待 `ZHIPUAI_API_KEY`。
+
+## [0.8.4] - 2026-12-29
+
+v0.8.4 = **同步与 POM 解析修复**：显式 `--classpath` 写入图谱元数据并在自动同步/增量索引中沿用（不再在首次增量同步后丢失外部依赖 jar）；中文多词查询的 LIKE 兜底改为逐词 AND；pom 解析不再截断（超 32MB 才跳过并告警）并剥离 UTF-8 BOM；`explore` 的 usage 补全 `fts`/`docs`。**155 项测试全绿**（新增 4 项回归；12 项按环境跳过），Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **自动同步丢失显式 classpath**（`indexer/ProjectIndexer.java`、`graph/FreshnessManager.java`）：`FreshnessManager.catchUp` 此前固定传 `List.of()` 作为 classpath，索引时通过 `--classpath` 指定的外部依赖 jar 在首次增量同步（`sync` / `watch` / MCP 自动同步）后即被丢弃，Solver/JDT 解析精度回退。现 `indexOnce` 把显式 classpath 写入元数据 `classpath`（绝对路径、`/` 分隔的 JSON 数组；为空则删除），`catchUp` 读取并原样传入；SCIP 文件路径沿用既有 `scip_file` 元数据逻辑不变。
+- **中文多词查询兜底语义错误**（`graph/GraphStore.java`）：v0.8.3 的 LIKE 兜底把整个查询串当作单个子串匹配，`支付 退款` 这类空格分隔的多词查询（FTS 语义为逐词 AND）在中文子串场景下永远匹配不到。现 `likeSymbolHits` / `likeDocumentHits` 按与 `ftsQuery` 相同的词法拆分（ASCII 标识符 / 数字 / 连续汉字，最多 8 个、去重），逐词 AND（每个词需命中任一搜索列），片段定位到第一个命中的词。
+- **pom 截断导致依赖静默丢失**（`indexer/ClasspathInference.java`）：超过旧 `MAX_POM_BYTES=512KB` 的 pom 被 `substring` 截断，截断后的 XML 非法、解析失败，整个 pom 的依赖（含 parent 的 properties/dependencyManagement）静默丢失。现不再截断：上限提升到 32MB，超过上限的 pom 明确告警并跳过（parent pom 同理）；读取时自动剥离 UTF-8 BOM（此前带 BOM 的 pom 会报 `Content is not allowed in prolog`，依赖全部丢失），Gradle 构建文件同样去 BOM。
+- **`explore` usage 未列出 fts/docs**（`cli/CommandSpec.java`、`Main.java`、`GraphQueryService.java`）：帮助与命令规格只写 `--mode auto|flow|area|symbol`，而实际支持 `fts` / `docs`；现同步补全。
+
+### 测试
+- `FreshnessManagerTest` 5 → **6**：`autoSyncKeepsExplicitClasspath`（带 `--classpath extra.jar` 索引后改文件触发 `catchUp`，元数据 `classpath` 仍保留 `extra.jar`）。
+- `SearchAndDocsTest` 5 → **6**：`chineseMultiTermQueriesRequireAllTerms`（`支付 退款` 命中 Javadoc 中的类、`支付 不存在的词` 无命中（AND 语义）、`退款 税费` 命中文档并带 `[退款]` 片段）。
+- `ClasspathInferenceTest` 7 → **9**：`largePomIsParsedInsteadOfTruncated`（>1.8MB 注释填充的 pom 仍解析出依赖）、`pomWithUtf8BomIsParsed`（带 BOM 的 pom 正常解析）。
+- 全量 **155 项，0 失败**（12 项按环境跳过）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.4。
+
+### 构建与发布校验
+- `mvn test`：**155 项，0 失败**（12 项按环境跳过）；`mvn -DskipTests package`：jar 40,565,259 B（md5 `727f615fdbdb9fdaf466c949f41f4319`）。
+- 发布 `dist/codegraph-mcp-0.8.4.zip` 与 `dist/codegraph-mcp-0.8.4-jre.zip`（sha256 见同目录 `.sha256` 与 `word/24`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致。
+- CLI 冒烟：`explore '支付 退款' --mode fts` → `demo.Pay` + `[支付]` 片段；`explore '支付 不存在的词' --mode fts` → `candidateCount: 0`、`matches: []`。
+- `scripts/mcp_probe.py`：**PROBE OK**（server version 0.8.4）。
+
+### 披露
+- 元数据 `classpath` 只记录显式 `--classpath`；自动推断（pom/gradle/lib）每次索引/同步重新计算，不落库。
+- 若用户改用手动 `index` 且不再传 `--classpath`，元数据会被清空（视为显式重置）。
+- 中文多词 LIKE 兜底仍只在 FTS 无命中且查询含汉字时触发，逐词 AND 最多取 8 个词。
+- 仍未修限制：`GET /mcp` 无 SSE；跨仓冲突类型按 FQN 引用时 canonical 优先；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 仍待 `ZHIPUAI_API_KEY`。
+
+## [0.8.3] - 2026-12-29
+
+v0.8.3 = **检索与推断修复**：Gradle 多模块仓库的 classpath 推断补全子模块 `build.gradle(.kts)`；`readPackage` 不再受 4KB 头部限制（长注释后的 `package` 正确识别源码根）；`explore mode=fts` / `docs` 中文子串无 FTS 命中时用 LIKE 兜底；`workspace status` 的 `unlisted` 支持 `--deep` / `--depth 1..5`；仓库 `lib/` jar 上限按总量 400 生效并告警。**151 项测试全绿**（新增 4 项回归；12 项按环境跳过），Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **Gradle 多模块 classpath 推断**（`indexer/ClasspathInference.java`）：`parseGradles` 此前只读仓库根目录的 `build.gradle` / `build.gradle.kts`，多模块 Gradle 仓库子模块声明的依赖全部丢失（Maven 侧 `parsePoms` 一直递归 ≤8 层）。现改为递归扫描仓库内所有 `build.gradle(.kts)`（深度 ≤ 8，跳过 `build/`、`target/`、`node_modules/`、`.git/`、`.gradle/`，上限 1024 个文件），与 Maven 口径对齐。
+- **长注释头导致源码根误判**（`indexer/SolverContext.java`）：`readPackage` 此前只读取文件前 4KB；版权头/生成注释超过 4KB 时读不到 `package`，`detectSourceRoots` 退化为把文件所在包目录当源码根（如 `src/main/java/demo`），导致 Solver/JDT 按错误 sourcepath 解析失败。现按行流式扫描并剥离 `//` 与 `/* */` 注释，直到读到 `package` 或顶层类型声明（默认包）为止，不再受头部长度限制。
+- **中文子串 FTS 检索兜底**（`graph/GraphStore.java`）：FTS5 `unicode61` 把连续汉字当作单个 token（`支付` 匹配不到 `支付订单`），`explore --mode fts` 与 `--mode docs` 返回空。现当 FTS 无命中且查询含汉字时，对符号（name/qualified_name/signature/javadoc）与文档（title/content）用 LIKE 做子串兜底，并生成带 `[命中]` 标记的 `snippet`；ASCII 查询仍走原 FTS 路径。
+- **`workspace status --deep/--depth`**（`Main.java`、`cli/CommandSpec.java`）：`unlisted` 此前固定只扫 2 层，3 层及以上嵌套仓库永远检测不到。现默认仍为 2 层，新增 `--deep`（等价 3）与 `--depth 1..5`（越界报错），与 `workspace init` 参数口径一致。
+- **`lib/` jar 总量上限一致**（`indexer/SolverContext.java`）：`collectJars` 此前按「每个目录各取 400」限流，`detectRepoClasspath` 却只告警「仅取前 400 个」而未真正截断；现上限按 `jars` 总集合大小生效并仅在确实截断时告警，显式 `--classpath` 目录不受自动上限约束，推断 jar 被上限跳过时也会告警。
+
+### 测试
+- `ClasspathInferenceTest` 5 → **7**：`gradleSubprojectDependenciesAreInferred`（`app/build.gradle` 的依赖被推断，`build/tmp/build.gradle` 被忽略）、`longHeaderDoesNotMisdetectSourceRoot`（>4KB 注释头后 `package demo;` 仍得到 `src/main/java` 源码根）。
+- `SearchAndDocsTest` 4 → **5**：`ftsAndDocsFallBackToLikeForChineseSubstrings`（`支付` 经 FTS 兜底命中 Javadoc 所在类、`退款` 命中文档并给出 `[退款]` 片段、ASCII `applyTax` 仍走 FTS）。
+- `WorkspaceTest` 9 → **10**：`statusDeepFindsNestedUnlistedRepos`（默认 2 层不报 3 层仓库、`--deep` 发现、`--depth 9` 报错）。
+- 全量 **151 项，0 失败**（12 项按环境跳过）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.3。
+
+### 实测
+- CLI 冒烟（`临时产物/scratch/v083-smoke/`）：含中文 Javadoc「支付订单计价：处理退款与税费计算。」与中文 README 的仓库 `--resolver jdt` 索引后，`explore 支付 --mode fts` 返回 `demo.Pay`、snippet `[支付]订单计价：处理退款与税费计算。`；`explore 退款 --mode docs` 返回 `javadoc:demo.Pay` 与 `md:README.md` 两条并带 `[退款]` 片段；`fixtures/shop --resolver jdt` 仍 53 边 / 2 未解析。
+- `codegraph version` = 0.8.3；jar 40,563,222 B（md5 `a395188487b547de4a68e521d277b2a6`）。
+
+### 构建与发布校验
+- `mvn test`：**151 项，0 失败**（12 项按环境跳过）；`mvn -DskipTests package`：jar 40,563,222 B。
+- 发布 `dist/codegraph-mcp-0.8.3.zip` 与 `dist/codegraph-mcp-0.8.3-jre.zip`（sha256 见同目录 `.sha256` 与 `word/23`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致；jre 包 runtime 52,921,605 B、自带 runtime 启动 `version` 199 ms。
+- `scripts/mcp_probe.py`：**PROBE OK**（8 工具 + 技能资源 + 预算裁剪 + 参数校验 + 分发边/全景 + 覆盖率选测/shadow；server version 0.8.3）。
+
+### 披露
+- 中文 FTS 兜底只在 FTS 无命中时触发（LIKE 全表扫描，大库下比 FTS 慢）；FTS5 `unicode61` 分词本身未改，中文分词/trigram 仍需 Schema 变更评估。
+- `workspace status.unlisted` 默认仍只扫 2 层（保持既有行为），更深嵌套需显式 `--deep`/`--depth N`。
+- 仍未修限制：`GET /mcp` 无 SSE；跨仓冲突类型按 FQN 引用时 canonical 优先；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 仍待 `ZHIPUAI_API_KEY`。
 
 ## [0.8.2] - 2026-12-28
 

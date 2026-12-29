@@ -127,6 +127,33 @@ class FreshnessManagerTest {
     }
 
     @Test
+    void autoSyncKeepsExplicitClasspath() throws Exception {
+        // 回归：自动同步曾固定传空 classpath，导致索引时显式 --classpath 的外部依赖在首次增量同步后丢失
+        Path repo2 = tmp.resolve("repo-cp");
+        copyDir(FIXTURE, repo2, ".codegraph");
+        Path db2 = tmp.resolve("graph-cp.db");
+        Path extraJar = tmp.resolve("libs/extra.jar");
+        Files.createDirectories(extraJar.getParent());
+        Files.write(extraJar, new byte[]{'P', 'K', 5, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0});
+        new ProjectIndexer().index(repo2, db2, false, com.codegraph.indexer.ResolverMode.FAST, List.of(extraJar), null);
+        try (Database d = Database.open(db2)) {
+            GraphStore s = new GraphStore(d);
+            String before = s.getMeta(ProjectIndexer.META_CLASSPATH).orElse(null);
+            assertNotNull(before, "index 应把显式 classpath 写入元数据");
+            assertTrue(before.contains("extra.jar"), before);
+            Path f = repo2.resolve("src/main/java/com/acme/shop/util/Ids.java");
+            String src = Files.readString(f, StandardCharsets.UTF_8);
+            Files.writeString(f, src.replace("return UUID.randomUUID().toString();",
+                    "return UUID.randomUUID().toString() + \"\";"), StandardCharsets.UTF_8);
+            Map<String, Object> r = new FreshnessManager(s, db2).catchUp(true);
+            assertEquals(Boolean.TRUE, r.get("synced"), r.toString());
+            String after = s.getMeta(ProjectIndexer.META_CLASSPATH).orElse(null);
+            assertNotNull(after, "自动同步后显式 classpath 不应丢失");
+            assertTrue(after.contains("extra.jar"), after);
+        }
+    }
+
+    @Test
     void statusReportsFreshnessCoverageJournalAndLock() throws Exception {
         Map<String, Object> st = fm.status();
         assertEquals("wal", st.get("journalMode"), st.toString());

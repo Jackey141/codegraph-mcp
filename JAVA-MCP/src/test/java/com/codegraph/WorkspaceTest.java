@@ -438,4 +438,22 @@ class WorkspaceTest {
         Map<String, Object> status2 = json(runMain("workspace", "status", ws.toString()));
         assertFalse(status2.containsKey("unlisted"), status2.toString());
     }
+
+    @Test
+    void statusDeepFindsNestedUnlistedRepos() throws Exception {
+        Path ws = tmp.resolve("ws-unlisted-deep");
+        write(ws, "liba/src/main/java/com/acme/lib/Greeter.java",
+                "package com.acme.lib;\npublic class Greeter {\n    public String greet(String n) { return \"hi \" + n; }\n}\n");
+        assertEquals("created", json(runMain("workspace", "init", ws.toString())).get("action"));
+        // 3 层嵌套（group/sub/appb）不在 status 默认 2 层扫描范围
+        write(ws, "group/sub/appb/src/main/java/com/acme/app/Main.java",
+                "package com.acme.app;\npublic class Main {\n    public static void main(String[] a) { }\n}\n");
+        Map<String, Object> status = json(runMain("workspace", "status", ws.toString()));
+        assertFalse(String.valueOf(status.get("unlisted")).contains("appb"), "默认 2 层不应发现 3 层仓库: " + status);
+        Map<String, Object> deep = json(runMain("workspace", "status", ws.toString(), "--deep"));
+        assertTrue(String.valueOf(deep.get("unlisted")).contains("appb"), "status --deep 应发现更深嵌套仓库: " + deep);
+        Exception bad = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "status", ws.toString(), "--depth", "9"));
+        assertTrue(bad.getMessage().contains("--depth"), bad.getMessage());
+    }
 }

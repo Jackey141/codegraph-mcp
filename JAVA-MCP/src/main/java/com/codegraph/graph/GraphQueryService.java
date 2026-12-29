@@ -109,7 +109,7 @@ public final class GraphQueryService {
      * </ul>
      *
      * @param detail    brief（无源码、关系最多 3）/ normal（默认，源码 60 行、关系最多 5）/ full（源码 120 行、关系最多 8、含 javadoc）
-     * @param mode      auto | symbol | flow | area
+     * @param mode      auto | symbol | flow | area | fts | docs
      * @param maxTokens 输出预算；<=0 表示不限制
      * @param compact   精简输出：符号压成 {key,kind,name,file,line}，去掉源码/关系/签名
      */

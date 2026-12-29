@@ -35,7 +35,8 @@ import java.util.stream.Stream;
  *   <li>Maven：仓库内（深度 ≤ 3、跳过 target/）的 {@code pom.xml} 直接依赖
  *       （读取 parent 继承的 groupId/version、{@code <properties>} 占位符、{@code <dependencyManagement>} 版本），
  *       到本地 Maven 仓库找 {@code <g>/<a>/<v>/<a>-<v>[-classifier].jar}；</li>
- *   <li>Gradle：{@code build.gradle} / {@code build.gradle.kts} 里的 {@code implementation/api/testImplementation/... 'g:a:v'} 字符串坐标；</li>
+ *   <li>Gradle：仓库内（深度 ≤ 8、跳过 build/target/node_modules/.git/.gradle）所有子模块的
+ *       {@code build.gradle} / {@code build.gradle.kts} 里的 {@code implementation/api/testImplementation/... 'g:a:v'} 字符串坐标；</li>
  *   <li>本地仓库：系统属性 {@code codegraph.m2.repo} / 环境变量 {@code CODEGRAPH_M2_REPOSITORY}
  *       （可多个，按系统路径分隔符或 ';' 分隔）→ {@code ~/.m2/repository}。</li>
  * </ul>
@@ -52,13 +53,19 @@ public final class ClasspathInference {
 
     private static final int MAX_POMS = 1024;
     private static final int MAX_JARS = 400;
-    private static final int MAX_POM_BYTES = 512 * 1024;
+    /** 单个 pom 读取上限：超过视为异常文件跳过（不再截断——截断后的 XML 非法，会静默丢掉整个 pom 的依赖）。 */
+    private static final int MAX_POM_BYTES = 32 * 1024 * 1024;
     private static final int MAX_DEPTH = 8;
     private static final int MAX_COORDS = 1500;
 
     private static final Pattern GRADLE_DEP = Pattern.compile(
             "(?m)^\\s*(?:implementation|api|compileOnly|runtimeOnly|testImplementation|testCompileOnly|testRuntimeOnly|annotationProcessor|kapt)"
                     + "\\s*\\(?\\s*['\"]([^'\"\\s:]+):([^'\"\\s:]+):([^'\"\\s]+)['\"]");
+    /** Gradle Groovy map 写法：{@code implementation group: 'g', name: 'a', version: 'v'}（name 也可写 module）。 */
+    private static final Pattern GRADLE_MAP_DEP = Pattern.compile(
+            "(?m)^\\s*(?:implementation|api|compileOnly|runtimeOnly|testImplementation|testCompileOnly|testRuntimeOnly|annotationProcessor|kapt)"
+                    + "\\s*\\(?\\s*group\\s*:\\s*['\"]([^'\"]+)['\"]\\s*,\\s*(?:name|module)\\s*:\\s*['\"]([^'\"]+)['\"]"
+                    + "\\s*,\\s*version\\s*:\\s*['\"]([^'\"]+)['\"]");
 
     private ClasspathInference() {
     }
@@ -168,9 +175,10 @@ public final class ClasspathInference {
      * 并解析 parent 链上的 properties / dependencyManagement（parent 需在本地仓库中可读）。
      */
     static List<Coordinate> parsePomDocument(Path pomFile, List<Path> repos, boolean transitive) throws Exception {
-        String xml = Files.readString(pomFile, StandardCharsets.UTF_8);
+        String xml = readPomText(pomFile);
         if (xml.length() > MAX_POM_BYTES) {
-            xml = xml.substring(0, MAX_POM_BYTES);
+            log.warn("pom 超过 {} 字节上限，跳过解析: {}", MAX_POM_BYTES, pomFile);
+            return List.of();
         }
         Element project = parseXmlSafely(xml);
         if (project == null) {
@@ -259,16 +267,17 @@ public final class ClasspathInference {
             Path parentPom = locatePom(new Coordinate(parentGroup.trim(), parentArtifact.trim(), parentVersion.trim(), null, "compile"), repos);
             if (parentPom != null) {
                 try {
-                    String pxml = Files.readString(parentPom, StandardCharsets.UTF_8);
+                    String pxml = readPomText(parentPom);
                     if (pxml.length() > MAX_POM_BYTES) {
-                        pxml = pxml.substring(0, MAX_POM_BYTES);
-                    }
-                    PomCtx pc = loadPomCtx(parentPom, pxml, repos, depth + 1);
-                    for (Map.Entry<String, String> e : pc.props().entrySet()) {
-                        props.putIfAbsent(e.getKey(), e.getValue());
-                    }
-                    for (Map.Entry<String, String> e : pc.managed().entrySet()) {
-                        managed.putIfAbsent(e.getKey(), e.getValue());
+                        log.warn("parent pom 超过 {} 字节上限，跳过解析: {}", MAX_POM_BYTES, parentPom);
+                    } else {
+                        PomCtx pc = loadPomCtx(parentPom, pxml, repos, depth + 1);
+                        for (Map.Entry<String, String> e : pc.props().entrySet()) {
+                            props.putIfAbsent(e.getKey(), e.getValue());
+                        }
+                        for (Map.Entry<String, String> e : pc.managed().entrySet()) {
+                            managed.putIfAbsent(e.getKey(), e.getValue());
+                        }
                     }
                 } catch (Exception e) {
                     log.debug("解析 parent pom {} 失败（忽略）: {}", parentPom, e.toString());
@@ -294,6 +303,15 @@ public final class ClasspathInference {
     }
 
     private record Pending(Coordinate coord, int depth) {
+    }
+
+    /** 读取构建文件文本并去掉 UTF-8 BOM（带 BOM 的 pom 会让 XML 解析报「Content is not allowed in prolog」）。 */
+    private static String readPomText(Path file) throws IOException {
+        String xml = Files.readString(file, StandardCharsets.UTF_8);
+        if (!xml.isEmpty() && xml.charAt(0) == '\uFEFF') {
+            xml = xml.substring(1);
+        }
+        return xml;
     }
 
     private static Element parseXmlSafely(String xml) throws Exception {
@@ -344,23 +362,47 @@ public final class ClasspathInference {
 
     private static List<Coordinate> parseGradles(Path repoRoot) {
         List<Coordinate> out = new ArrayList<>();
-        for (String name : List.of("build.gradle", "build.gradle.kts")) {
-            Path f = repoRoot.resolve(name);
-            if (!Files.isRegularFile(f)) {
-                continue;
-            }
+        // 与 Maven 的 parsePoms 对齐：递归扫描仓库内（深度 ≤ MAX_DEPTH、跳过构建产物目录）所有子模块的 build.gradle(.kts)，
+        // 不能只读根目录的 build.gradle，否则多模块 Gradle 仓库的子模块依赖全部丢失
+        List<Path> files = new ArrayList<>();
+        try (Stream<Path> walk = Files.walk(repoRoot, MAX_DEPTH)) {
+            walk.filter(Files::isRegularFile)
+                    .filter(p -> {
+                        String n = p.getFileName().toString();
+                        return n.equals("build.gradle") || n.equals("build.gradle.kts");
+                    })
+                    .filter(p -> {
+                        Path rel = repoRoot.relativize(p);
+                        for (int i = 0; i < rel.getNameCount(); i++) {
+                            String seg = rel.getName(i).toString();
+                            if (seg.equals("build") || seg.equals("target") || seg.equals("node_modules")
+                                    || seg.equals(".git") || seg.equals(".gradle")) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    })
+                    .sorted()
+                    .limit(MAX_POMS)
+                    .forEach(files::add);
+        } catch (IOException | RuntimeException e) {
+            log.debug("扫描 gradle 构建文件失败: {}", e.toString());
+        }
+        for (Path f : files) {
             try {
-                String text = Files.readString(f, StandardCharsets.UTF_8);
-                Matcher m = GRADLE_DEP.matcher(text);
-                while (m.find()) {
-                    String g = resolveProps(m.group(1), Map.of());
-                    String a = resolveProps(m.group(2), Map.of());
-                    String v = resolveProps(m.group(3), Map.of());
-                    if (g == null || a == null || v == null
-                            || g.contains("$") || a.contains("$") || v.contains("$")) {
-                        continue;
+                String text = readPomText(f);
+                for (Pattern pat : List.of(GRADLE_DEP, GRADLE_MAP_DEP)) {
+                    Matcher m = pat.matcher(text);
+                    while (m.find()) {
+                        String g = resolveProps(m.group(1), Map.of());
+                        String a = resolveProps(m.group(2), Map.of());
+                        String v = resolveProps(m.group(3), Map.of());
+                        if (g == null || a == null || v == null
+                                || g.contains("$") || a.contains("$") || v.contains("$")) {
+                            continue;
+                        }
+                        out.add(new Coordinate(g, a, v, null, "gradle"));
                     }
-                    out.add(new Coordinate(g, a, v, null, "gradle"));
                 }
             } catch (IOException | RuntimeException e) {
                 log.debug("解析 {} 失败（忽略）: {}", f, e.toString());

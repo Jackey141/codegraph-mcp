@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 图谱读写。所有 SQL 集中在这里，便于审阅与替换存储实现（SQLite → PG/Neo4j）。
@@ -851,6 +853,55 @@ public final class GraphStore {
             }
         } catch (SQLException e) {
             // 非法 FTS 语法 / 旧库没有该表：返回空结果，由调用方回退
+            out.clear();
+        }
+        if (out.isEmpty() && query != null && !query.isBlank()) {
+            // FTS 无命中时的子串兜底：unicode61 不拆汉字与驼峰（「支付」匹配不到「支付订单」、「tax」匹配不到「applyTax」）→ LIKE 兜底
+            return likeSymbolHits(query.trim(), limit);
+        }
+        return out;
+    }
+
+    /** 中文子串兜底：按词（与 ftsQuery 同口径拆分）对符号名/限定名/签名/Javadoc 做 AND LIKE 匹配。 */
+    private List<FtsHit> likeSymbolHits(String q, int limit) {
+        List<String> toks = likeTokens(q);
+        if (toks.isEmpty()) {
+            return List.of();
+        }
+        List<FtsHit> out = new ArrayList<>();
+        StringBuilder where = new StringBuilder();
+        List<Object> params = new ArrayList<>();
+        for (int i = 0; i < toks.size(); i++) {
+            if (i > 0) {
+                where.append(" AND ");
+            }
+            where.append("(name LIKE ? ESCAPE '\\' OR qualified_name LIKE ? ESCAPE '\\' "
+                    + "OR signature LIKE ? ESCAPE '\\' OR javadoc LIKE ? ESCAPE '\\')");
+            String p = "%" + escapeLike(toks.get(i)) + "%";
+            params.add(p);
+            params.add(p);
+            params.add(p);
+            params.add(p);
+        }
+        String firstPat = "%" + escapeLike(toks.get(0)) + "%";
+        String sql = "SELECT symbol_key, name, javadoc FROM symbols WHERE " + where
+                + " ORDER BY CASE WHEN name LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, symbol_key LIMIT ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            int idx = 1;
+            for (Object p : params) {
+                ps.setString(idx++, String.valueOf(p));
+            }
+            ps.setString(idx++, firstPat);
+            ps.setInt(idx, Math.max(1, limit));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String jd = rs.getString(3);
+                    String hitTok = jd == null ? null : firstContained(jd, toks);
+                    String snippet = hitTok == null ? null : excerpt(jd, hitTok, 24);
+                    out.add(new FtsHit(rs.getString(1), snippet));
+                }
+            }
+        } catch (SQLException e) {
             return List.of();
         }
         return out;
@@ -996,7 +1047,7 @@ public final class GraphStore {
         }
     }
 
-    /** 文档 FTS 检索（title/content 匹配），返回文档元数据 + 片段。 */
+    /** 文档 FTS 检索（title/content 匹配），返回文档元数据 + 片段；中文子串无 FTS 命中时用 LIKE 兜底。 */
     public List<Map<String, Object>> searchDocuments(String query, int limit) {
         String fq = ftsQuery(query);
         List<Map<String, Object>> out = new ArrayList<>();
@@ -1024,9 +1075,112 @@ public final class GraphStore {
                 }
             }
         } catch (SQLException e) {
-            return out;
+            out.clear();
+        }
+        if (out.isEmpty() && query != null && !query.isBlank()) {
+            return likeDocumentHits(query.trim(), limit);
         }
         return out;
+    }
+
+    /** 中文子串兜底：按词对文档标题/正文做 AND LIKE 匹配，并生成带 [命中] 标记的片段。 */
+    private List<Map<String, Object>> likeDocumentHits(String q, int limit) {
+        List<String> toks = likeTokens(q);
+        if (toks.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> out = new ArrayList<>();
+        StringBuilder where = new StringBuilder();
+        List<String> params = new ArrayList<>();
+        for (int i = 0; i < toks.size(); i++) {
+            if (i > 0) {
+                where.append(" AND ");
+            }
+            where.append("(title LIKE ? ESCAPE '\\' OR content LIKE ? ESCAPE '\\')");
+            String p = "%" + escapeLike(toks.get(i)) + "%";
+            params.add(p);
+            params.add(p);
+        }
+        String firstPat = "%" + escapeLike(toks.get(0)) + "%";
+        String sql = "SELECT doc_key, kind, title, file_path, line, symbol_key, content FROM documents WHERE " + where
+                + " ORDER BY CASE WHEN title LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, doc_key LIMIT ?";
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            int idx = 1;
+            for (String p : params) {
+                ps.setString(idx++, p);
+            }
+            ps.setString(idx++, firstPat);
+            ps.setInt(idx, Math.max(1, limit));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Map<String, Object> m = new LinkedHashMap<>();
+                    String title = rs.getString(3);
+                    String content = rs.getString(7);
+                    m.put("docKey", rs.getString(1));
+                    m.put("kind", rs.getString(2));
+                    m.put("title", title);
+                    m.put("file", rs.getString(4));
+                    m.put("line", rs.getInt(5));
+                    m.put("symbolKey", rs.getString(6));
+                    String titleTok = title == null ? null : firstContained(title, toks);
+                    String src = titleTok != null ? title : content;
+                    String tok = titleTok != null ? titleTok : firstContained(content, toks);
+                    m.put("snippet", tok == null ? excerpt(src, toks.get(0), 32) : excerpt(src, tok, 32));
+                    out.add(m);
+                }
+            }
+        } catch (SQLException e) {
+            return List.of();
+        }
+        return out;
+    }
+
+    /** 与 ftsQuery 同口径拆分查询词（ASCII 标识符 / 数字 / 连续汉字），最多 8 个、去重。 */
+    private static List<String> likeTokens(String query) {
+        List<String> out = new ArrayList<>();
+        if (query == null || query.isBlank()) {
+            return out;
+        }
+        Matcher m = Pattern.compile("[A-Za-z_$][A-Za-z0-9_$]*|[0-9]+|[\\p{IsHan}]+").matcher(query);
+        while (m.find() && out.size() < 8) {
+            String t = m.group();
+            if (!out.contains(t)) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    private static String firstContained(String text, List<String> toks) {
+        if (text == null) {
+            return null;
+        }
+        for (String t : toks) {
+            if (text.contains(t)) {
+                return t;
+            }
+        }
+        return null;
+    }
+
+    private static String escapeLike(String s) {
+        return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+    }
+
+    /** 截取命中词附近的片段，用 [ ] 标出命中（与 FTS5 snippet 风格一致）。 */
+    private static String excerpt(String text, String query, int radius) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        int idx = text.indexOf(query);
+        if (idx < 0) {
+            int end = Math.min(text.length(), radius * 2);
+            return text.substring(0, end) + (end < text.length() ? "…" : "");
+        }
+        int start = Math.max(0, idx - radius);
+        int end = Math.min(text.length(), idx + query.length() + radius);
+        return (start > 0 ? "…" : "") + text.substring(start, idx) + "[" + text.substring(idx, idx + query.length()) + "]"
+                + text.substring(idx + query.length(), end) + (end < text.length() ? "…" : "");
     }
 
     /** 各类文档数量（javadoc/markdown/adr）。 */

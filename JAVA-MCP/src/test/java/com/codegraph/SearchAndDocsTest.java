@@ -36,7 +36,7 @@ class SearchAndDocsTest {
         Files.writeString(src.resolve("Pricing.java"), """
                 package demo;
 
-                /** Calculates the final price including tax and rounding rules. */
+                /** Calculates the final price including tax and rounding rules. 支付订单计价：处理退款与税费计算。 */
                 public class Pricing {
                     /** Applies the tax rate for a given amount. */
                     public double applyTax(double amount) {
@@ -85,6 +85,73 @@ class SearchAndDocsTest {
             assertTrue(docMatches.stream().anyMatch(m -> String.valueOf(m.get("key")).contains("Pricing")),
                     "FTS 应能按 Javadoc 命中类: " + docMatches);
             assertEquals("fts", byDoc.get("mode"));
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ftsAndDocsFallBackToLikeForChineseSubstrings() throws Exception {
+        // 回归：FTS5 unicode61 把连续汉字当单个 token，「支付」匹配不到「支付订单」；FTS 无命中时用 LIKE 兜底
+        Path repo = writeDemoRepo();
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphStore store = new GraphStore(d);
+            GraphQueryService svc = new GraphQueryService(store, dbFile.toString());
+            Map<String, Object> fts = svc.explore("支付", 5, false, "brief", "fts", 0, false);
+            List<Map<String, Object>> matches = (List<Map<String, Object>>) fts.get("matches");
+            assertTrue(matches.stream().anyMatch(m -> String.valueOf(m.get("key")).contains("Pricing")),
+                    "中文子串应通过 LIKE 兜底命中 Javadoc: " + matches);
+            Map<String, Object> docs = svc.explore("退款", 5, false, "brief", "docs", 0, false);
+            List<Map<String, Object>> docList = (List<Map<String, Object>>) docs.get("documents");
+            assertTrue(docList.stream().anyMatch(x -> String.valueOf(x.get("snippet")).contains("[退款]")),
+                    "中文子串应命中文档并给出 [退款] 片段: " + docList);
+            // ASCII 查询仍走 FTS 原路径
+            Map<String, Object> ascii = svc.explore("applyTax", 5, false, "brief", "fts", 0, false);
+            assertFalse(((List<Map<String, Object>>) ascii.get("matches")).isEmpty(), ascii.toString());
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void chineseMultiTermQueriesRequireAllTerms() throws Exception {
+        // 回归：中文多词查询（空格分隔）走 FTS 的 AND 语义；LIKE 兜底需逐词 AND，不能拿整串当子串匹配
+        Path repo = writeDemoRepo();
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphStore store = new GraphStore(d);
+            GraphQueryService svc = new GraphQueryService(store, dbFile.toString());
+            Map<String, Object> both = svc.explore("支付 退款", 5, false, "brief", "fts", 0, false);
+            List<Map<String, Object>> matches = (List<Map<String, Object>>) both.get("matches");
+            assertTrue(matches.stream().anyMatch(m -> String.valueOf(m.get("key")).contains("Pricing")),
+                    "两个中文词都在 Javadoc 中应命中: " + matches);
+            Map<String, Object> missing = svc.explore("支付 不存在的词", 5, false, "brief", "fts", 0, false);
+            List<Map<String, Object>> none = (List<Map<String, Object>>) missing.get("matches");
+            assertTrue(none.isEmpty(), "任一词不匹配时不应命中（AND 语义）: " + none);
+            Map<String, Object> docs = svc.explore("退款 税费", 5, false, "brief", "docs", 0, false);
+            List<Map<String, Object>> docList = (List<Map<String, Object>>) docs.get("documents");
+            assertTrue(docList.stream().anyMatch(x -> String.valueOf(x.get("docKey")).contains("Pricing")
+                            && String.valueOf(x.get("snippet")).contains("[退款]")),
+                    "文档多词中文查询应命中并带 [命中] 片段: " + docList);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void ftsFallsBackToSubstringForCamelCaseTokens() throws Exception {
+        // 回归：unicode61 不拆驼峰，「pplyTax」这类子串 FTS 无命中；FTS 空结果时应回退 LIKE 子串匹配
+        Path repo = writeDemoRepo();
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphStore store = new GraphStore(d);
+            GraphQueryService svc = new GraphQueryService(store, dbFile.toString());
+            Map<String, Object> fts = svc.explore("pplyTax", 5, false, "brief", "fts", 0, false);
+            List<Map<String, Object>> matches = (List<Map<String, Object>>) fts.get("matches");
+            assertTrue(matches.stream().anyMatch(m -> String.valueOf(m.get("key")).contains("applyTax")),
+                    "驼峰子串应通过 LIKE 兜底命中: " + matches);
+            Map<String, Object> docs = svc.explore("undin", 5, false, "brief", "docs", 0, false);
+            List<Map<String, Object>> docList = (List<Map<String, Object>>) docs.get("documents");
+            assertTrue(docList.stream().anyMatch(x -> String.valueOf(x.get("snippet")).contains("[undin]")),
+                    "文档子串应通过 LIKE 兜底命中并带 [命中] 片段: " + docList);
         }
     }
 

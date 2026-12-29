@@ -29,7 +29,7 @@ public final class CommandSpec {
                 Set.of("repo", "host", "port", "path", "token"), Set.of("http")));
         m.put("serve", new Spec("serve [--db <file>] [--port N] [--host ip] [--web <dir>] [--cors <origin>]",
                 Set.of("port", "host", "web", "cors"), Set.of()));
-        m.put("explore", new Spec("explore <query> [--db <file>] [--limit N] [--no-source] [--detail brief|normal|full] [--mode auto|flow|area|symbol] [--compact] [--max-tokens N]",
+        m.put("explore", new Spec("explore <query> [--db <file>] [--limit N] [--no-source] [--detail brief|normal|full] [--mode auto|symbol|flow|area|fts|docs] [--compact] [--max-tokens N]",
                 Set.of("limit", "detail", "mode", "max-tokens"), Set.of("no-source", "compact")));
         for (String cmd : List.of("callers", "impact", "affected-tests")) {
             Set<String> opts = new java.util.HashSet<>(Set.of("depth", "limit", "max-tokens", "include-implementations"));
@@ -71,7 +71,7 @@ public final class CommandSpec {
                 Set.of("interval", "max-polls"), Set.of()));
         m.put("memory", new Spec("memory add <title> (--content <text> | --file <md>) [--symbols k1,k2] | list | show <id> | search <query> [--repo <dir>] [--db <file>]",
                 Set.of("content", "file", "symbols", "repo"), Set.of()));
-        m.put("workspace", new Spec("workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] | add <repo-path> [dir] [--force] | remove <name|path> [dir] | exclude <pattern> [dir] | unexclude <pattern> [dir]",
+        m.put("workspace", new Spec("workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] [--deep] [--depth 1..5] | add <repo-path> [dir] [--force] | remove <name|path> [dir] | exclude <pattern> [dir] | unexclude <pattern> [dir]",
                 Set.of("depth"), Set.of("force", "deep")));
         return m;
     }

@@ -31,6 +31,25 @@ class ProjectIndexerTest {
     Path tmp;
 
     @Test
+    void classpathChangeTriggersFullRebuild() throws Exception {
+        // 回归：显式 classpath 变化后增量索引不会重算未变文件，旧解析边残留；应与解析模式变化一样触发全量重建
+        Path repo = tmp.resolve("repo-cp-change");
+        copyDir(FIXTURE, repo, ".codegraph");
+        Path db = tmp.resolve("graph-cp-change.db");
+        Path cpA = Files.createDirectories(tmp.resolve("cp-a"));
+        Path cpB = Files.createDirectories(tmp.resolve("cp-b"));
+        ProjectIndexer idx = new ProjectIndexer();
+        idx.index(repo, db, false, ResolverMode.FAST, List.of(cpA), null);
+        IndexResult same = idx.index(repo, db, false, ResolverMode.FAST, List.of(cpA), null);
+        assertTrue(same.filesUnchanged() > 0, "classpath 未变应增量跳过未变文件: " + same);
+        IndexResult changed = idx.index(repo, db, false, ResolverMode.FAST, List.of(cpB), null);
+        assertEquals(0, changed.filesUnchanged(), "classpath 变化应触发全量重建: " + changed);
+        assertTrue(changed.filesIndexed() > 0, changed.toString());
+        IndexResult cleared = idx.index(repo, db, false, ResolverMode.FAST, List.of(), null);
+        assertEquals(0, cleared.filesUnchanged(), "清空 classpath 应触发全量重建: " + cleared);
+    }
+
+    @Test
     void firstIndexBuildsGraphForAllFiles() throws Exception {
         Path db = tmp.resolve("graph.db");
         IndexResult r = new ProjectIndexer().index(FIXTURE, db, false);

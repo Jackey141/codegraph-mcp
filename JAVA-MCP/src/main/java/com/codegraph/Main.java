@@ -44,7 +44,7 @@ import java.util.Set;
  * <pre>
  *   codegraph index &lt;repo&gt; [--db &lt;file&gt;] [--full] [--resolver fast|auto|solver|jdt|scip] [--classpath &lt;p1;p2&gt;] [--scip &lt;index.scip&gt;]
  *   codegraph mcp   [--db &lt;file&gt;] [--repo &lt;dir&gt;]
- *   codegraph explore &lt;query&gt; [--db &lt;file&gt;] [--limit N] [--no-source] [--detail brief|normal|full] [--compact] [--max-tokens N]
+ *   codegraph explore &lt;query&gt; [--db &lt;file&gt;] [--limit N] [--no-source] [--detail brief|normal|full] [--mode auto|symbol|flow|area|fts|docs] [--compact] [--max-tokens N]
  *   codegraph callers &lt;symbol&gt; [--db &lt;file&gt;] [--depth N] [--limit N] [--compact] [--max-tokens N]
  *   codegraph impact &lt;symbol&gt; [--db &lt;file&gt;] [--depth N] [--limit N] [--compact] [--max-tokens N]
  *   codegraph affected-tests &lt;symbol&gt; [--db &lt;file&gt;] [--depth N] [--limit N] [--compact] [--max-tokens N]
@@ -71,7 +71,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.2";
+    private static final String VERSION = "0.8.5";
 
     private Main() {
     }
@@ -891,7 +891,11 @@ public final class Main {
                     out.put("index", null);
                     out.put("hint", "尚未建立图谱：执行 codegraph index " + root + " --full");
                 }
-                // v0.7.4：检测未列入清单的 Java 仓库（浅层扫描，最多 2 层），提示用 add 或 init --deep --force 纳入
+                // v0.8.3：检测未列入清单的 Java 仓库；默认最多 2 层，--deep 等价 3、--depth 1..5 可加深
+                int scanDepth = a.flag("deep") ? 3 : a.intOption("depth", 2);
+                if (scanDepth < 1 || scanDepth > 5) {
+                    throw new IllegalArgumentException("--depth 需要 1..5（默认 2；--deep 等价 3），当前: " + scanDepth);
+                }
                 List<Object> unlisted = new ArrayList<>();
                 Set<String> listed = new LinkedHashSet<>();
                 if (m != null) {
@@ -899,7 +903,7 @@ public final class Main {
                         listed.add(Workspace.normPath(r.path()));
                     }
                 }
-                for (Workspace.Repo r : Workspace.discover(root, 2)) {
+                for (Workspace.Repo r : Workspace.discover(root, scanDepth)) {
                     if (!listed.contains(Workspace.normPath(r.path()))) {
                         unlisted.add(Json.obj("name", r.name(), "path", r.path()));
                     }
@@ -912,7 +916,7 @@ public final class Main {
                             + "（嵌套目录用 --deep）或 workspace add <相对路径> " + root);
                 } else if (!unlisted.isEmpty()) {
                     out.put("hint", "检测到未列入清单的 Java 仓库（unlisted）；可执行 workspace add <path> " + root
-                            + " 或 workspace init " + root + " --deep --force 重新扫描");
+                            + " 或 workspace init " + root + " --deep --force 重新扫描（嵌套更深时用 workspace status " + root + " --deep/--depth N 复查）");
                 }
                 CliSupport.printJson(out);
                 return 0;
@@ -1042,7 +1046,7 @@ public final class Main {
                                                                        启动 MCP server：默认 stdio；--http 为 Streamable HTTP 端点（POST /mcp，可选 Bearer 鉴权）
                   codegraph serve [--db <file>] [--port N] [--host ip]  启动只读 HTTP 服务（REST API + CORS + 可选静态前端）
                                  [--web <dir>] [--cors <origin>]       端口优先级：--port > 环境变量 PORT > 7860；适合 Render / HF Spaces
-                  codegraph explore <query> [--limit N] [--no-source] [--detail brief|normal|full] [--compact] [--max-tokens N]
+                  codegraph explore <query> [--limit N] [--no-source] [--detail brief|normal|full] [--mode auto|symbol|flow|area|fts|docs] [--compact] [--max-tokens N]
                   codegraph callers <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]
                   codegraph impact <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]
                   codegraph affected-tests <symbol> [--depth N] [--limit N] [--compact] [--max-tokens N]
@@ -1085,7 +1089,7 @@ public final class Main {
                                                                        （--deep 等价 --depth 3 递归发现嵌套仓库；遇到仓库目录即停止深入）；
                                                                        add/remove 增删（含嵌套路径；add 校验目录像 Java 仓库且不与已有仓库路径重叠，--force 跳过类型校验）；
                                                                        exclude/unexclude 排除冲突文件（glob）；
-                                                                       status 查看索引状态、逐仓计数、跨仓同名（FQN）冲突/隔离与未列入清单的仓库（unlisted）；有清单时只索引清单内仓库
+                                                                       status 查看索引状态、逐仓计数、跨仓同名（FQN）冲突/隔离与未列入清单的仓库（unlisted；默认扫 2 层，--deep/--depth N 可加深）；有清单时只索引清单内仓库
                   codegraph memory add <title> (--content <text> | --file <md>) [--symbols k1,k2] | list | show <id> | search <query> [--repo <dir>]
                                                                        .codegraph/adr/*.md 决策记录读写与检索（仅写仓库内目录；index 时纳入 documents）
                                                                        轮询仓库改动并自动增量同步（Ctrl-C 退出）
