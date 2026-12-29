@@ -71,7 +71,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.5";
+    private static final String VERSION = "0.8.7";
 
     private Main() {
     }
@@ -285,7 +285,7 @@ public final class Main {
     private static int explore(Args a) {
         String query = a.positional(0, null);
         if (query == null) {
-            throw new IllegalArgumentException("用法: codegraph explore <query> [--db <file>] [--limit N] [--no-source] [--detail brief|normal|full] [--compact] [--max-tokens N]");
+            throw new IllegalArgumentException("用法: codegraph explore <query> [--db <file>] [--limit N] [--no-source] [--detail brief|normal|full] [--mode auto|symbol|flow|area|fts|docs] [--compact] [--max-tokens N]");
         }
         Path db = CliSupport.dbFromOption(a);
         CliSupport.requireDbExists(db);
@@ -1006,7 +1006,7 @@ public final class Main {
                 return 0;
             }
             default -> throw new IllegalArgumentException(
-                    "用法: codegraph workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] | add <repo-path> [dir] [--force] | remove <name|path> [dir] | exclude <pattern> [dir] | unexclude <pattern> [dir]");
+                    "用法: codegraph workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] [--deep] [--depth 1..5] | add <repo-path> [dir] [--force] | remove <name|path> [dir] | exclude <pattern> [dir] | unexclude <pattern> [dir]");
         }
     }
 
@@ -1083,7 +1083,7 @@ public final class Main {
                                    [--max-cycles N] [--min-exact-ratio R] [--max-unresolved N] [--max-complexity N]
                                                                        Markdown 报告（含 Mermaid 模块图）；--check 按阈值门禁，不通过返回 1
                   codegraph watch [--interval ms] [--max-polls N] [--db <file>]
-                  codegraph workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] [--db <file>]
+                  codegraph workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] [--db <file>] [--deep] [--depth 1..5]
                                    | add <repo-path> [dir] [--force] | remove <name|path> [dir] | exclude <pattern> [dir] | unexclude <pattern> [dir]
                                                                        多仓 workspace 清单（.codegraph/workspace.json）：init 扫描直接子目录中的 Java 仓库
                                                                        （--deep 等价 --depth 3 递归发现嵌套仓库；遇到仓库目录即停止深入）；

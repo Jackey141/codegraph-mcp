@@ -660,7 +660,8 @@ public final class GraphQueryService {
                 }
             }
             return sb.length() == 0 ? null : sb.toString().stripTrailing();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            // repo_root 元数据损坏（非法路径）时按无源码处理，不中断查询
             return null;
         }
     }
@@ -1902,7 +1903,7 @@ public final class GraphQueryService {
                 sb.append("... (truncated, 完整范围 ").append(from).append('-').append(to).append(" 行)");
             }
             return sb.toString().stripTrailing();
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
             return null;
         }
     }

@@ -93,6 +93,14 @@ class CliCoverageTest {
         assertTrue(ex.getMessage().contains("不存在"), ex.getMessage());
     }
 
+    @Test
+    void exploreUsageListsFtsDocsModes() {
+        // 回归（v0.8.6）：explore 缺参报错用法应列出 --mode 及其全部取值（含 fts/docs）
+        IllegalArgumentException ex = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Main.run(new String[]{"explore"}));
+        assertTrue(ex.getMessage().contains("--mode auto|symbol|flow|area|fts|docs"), ex.getMessage());
+    }
+
     private static Map<String, Object> runJson(String... args) throws Exception {
         PrintStream oldOut = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

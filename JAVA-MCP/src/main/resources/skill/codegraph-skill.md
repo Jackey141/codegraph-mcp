@@ -80,7 +80,7 @@
 
 ## 文档检索与 ADR（v0.6.0，Schema v5）
 
-- `explore` 新增两个 mode：`fts`（SQLite FTS5 全文检索：符号名/限定名/签名/Javadoc，返回 `matches[].snippet`）与 `docs`（检索 `documents` 表：Javadoc / 仓库 Markdown / `.codegraph/adr/*.md`，返回 `documents[]` 与关联 `matches`）。`mode=fts` 支持英文标识符前缀 + 中文短语（unicode61 tokenizer）；v0.8.3 起 FTS 无命中时自动用 LIKE 做子串兜底（`支付` 可匹配 `支付订单`），v0.8.4 起多词按空格拆分后逐词 AND（`支付 退款` 要求两个词都出现在同一符号/文档中），v0.8.5 起兜底不再限含汉字查询——任意非空查询在 FTS 无命中时都回退 LIKE 子串（驼峰/英文子串如 `pplyTax` 可命中 `applyTax`）。
+- `explore` 新增两个 mode：`fts`（SQLite FTS5 全文检索：符号名/限定名/签名/Javadoc，返回 `matches[].snippet`）与 `docs`（检索 `documents` 表：Javadoc / 仓库 Markdown / `.codegraph/adr/*.md`，返回 `documents[]` 与关联 `matches`）。`mode=fts` 支持英文标识符前缀 + 中文短语（unicode61 tokenizer）；v0.8.3 起 FTS 无命中时自动用 LIKE 做子串兜底（`支付` 可匹配 `支付订单`），v0.8.4 起多词按空格拆分后逐词 AND（`支付 退款` 要求两个词都出现在同一符号/文档中），v0.8.5 起兜底不再限含汉字查询——任意非空查询在 FTS 无命中时都回退 LIKE 子串（驼峰/英文子串如 `pplyTax` 可命中 `applyTax`）；v0.8.6 起片段定位对 ASCII 大小写不敏感并保留原文高亮（`ALCULATES` 可命中 `Calculates` 并给出 `[alculates]`）。
 - `index` 结束时自动刷新：`symbols_fts`（由 symbols 重建）、`documents` + `documents_fts`（Javadoc 来自 `symbols.javadoc`；README/docs 下 `.md` 与 `.codegraph/adr/*.md` 会入表并尝试关联内容中出现的仓库类型）、`external_types`（classpath 外的父类/父接口，如 `JpaRepository`）。
 - ADR/memory：`codegraph memory add "<title>" --content "<text>" [--symbols k1,k2] [--repo <dir>]` 写 `.codegraph/adr/NNNN-slug.md`（仅仓库内目录）；`memory list|show <id>|search <query>` 查看与检索；`stats`/`overview` 含 `documents` 与 `externalParents` 摘要。
 - `bench` 输出新增 `memory` 块：`peakHeapUsedBytes`（每次查询后堆 used 最大值，非 OS RSS）、`maxHeapBytes`、`gcCount`/`gcTimeMs`（全部 GarbageCollectorMXBean 增量）。
@@ -100,8 +100,10 @@
 - **v0.8.3 检索与推断修复**：Gradle classpath 推断递归扫描子模块 `build.gradle(.kts)`（与 Maven 多模块对齐）；`SolverContext.readPackage` 流式扫描并剥离注释（不再受 4KB 头部限制，长注释后的 `package` 不再误判源码根）；`explore mode=fts` / `docs` 中文子串用 LIKE 兜底；`workspace status --deep/--depth N` 加深 `unlisted` 扫描；仓库 `lib/` jar 上限按总量 400 生效并告警。
 - **v0.8.4 同步与 POM 解析修复**：显式 `--classpath` 写入图谱元数据 `classpath`，自动同步/增量索引（`sync` / `watch` / MCP 自动同步）沿用，不再在首次增量同步后丢失外部依赖 jar；中文多词查询的 LIKE 兜底改为逐词 AND（与 FTS 的 AND 语义一致）；pom 解析不再截断（超 32MB 才跳过并告警）、自动剥离 UTF-8 BOM；`explore` usage 补全 `--mode ...|fts|docs`。
 - **v0.8.5 同步与检索修复续**：显式 `--classpath` 变化（新增/替换/清空）在增量 `index` 时触发一次全量重建（比较元数据 `classpath`），未变文件不再保留旧解析边；`explore mode=fts` / `docs` 在 FTS 无命中时对任意非空查询回退 LIKE 逐词 AND 子串匹配（驼峰/英文子串可命中）；Gradle Groovy map 写法依赖（`group:`/`name|module:`/`version:`）纳入 classpath 推断。
+- **v0.8.6 增量重建与自检健壮性修复**：SCIP 索引路径/内容（大小/mtime，元数据 `scip_sig`）变化时增量 `index` 自动全量重建，`--full` 未传 `--scip` 时沿用库中 `scip_file` 不再回退 auto；LIKE 兜底片段大小写不敏感定位并保留原文高亮；`doctor` 对损坏 `repo_root` 元数据不再崩溃（按目录不存在给 graph error）；`explore` 缺参用法补 `--mode ...|fts|docs`，`workspace status` 用法/帮助补 `--deep`/`--depth`。
+- **v0.8.7 参数解析与元数据健壮性修复**：`--html`/`--ci`/`--launcher`/`--http` 补入布尔旗标表（后接位置参数不再被当选项值）；`--include-implementations` 仅当下一参数是布尔值（或已有位置参数）时才作为选项值，`callers --include-implementations com.acme.Foo#bar` 不吞符号；损坏 `repo_root` 元数据时 `explore` 源码读取按无源码降级、`change-context` 返回结构化 `error`、HTTP `/api/doctor` 返回 200 + `ok=false`。
 
-## 边界与限制（v0.8.5：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.7：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。

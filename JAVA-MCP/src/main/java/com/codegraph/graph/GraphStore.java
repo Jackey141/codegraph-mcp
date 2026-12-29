@@ -1156,11 +1156,25 @@ public final class GraphStore {
             return null;
         }
         for (String t : toks) {
-            if (text.contains(t)) {
+            if (indexOfIgnoreCase(text, t) >= 0) {
                 return t;
             }
         }
         return null;
+    }
+
+    /** SQLite LIKE 对 ASCII 大小写不敏感，片段定位需同口径（保留原文大小写）；未命中返回 -1。 */
+    private static int indexOfIgnoreCase(String text, String query) {
+        if (text == null || query == null || query.isEmpty()) {
+            return -1;
+        }
+        int max = text.length() - query.length();
+        for (int i = 0; i <= max; i++) {
+            if (text.regionMatches(true, i, query, 0, query.length())) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private static String escapeLike(String s) {
@@ -1172,7 +1186,7 @@ public final class GraphStore {
         if (text == null || text.isEmpty()) {
             return "";
         }
-        int idx = text.indexOf(query);
+        int idx = indexOfIgnoreCase(text, query);
         if (idx < 0) {
             int end = Math.min(text.length(), radius * 2);
             return text.substring(0, end) + (end < text.length() ? "…" : "");

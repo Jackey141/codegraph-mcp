@@ -61,6 +61,8 @@ public final class ProjectIndexer {
     public static final String META_GIT_DIRTY = "git_dirty";
     /** SCIP 精确模式使用的索引文件路径（绝对路径，便于增量同步时复用）。 */
     public static final String META_SCIP_FILE = "scip_file";
+    /** v0.8.6：SCIP 索引文件签名（路径|大小|mtime），变化时触发全量重建，避免未变文件保留旧 SCIP 边。 */
+    public static final String META_SCIP_SIG = "scip_sig";
     /** v0.8.4：显式 --classpath 条目（JSON 数组），供自动同步/增量索引沿用，避免丢失外部依赖 jar。 */
     public static final String META_CLASSPATH = "classpath";
 
@@ -125,16 +127,26 @@ public final class ProjectIndexer {
                         newClasspathMeta == null ? "无" : newClasspathMeta);
                 full = true;
             }
-            // SCIP 精确模式的索引文件：显式 --scip > 库中记录（增量/同步）> <repo>/index.scip
+            // SCIP 精确模式的索引文件：显式 --scip > 库中记录 > <repo>/index.scip
             Path scipPath = null;
             if (mode == ResolverMode.SCIP) {
+                String stored = store.getMeta(META_SCIP_FILE).orElse(null);
                 if (scipFile != null) {
                     scipPath = scipFile.toAbsolutePath().normalize();
+                } else if (stored != null && !stored.isBlank()) {
+                    scipPath = Paths.get(stored).toAbsolutePath().normalize();
                 } else {
-                    String stored = full ? null : store.getMeta(META_SCIP_FILE).orElse(null);
-                    scipPath = stored != null && !stored.isBlank()
-                            ? Paths.get(stored).toAbsolutePath().normalize()
-                            : root.resolve("index.scip");
+                    scipPath = root.resolve("index.scip");
+                }
+                // v0.8.6：SCIP 索引路径或内容（大小/mtime）变化后，未变文件的旧 SCIP 边已过期，必须全量重建
+                if (!full) {
+                    String storedSig = store.getMeta(META_SCIP_SIG).orElse(null);
+                    String newSig = scipSignature(scipPath);
+                    if (!Objects.equals(storedSig, newSig)) {
+                        log.info("SCIP 索引变化（{} -> {}），自动全量重建图谱",
+                                storedSig == null ? "无" : storedSig, newSig == null ? "无" : newSig);
+                        full = true;
+                    }
                 }
             }
             if (full) {
@@ -339,6 +351,12 @@ public final class ProjectIndexer {
                     precise = ScipResolver.parse(scipPath);
                     effectiveMode = ResolverMode.SCIP;
                     store.setMeta(META_SCIP_FILE, scipPath.toString().replace('\\', '/'));
+                    String sig = scipSignature(scipPath);
+                    if (sig == null) {
+                        store.deleteMeta(META_SCIP_SIG);
+                    } else {
+                        store.setMeta(META_SCIP_SIG, sig);
+                    }
                     log.info("SCIP 索引已导入 {}（{}）", scipPath, precise.summary());
                 } catch (Throwable t) {
                     log.warn("SCIP 文件不可用（{}），回退解析: {}", scipPath, t.toString());
@@ -698,6 +716,22 @@ public final class ProjectIndexer {
             store.deleteMeta(META_CLASSPATH);
         } else {
             store.setMeta(META_CLASSPATH, value);
+        }
+    }
+
+    /** SCIP 索引签名：规范绝对路径|文件大小|mtime(ms)；文件不存在或不可读时返回 null。 */
+    private static String scipSignature(Path scipPath) {
+        if (scipPath == null) {
+            return null;
+        }
+        try {
+            if (!Files.isRegularFile(scipPath)) {
+                return null;
+            }
+            return scipPath.toAbsolutePath().normalize().toString().replace('\\', '/')
+                    + "|" + Files.size(scipPath) + "|" + Files.getLastModifiedTime(scipPath).toMillis();
+        } catch (IOException e) {
+            return null;
         }
     }
 

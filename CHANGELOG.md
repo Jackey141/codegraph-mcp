@@ -1,6 +1,61 @@
 # Changelog
 
-本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错），v0.8.3 为检索与推断修复（Gradle 多模块 classpath 推断、长注释头源码根识别、中文 FTS/docs LIKE 兜底、`workspace status --deep/--depth`、`lib/` jar 总量上限），v0.8.4 为同步与 POM 解析修复（显式 classpath 跨自动同步保留、中文多词 LIKE 逐词 AND、pom 不截断且去 BOM、`explore` usage 补全），v0.8.5 为同步与检索修复续（显式 classpath 变化触发全量重建、FTS 空结果任意查询回退 LIKE 子串、Gradle map 写法依赖推断）。
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错），v0.8.3 为检索与推断修复（Gradle 多模块 classpath 推断、长注释头源码根识别、中文 FTS/docs LIKE 兜底、`workspace status --deep/--depth`、`lib/` jar 总量上限），v0.8.4 为同步与 POM 解析修复（显式 classpath 跨自动同步保留、中文多词 LIKE 逐词 AND、pom 不截断且去 BOM、`explore` usage 补全），v0.8.5 为同步与检索修复续（显式 classpath 变化触发全量重建、FTS 空结果任意查询回退 LIKE 子串、Gradle map 写法依赖推断），v0.8.6 为增量重建与自检健壮性修复（SCIP 索引变化触发全量重建且 `--full` 沿用库中 SCIP 文件、LIKE 兜底片段大小写不敏感定位、`doctor` 对损坏 `repo_root` 元数据不再崩溃、用法提示补全），v0.8.7 为参数解析与元数据健壮性修复（`--html`/`--ci`/`--launcher`/`--http` 布尔旗标不再吞位置参数、`--include-implementations` 可选值不吞符号；损坏 `repo_root` 元数据时 `explore`/`change-context`/`/api/doctor` 不再崩溃）。
+
+## [0.8.7] - 2026-12-29
+
+v0.8.7 = **参数解析与元数据健壮性修复**：`--html`/`--ci`/`--launcher`/`--http` 补入布尔旗标表，后接位置参数时不再被误当成选项值；`--include-implementations` 仅在下一参数是 true/false 等布尔值（或已有位置参数）时才消费，`callers --include-implementations com.acme.Foo#bar` 不再吞掉符号；损坏的 `repo_root` 元数据在 `explore` 源码读取、`change-context` 与 HTTP `/api/doctor` 中降级处理不再抛 `InvalidPathException` / 返回 400。**165 项测试全绿**（新增 3 项回归；12 项按环境跳过），Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **布尔旗标漏表与可选值吞位置参数**（`cli/Args.java`）：`--html`、`--launcher`、`--ci`、`--http` 未在 `BOOLEAN_FLAGS` 中，当它们后面紧跟位置参数（如 `report --html out.md`）时被解析成选项值，`flag("html")` 为 false 或校验报未知选项；`--include-implementations` 作为可选值选项，在 `callers --include-implementations com.acme.Foo#bar` 中把符号吞成选项值导致校验失败。现 4 个旗标加入 `BOOLEAN_FLAGS`；`include-implementations` 仅当下一参数属于 `true/false/1/0/yes/no/on/off` 或已有位置参数时才作为选项值，否则按裸旗标（默认 true）处理，非法值（如 `callers a --include-implementations maybe`）仍被校验拒绝。
+- **损坏 `repo_root` 元数据导致查询/变更上下文崩溃**（`graph/GraphQueryService.java`、`graph/ChangeContextService.java`）：`readSource`/`readMergedSource` 只捕获 `IOException`，`Path.of(repoRoot)` 抛出的 `InvalidPathException`（unchecked）会让 `explore`/`callers`/`impact` 等带源码切片直接失败；`changeContext` 的 `Path.of` 同样未保护。现源码读取捕获 `IOException | RuntimeException` 按无源码降级；`changeContext` 返回结构化 `error`（提示重新 `index --full`）。
+- **HTTP `/api/doctor` 对损坏 `repo_root` 返回 400**（`http/HttpServerRunner.java`）：`store.getMeta("repo_root").map(Path::of)` 在元数据含非法路径字符时抛 `InvalidPathException`，被外层按 `IllegalArgumentException` 映射为 400；现新增 `safeRepoRoot()`（缺失/非法返回 null），交给 `Doctor.check` 返回 200 + `ok=false` + graph error，与 CLI `doctor` 口径一致。
+
+### 测试
+- `CommandSpecTest` 3 → **4**：`booleanFlagsAndOptionalValueDoNotSwallowPositionalArgs`（`report --html out.md`、`install --ci --launcher --repo demo`、`mcp --http --port 8765`、`callers --include-implementations com.acme.Foo#bar`、显式 `false` 与非法值拒绝）。
+- `SearchAndDocsTest` 8 → **9**：`corruptRepoRootDoesNotBreakQueriesAndChangeContext`（损坏 `repo_root` 时 `explore` 仍返回匹配、`changeContext` 返回含 `repo_root` 的结构化错误）。
+- `HttpServerRunnerTest` 7 → **8**：`doctorEndpointHandlesCorruptRepoRootMeta`（损坏 `repo_root` 时 `/api/doctor` 返回 200 且 `ok=false`）。
+- 全量 **165 项，0 失败**（12 项按环境跳过）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.7。
+
+### 构建与发布校验
+- `mvn test`：**165 项，0 失败**（12 项按环境跳过）；`mvn -DskipTests package`：jar 40,567,201 B（md5 `ceabaaada7ccbaf71274f853ab8aef28`）。
+- 发布 `dist/codegraph-mcp-0.8.7.zip` 与 `dist/codegraph-mcp-0.8.7-jre.zip`（sha256 见同目录 `.sha256` 与 `word/27`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致。
+- CLI 冒烟：`codegraph version` = 0.8.7；`explore 'AX' --mode fts` 命中 `demo.Pay#tax(double)`；`doctor` 示例仓库 `ok=true`（`version: 0.8.7`）。
+- `scripts/mcp_probe.py`：**PROBE OK**（server version 0.8.7，8 工具 + 技能资源 + 预算裁剪 + 参数校验）。
+
+### 披露
+- `--include-implementations` 的可选值语义：仅识别布尔字面量；无位置参数时 `callers --include-implementations maybe` 会把 `maybe` 当作符号参数（不再报非法值），有位置参数时（`callers a --include-implementations maybe`）仍报错；需要显式值请用 `--include-implementations=false` 或把符号放前面。
+- 损坏 `repo_root` 的降级仅覆盖 `explore`/`change-context`/`/api/doctor`/CLI `doctor`；`watch`/`sync` 仍会按非法路径报错（需要重新索引修复元数据）。
+- 仍未修限制：`GET /mcp` 无 SSE；跨仓冲突类型按 FQN 引用时 canonical 优先；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 仍待 `ZHIPUAI_API_KEY`。
+
+## [0.8.6] - 2026-12-29
+
+v0.8.6 = **增量重建与自检健壮性修复**：SCIP 索引文件路径或内容（大小/mtime）变化时增量索引自动全量重建，`--full` 未传 `--scip` 时沿用库中记录不再回退 auto；LIKE 兜底片段定位与 SQLite LIKE 同口径（ASCII 大小写不敏感）；`doctor` 遇到损坏的 `repo_root` 元数据不再抛异常；`explore` 缺参用法补全 `--mode ...|fts|docs`，`workspace status` 用法/帮助补全 `--deep/--depth`。**162 项测试全绿**（新增 4 项回归；12 项按环境跳过），Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **SCIP 索引变化未触发全量重建 / `--full` 丢失库中 SCIP 路径**（`indexer/ProjectIndexer.java`）：增量 SCIP 索引只对变更文件重算边，未变文件保留旧 SCIP 边；切换 `--scip` 文件或同一路径重新生成 `index.scip` 后旧边残留。新增元数据 `scip_sig`（规范绝对路径|大小|mtime），增量时与本次解析到的 `scipPath` 比较，不一致即升级全量重建并记日志；`scip_file` 解析改为显式 `--scip` > 库中记录 > `<repo>/index.scip`（不再区分是否 `--full`），`--full --resolver scip` 未传 `--scip` 时不再忽略库中路径回退 auto。
+- **LIKE 兜底片段大小写不一致丢失 `[命中]` 标注**（`graph/GraphStore.java`）：SQLite LIKE 对 ASCII 大小写不敏感，但 `firstContained`/`excerpt` 用区分大小写的 `contains`/`indexOf`；查询 `ALCULATES` 命中 Javadoc `Calculates` 时片段退化为无标注头部。现新增 `indexOfIgnoreCase` 供两者使用（保留原文大小写高亮）。
+- **`doctor` 对损坏 `repo_root` 元数据崩溃**（`install/Doctor.java`）：`repo_root` 含非法路径字符（如 Windows `<`）时 `Path.of` 抛 `InvalidPathException` 中断自检（仓库推断分支有 try/catch，`repoOk` 判断漏了）；现按目录不存在处理并给出 graph error。
+- **用法提示遗漏**（`Main.java`）：`explore` 缺参错误用法补上 `--mode auto|symbol|flow|area|fts|docs`；`workspace` 错误用法与总帮助的 `status` 补上 `--deep`/`--depth 1..5`。
+
+### 测试
+- `PreciseResolverTest` 7 → **8**：`scipIndexChangeTriggersFullRebuildAndFullKeepsStoredFile`（同 SCIP 增量跳过；换路径全量重建并更新 `scip_file`/`scip_sig`；`--full` 无 `--scip` 沿用库中 SCIP；同路径 mtime 变化触发全量重建）。
+- `SearchAndDocsTest` 7 → **8**：`likeFallbackSnippetIsCaseInsensitive`（`explore("ALCULATES", mode=docs)` 命中文档并给出 `[alculates]` 片段）。
+- `DoctorTest` 6 → **7**：`malformedRepoRootMetaDoesNotCrashDoctor`（`repo_root` 非法路径 → 不抛异常、`ok=false`、`graph=error`）。
+- `CliCoverageTest` 1 → **2**：`exploreUsageListsFtsDocsModes`（`Main.run("explore")` 报错含 `--mode auto|symbol|flow|area|fts|docs`）。
+- 全量 **162 项，0 失败**（12 项按环境跳过）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.6。
+
+### 构建与发布校验
+- `mvn test`：**162 项，0 失败**（12 项按环境跳过）；`mvn -DskipTests package`：jar 40,566,544 B（md5 `2d85a3f419a60bfbe47d166acb3b95e7`）。
+- 发布 `dist/codegraph-mcp-0.8.6.zip` 与 `dist/codegraph-mcp-0.8.6-jre.zip`（sha256 见同目录 `.sha256` 与 `word/26`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致。
+- CLI 冒烟：`codegraph version` = 0.8.6；`explore 'AX' --mode fts` 命中 `demo.Pay#tax(double)`（LIKE 大小写不敏感）；`explore '退款' --mode docs` 返回 `javadoc:demo.Pay` 与 `md:README.md` 并带 `[退款]` 片段；`doctor` 对示例仓库 `ok=true`（10 ok / 3 warn / 0 error）。
+- `scripts/mcp_probe.py`：**PROBE OK**（server version 0.8.6）。
+
+### 披露
+- SCIP 签名用路径+大小+mtime 判断（与新鲜度同口径），不读内容哈希；同一 mtime 与大小的原地改写不会被发现（scip-java 重新生成通常 mtime 变化）；SCIP 变化会触发一次全量重建（耗时等同 `--full`）。
+- LIKE 兜底片段大小写不敏感定位（`regionMatches(true, ...)`）比 SQLite LIKE 的 ASCII-only 略宽（Unicode 大小写也能定位），不影响命中集合本身（仍由 SQL 决定）。
+- `doctor` 仅修复 `repo_root` 非法路径；其他元数据损坏（如非数字计数）仍可能按默认值或报错。
+- 仍未修限制：`GET /mcp` 无 SSE；跨仓冲突类型按 FQN 引用时 canonical 优先；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 仍待 `ZHIPUAI_API_KEY`。
 
 ## [0.8.5] - 2026-12-29
 

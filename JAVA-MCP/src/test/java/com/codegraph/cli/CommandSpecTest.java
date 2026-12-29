@@ -7,6 +7,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -31,6 +32,34 @@ class CommandSpecTest {
             assertThrows(IllegalArgumentException.class,
                     () -> CommandSpec.validate(argv[0], Args.parse(argv, 1)), String.join(" ", argv));
         }
+    }
+
+    @Test
+    void booleanFlagsAndOptionalValueDoNotSwallowPositionalArgs() {
+        // 回归（v0.8.7）：--html/--ci/--launcher/--http 漏在布尔旗标表外，后接位置参数时被当成选项值；
+        // --include-implementations 是可选值选项，后接符号名时不应吞掉符号
+        Args report = Args.parse(new String[]{"report", "--html", "out.md"}, 1);
+        assertTrue(report.flag("html"), report.toString());
+        assertEquals("out.md", report.positional(0, null));
+
+        Args install = Args.parse(new String[]{"install", "--ci", "--launcher", "--repo", "demo"}, 1);
+        assertTrue(install.flag("ci"), install.toString());
+        assertTrue(install.flag("launcher"), install.toString());
+        assertEquals("demo", install.option("repo").orElse(""));
+
+        Args mcp = Args.parse(new String[]{"mcp", "--http", "--port", "8765"}, 1);
+        assertTrue(mcp.flag("http"), mcp.toString());
+        assertEquals("8765", mcp.option("port").orElse(""));
+
+        Args callers = Args.parse(new String[]{"callers", "--include-implementations", "com.acme.Foo#bar"}, 1);
+        assertEquals("com.acme.Foo#bar", callers.positional(0, null));
+        assertTrue(callers.flag("include-implementations"), callers.toString());
+        CommandSpec.validate("callers", callers);
+
+        Args explicitFalse = Args.parse(new String[]{"callers", "sym", "--include-implementations", "false"}, 1);
+        assertEquals("false", explicitFalse.option("include-implementations").orElse(""));
+        assertFalse(explicitFalse.flag("include-implementations"), explicitFalse.toString());
+        CommandSpec.validate("callers", explicitFalse);
     }
 
     @Test

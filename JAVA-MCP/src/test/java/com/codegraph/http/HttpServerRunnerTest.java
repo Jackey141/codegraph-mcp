@@ -1,5 +1,7 @@
 package com.codegraph.http;
 
+import com.codegraph.graph.Database;
+import com.codegraph.graph.GraphStore;
 import com.codegraph.indexer.ProjectIndexer;
 import com.codegraph.util.MiniJson;
 import org.junit.jupiter.api.AfterAll;
@@ -53,6 +55,29 @@ class HttpServerRunnerTest {
     private HttpResponse<String> get(String path) throws Exception {
         HttpRequest req = HttpRequest.newBuilder(URI.create(base + path)).GET().build();
         return CLIENT.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void doctorEndpointHandlesCorruptRepoRootMeta() throws Exception {
+        // 回归（v0.8.7）：repo_root 元数据损坏时 /api/doctor 曾因 Path::of 抛错返回 400；应返回 200 且 ok=false
+        Path tmp = Files.createTempDirectory("cg-http-badroot");
+        Path dbFile = tmp.resolve("graph.db");
+        new ProjectIndexer().index(FIXTURE, dbFile, false);
+        try (Database d = Database.open(dbFile)) {
+            new GraphStore(d).setMeta("repo_root", "bad<path>");
+        }
+        HttpServerRunner bad = new HttpServerRunner(dbFile, null, "127.0.0.1", 0, "*");
+        bad.start();
+        try {
+            HttpResponse<String> r = CLIENT.send(
+                    HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + bad.boundPort() + "/api/doctor")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            assertEquals(200, r.statusCode(), r.body());
+            Map<String, Object> body = parse(r.body());
+            assertEquals(Boolean.FALSE, body.get("ok"), r.body());
+        } finally {
+            bad.close();
+        }
     }
 
     @Test

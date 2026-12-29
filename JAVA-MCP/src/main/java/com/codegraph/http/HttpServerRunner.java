@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpServerRunner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(HttpServerRunner.class);
-    private static final String VERSION = "0.8.5";
+    private static final String VERSION = "0.8.7";
     private static final Set<EdgeKind> ALL_KINDS = Set.of(EdgeKind.values());
     private static final int MAX_API_PER_MINUTE = 120;
     private static final int MAX_QUERY_LEN = 200;
@@ -339,8 +339,7 @@ public final class HttpServerRunner implements AutoCloseable {
                             String.valueOf(res.get("markdown")).getBytes(StandardCharsets.UTF_8));
                 }
             }
-            case "/api/doctor" -> sendJson(ex, 200, syncCall(() -> doctor.check(
-                    store.getMeta("repo_root").map(Path::of).orElse(null), dbPath)));
+            case "/api/doctor" -> sendJson(ex, 200, syncCall(() -> doctor.check(safeRepoRoot(), dbPath)));
             case "/api/analysis/coupling" -> sendJson(ex, 200, syncCall(() ->
                     analysis.coupling(CommandSpec.checkedInt("limit", q.get("limit"), 20, 1, 100))));
             case "/api/analysis/cycles" -> sendJson(ex, 200, syncCall(() ->
@@ -354,6 +353,19 @@ public final class HttpServerRunner implements AutoCloseable {
             case "/api/analysis/complexity" -> sendJson(ex, 200, syncCall(() ->
                     analysis.complexity(CommandSpec.checkedInt("limit", q.get("limit"), 20, 1, 100))));
             default -> sendJson(ex, 404, Json.obj("error", "未知 API 路径: " + path));
+        }
+    }
+
+    /** 读取库中 repo_root；元数据缺失或含非法路径字符时返回 null（交给 Doctor 判 graph error，避免 400）。 */
+    private Path safeRepoRoot() {
+        String raw = store.getMeta("repo_root").orElse(null);
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        try {
+            return Path.of(raw);
+        } catch (RuntimeException e) {
+            return null;
         }
     }
 

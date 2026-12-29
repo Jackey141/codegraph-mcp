@@ -71,7 +71,14 @@ public final class ChangeContextService {
             out.put("error", "图谱缺少 repo_root 元数据：请先执行 codegraph index <repo>");
             return svc.finish(out, maxTokens, compact, "changedSymbols", null);
         }
-        Path repo = Path.of(repoRootStr);
+        Path repo;
+        try {
+            repo = Path.of(repoRootStr);
+        } catch (RuntimeException e) {
+            // v0.8.7：repo_root 元数据损坏（非法路径）时给出结构化错误，不抛 InvalidPathException
+            out.put("error", "图谱记录的 repo_root 路径无效: " + repoRootStr + "；请重新执行 codegraph index <repo> --full");
+            return svc.finish(out, maxTokens, compact, "changedSymbols", null);
+        }
         out.put("repoRoot", repoRootStr.replace('\\', '/'));
         out.put("db", dbPath);
 

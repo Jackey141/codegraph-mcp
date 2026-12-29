@@ -143,6 +143,23 @@ class DoctorTest {
         assertTrue(((Number) map(check(res, "coverageData").get("details")).get("rows")).intValue() > 0);
     }
 
+    @Test
+    void malformedRepoRootMetaDoesNotCrashDoctor() throws Exception {
+        // 回归（v0.8.6）：repo_root 元数据损坏（非法路径字符）时 doctor 不应抛异常，应按仓库目录不存在给出 error
+        Path repo = tmp.resolve("corrupt-root");
+        copyDir(FIXTURE, repo, ".codegraph");
+        Path db = repo.resolve(".codegraph").resolve("graph.db");
+        new ProjectIndexer().index(repo, db, true);
+        try (com.codegraph.graph.Database d = com.codegraph.graph.Database.open(db)) {
+            new com.codegraph.graph.GraphStore(d).setMeta("repo_root", "bad<path>");
+        }
+        Map<String, Object> res = new Doctor().check(null, db);
+        assertEquals(Boolean.FALSE, res.get("ok"), res.toString());
+        assertEquals("error", check(res, "graph").get("level"), res.toString());
+        assertTrue(String.valueOf(check(res, "graph").get("message")).contains("仓库目录不存在"),
+                String.valueOf(check(res, "graph").get("message")));
+    }
+
     // ------------------------------------------------------------------ helpers
 
     @SuppressWarnings("unchecked")

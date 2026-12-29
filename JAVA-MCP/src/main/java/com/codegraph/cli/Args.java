@@ -13,7 +13,10 @@ public final class Args {
 
     private static final Set<String> BOOLEAN_FLAGS = Set.of("full", "no-source", "compact", "help", "h", "version",
             "markdown", "write-rules", "dry-run", "uninstall", "force", "sync",
-            "check", "json", "include-public", "no-implementations", "shadow", "reset", "deep");
+            "check", "json", "include-public", "no-implementations", "shadow", "reset", "deep",
+            "html", "launcher", "ci", "http");
+    /** 可取 true/false 的选项值集合（用于 include-implementations 的可选值解析）。 */
+    private static final Set<String> BOOL_VALUES = Set.of("true", "false", "1", "0", "yes", "no", "on", "off");
 
     private final List<String> positional = new ArrayList<>();
     private final Map<String, String> options = new LinkedHashMap<>();
@@ -34,6 +37,12 @@ public final class Args {
                     String k = name.substring(0, eq);
                     a.options.put(k, name.substring(eq + 1));
                 } else if (BOOLEAN_FLAGS.contains(name)) {
+                    a.flags.add(name);
+                } else if (name.equals("include-implementations")
+                        && !(i + 1 < argv.length && !argv[i + 1].startsWith("--")
+                        && (BOOL_VALUES.contains(argv[i + 1].trim().toLowerCase()) || !a.positional.isEmpty()))) {
+                    // 可选值选项：下一个参数是 true/false 等布尔值（或已有位置参数，需按非法值报错）时才作为选项值；
+                    // 否则按裸旗标处理（默认 true），不吞掉紧随其后的符号参数
                     a.flags.add(name);
                 } else if (i + 1 < argv.length && !argv[i + 1].startsWith("--")) {
                     a.options.put(name, argv[++i]);

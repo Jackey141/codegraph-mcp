@@ -24,7 +24,7 @@ import java.util.Map;
  */
 public final class Doctor {
 
-    public static final String VERSION = "0.8.5";
+    public static final String VERSION = "0.8.7";
 
     public Map<String, Object> check(Path repoOption, Path dbPath) {
         List<Map<String, Object>> checks = new ArrayList<>();
@@ -98,7 +98,15 @@ public final class Doctor {
                 }
             }
             GraphStore.Stats st = store.stats();
-            boolean repoOk = !repoRootStr.isBlank() && Files.isDirectory(Path.of(repoRootStr));
+            boolean repoOk = false;
+            if (!repoRootStr.isBlank()) {
+                try {
+                    repoOk = Files.isDirectory(Path.of(repoRootStr));
+                } catch (RuntimeException ignored) {
+                    // v0.8.6：repo_root 元数据损坏（非法路径）时按目录不存在处理，不中断自检
+                    repoOk = false;
+                }
+            }
             Map<String, Object> graphInfo = new LinkedHashMap<>();
             graphInfo.put("repoRoot", repoRootStr);
             graphInfo.put("indexedAt", store.getMeta("indexed_at").orElse(""));

@@ -12,6 +12,7 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -141,6 +142,56 @@ class PreciseResolverTest {
                     store.getMeta(ProjectIndexer.META_SCIP_FILE).orElse(""));
             assertTrue(callEdges > 0);
         }
+    }
+
+    @Test
+    void scipIndexChangeTriggersFullRebuildAndFullKeepsStoredFile() throws Exception {
+        // 回归（v0.8.6）：SCIP 索引路径/内容变化后未变文件保留旧 SCIP 边；--full 未传 --scip 时忽略库中记录回退 auto
+        Path tmp = Files.createTempDirectory("cg-scip-change");
+        Path baseDb = tmp.resolve("base.db");
+        new ProjectIndexer().index(FIXTURE, baseDb, true, ResolverMode.AUTO, List.of(), null);
+        byte[] scip;
+        try (Database d = Database.open(baseDb)) {
+            GraphStore store = new GraphStore(d);
+            scip = buildScip(store.edgesByKind(EdgeKind.CALLS));
+        }
+        Path scipA = tmp.resolve("a.scip");
+        Files.write(scipA, scip);
+        Path db = tmp.resolve("graph.db");
+        ProjectIndexer indexer = new ProjectIndexer();
+        IndexResult first = indexer.index(FIXTURE, db, true, ResolverMode.SCIP, List.of(), scipA);
+        assertEquals("scip", first.resolverMode(), first.preciseInfo().toString());
+
+        // 同一 SCIP 文件再次增量索引：文件未变，不重建
+        IndexResult same = indexer.index(FIXTURE, db, false, ResolverMode.SCIP, List.of(), scipA);
+        assertEquals(0, same.filesIndexed(), same.toString());
+        assertEquals(10, same.filesUnchanged(), same.toString());
+        assertEquals("scip", same.resolverMode(), same.preciseInfo().toString());
+
+        // 切换 --scip 文件：路径变化应触发全量重建，未变文件也要用新索引重算边
+        Path scipB = tmp.resolve("b.scip");
+        Files.copy(scipA, scipB);
+        IndexResult switched = indexer.index(FIXTURE, db, false, ResolverMode.SCIP, List.of(), scipB);
+        assertEquals(0, switched.filesUnchanged(), "SCIP 路径变化应触发全量重建: " + switched);
+        assertEquals(10, switched.filesIndexed(), switched.toString());
+        assertEquals("scip", switched.resolverMode(), switched.preciseInfo().toString());
+        try (Database d = Database.open(db)) {
+            GraphStore store = new GraphStore(d);
+            assertEquals(scipB.toAbsolutePath().normalize().toString().replace('\\', '/'),
+                    store.getMeta(ProjectIndexer.META_SCIP_FILE).orElse(""));
+            assertTrue(store.getMeta(ProjectIndexer.META_SCIP_SIG).isPresent());
+        }
+
+        // --full 且未传 --scip：沿用库中记录的 SCIP 文件，不应回退 <repo>/index.scip → auto
+        IndexResult fullNoArg = indexer.index(FIXTURE, db, true, ResolverMode.SCIP, List.of(), null);
+        assertEquals("scip", fullNoArg.resolverMode(), "全量重建应沿用库中 SCIP 文件: " + fullNoArg.preciseInfo());
+
+        // 同一路径 SCIP 内容更新（mtime 变化）：增量也应触发全量重建
+        Files.setLastModifiedTime(scipB, FileTime.fromMillis(Files.getLastModifiedTime(scipB).toMillis() + 2000));
+        IndexResult regen = indexer.index(FIXTURE, db, false, ResolverMode.SCIP, List.of(), null);
+        assertEquals(0, regen.filesUnchanged(), "SCIP 内容更新应触发全量重建: " + regen);
+        assertEquals(10, regen.filesIndexed(), regen.toString());
+        assertEquals("scip", regen.resolverMode(), regen.preciseInfo().toString());
     }
 
     @Test

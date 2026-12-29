@@ -1,6 +1,7 @@
 package com.codegraph;
 
 import com.codegraph.analysis.AnalysisService;
+import com.codegraph.graph.ChangeContextService;
 import com.codegraph.graph.Database;
 import com.codegraph.graph.GraphQueryService;
 import com.codegraph.graph.GraphStore;
@@ -152,6 +153,44 @@ class SearchAndDocsTest {
             List<Map<String, Object>> docList = (List<Map<String, Object>>) docs.get("documents");
             assertTrue(docList.stream().anyMatch(x -> String.valueOf(x.get("snippet")).contains("[undin]")),
                     "文档子串应通过 LIKE 兜底命中并带 [命中] 片段: " + docList);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void likeFallbackSnippetIsCaseInsensitive() throws Exception {
+        // 回归（v0.8.6）：SQLite LIKE 对 ASCII 大小写不敏感，片段定位曾区分大小写 → 大小写不一致时丢失 [命中] 标注
+        Path repo = writeDemoRepo();
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphStore store = new GraphStore(d);
+            GraphQueryService svc = new GraphQueryService(store, dbFile.toString());
+            Map<String, Object> docs = svc.explore("ALCULATES", 5, false, "brief", "docs", 0, false);
+            List<Map<String, Object>> docList = (List<Map<String, Object>>) docs.get("documents");
+            assertTrue(docList.stream().anyMatch(x -> String.valueOf(x.get("docKey")).contains("Pricing")
+                            && String.valueOf(x.get("snippet")).contains("[alculates]")),
+                    "大小写不一致的 LIKE 兜底片段应保留原文并标出命中: " + docList);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void corruptRepoRootDoesNotBreakQueriesAndChangeContext() throws Exception {
+        // 回归（v0.8.7）：repo_root 元数据损坏时 explore 源码读取与 change-context 不应抛 InvalidPathException
+        Path repo = writeDemoRepo();
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphStore store = new GraphStore(d);
+            store.setMeta("repo_root", "bad<path>");
+            GraphQueryService svc = new GraphQueryService(store, dbFile.toString());
+            Map<String, Object> r = svc.explore("applyTax", 5, true, "normal", "auto", 0, false);
+            List<Map<String, Object>> matches = (List<Map<String, Object>>) r.get("matches");
+            assertFalse(matches.isEmpty(), r.toString());
+
+            Map<String, Object> cc = new ChangeContextService(store, svc, dbFile.toString())
+                    .changeContext("", "", List.of("src/main/java/demo/Pricing.java"), 0, false, false);
+            assertTrue(String.valueOf(cc.get("error")).contains("repo_root"),
+                    "损坏的 repo_root 应返回结构化错误: " + cc);
         }
     }
 
