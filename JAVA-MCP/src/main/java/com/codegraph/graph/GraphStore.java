@@ -942,7 +942,9 @@ public final class GraphStore {
             throw new IllegalStateException("读取类型名失败: " + e.getMessage(), e);
         }
         if (repoRoot != null && java.nio.file.Files.isDirectory(repoRoot)) {
-            java.util.Set<String> skip = java.util.Set.of(".git", "target", "build", "node_modules", ".idea", "out", "dist");
+            // v0.8.12：与 Workspace/SourceScanner 跳过目录对齐（此前缺 临时产物/.gradle/.vscode/.mvn，会扫入 scratch 笔记）
+            java.util.Set<String> skip = java.util.Set.of(".git", "target", "build", "node_modules", ".idea", "out", "dist",
+                    ".gradle", ".vscode", ".mvn", "临时产物");
             try (java.util.stream.Stream<java.nio.file.Path> walk = java.nio.file.Files.walk(repoRoot, 8)) {
                 List<java.nio.file.Path> mds = walk.filter(java.nio.file.Files::isRegularFile)
                         .filter(f -> f.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".md"))

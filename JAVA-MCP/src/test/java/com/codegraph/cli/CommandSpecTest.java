@@ -63,6 +63,25 @@ class CommandSpecTest {
     }
 
     @Test
+    void booleanFlagsAcceptExplicitEqualsValues() {
+        // 回归（v0.8.12）：--flag=true/false 曾被当成普通选项，被 CommandSpec 报「未知选项」
+        Args on = Args.parse(new String[]{"explore", "q", "--compact=true", "--no-source=1"}, 1);
+        assertTrue(on.flag("compact"), on.toString());
+        assertTrue(on.flag("no-source"), on.toString());
+        assertTrue(on.optionNames().isEmpty(), on.optionNames().toString());
+        CommandSpec.validate("explore", on);
+
+        Args off = Args.parse(new String[]{"report", "--html=false", "--check=off"}, 1);
+        assertFalse(off.flag("html"), off.toString());
+        assertFalse(off.flag("check"), off.toString());
+        CommandSpec.validate("report", off);
+
+        IllegalArgumentException bad = assertThrows(IllegalArgumentException.class,
+                () -> Args.parse(new String[]{"explore", "q", "--compact=maybe"}, 1));
+        assertTrue(bad.getMessage().contains("布尔"), bad.getMessage());
+    }
+
+    @Test
     void acceptsValidOptionsAndChecksSharedRanges() {
         CommandSpec.validate("explore", Args.parse(new String[]{"explore", "a", "--max-tokens", "100", "--limit", "5"}, 0));
         CommandSpec.validate("callers", Args.parse(new String[]{"callers", "a", "--depth", "0", "--include-implementations", "false"}, 0));

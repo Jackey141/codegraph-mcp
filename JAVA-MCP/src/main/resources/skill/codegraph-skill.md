@@ -106,8 +106,11 @@
 - **v0.8.9 死代码可见性与报告字节数修复**：`dead-code` 有效可见性按最外层类型可见性降级（包级私有类里的 public 方法不再按 public 豁免，默认进入候选）；`report --html` 的 `bytes` 改为 UTF-8 字节数。
 - **v0.8.10 子进程超时与覆盖率会话修复**：`Git.run` 与 `install` 的 java 版本探测改为独立读线程收集输出 + 主线程按超时 `waitFor` 强制终止（此前先读输出再等待导致超时不生效）；`JaCoCoXml` 解析根下 `<sessioninfo id>` 填充 `Report.sessions`，`coverage import` / `test-impact publish` 输出新增 `sessions`。
 - **v0.8.11 静态托管与命令输出修复**：静态托管直接使用 `getRequestURI().getPath()`（已解码一次），不再二次 `URLDecoder`（文件名含 `+`/`%` 的页面可访问）；`memory search` 无库兜底关闭目录流并跳过 `*.md` 目录；`change-context --markdown` 排序副本，不改变 JSON 中 `changedSymbols` 顺序。
+- **v0.8.12 参数、workspace 路径与扫描口径修复**：布尔旗标支持 `--flag=true/false`（非法布尔值报中文错误）；`workspace add` 拒绝任意路径段为 `..`；`SourceScanner` 与 `rebuildDocuments` 跳过 `临时产物`（及 `.gradle/.vscode/.mvn`），与 `Workspace.SKIP_DIRS` 口径一致。
+- **v0.8.13 记忆文件过滤与命令退出码修复**：`memory list/show/findAdr/add` 跳过名为 `*.md` 的目录（统一 `Files.isRegularFile`）；`sync` 在 `no-index`/`repo-missing`/`sync-failed*` 返回退出码 1；`install` 冲突（`ok=false`）返回 1。
+- **v0.8.14 ADR 编码与 workspace 状态修复**：`memory add --file/show/search/list` 按 UTF-8→GBK 回退读取 ADR（`util/Text.read`）；`workspace status` 的 `unlisted` 排除 `excludes` 命中的仓库；`Workspace.withoutRepo(null, ...)` 容忍 null。
 
-## 边界与限制（v0.8.11：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.14：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。
@@ -119,6 +122,9 @@
 - 测试映射靠「测试方法 →（调用/依赖反向传播）→ 被测符号」推断，静态可达 ≠ 覆盖率；风险分级与最小阅读集是启发式，不是精确模型；没有测试文件时 `affected-tests` 会明确说明。
 - 子进程与覆盖率会话边界（v0.8.10）：`Git.run` 超时返回 exitCode=-1 与「git 超时」，不含被终止进程已输出的部分，且只结束直接子进程（其派生孙进程可能残留）；`install` 版本探测超时上限 5 秒、超时按不可用回退当前 JVM；`sessions` 只收集根下 `<sessioninfo id>` 的非空 id，不解析 start/dump，`coverage show` 不存会话。
 - 静态托管与命令输出边界（v0.8.11）：静态托管只做 `normalize + startsWith(webDir)` 防穿越，不支持目录列表与自定义 MIME；文件名含 `#`/`?` 需客户端正常 percent-encode；`memory search` 无库兜底只扫仓库根或 `.codegraph/adr` 一层；`--markdown` 只影响 markdown 表格排序（按分数降序），不改变 JSON 的 `changedSymbols` 顺序（按文件/行号）。
+- 参数与扫描口径边界（v0.8.12）：布尔旗标 `--flag=value` 只接受 `true/false/1/0/yes/no/on/off`；`workspace add` 拒绝任意 `..` 段但不折叠中间 `.` 段；`临时产物` 为项目约定跳过目录名；`SourceScanner` 仍不跳过 `.vscode`；`rebuildDocuments` 深度上限仍 8 层。
+- 记忆过滤与退出码边界（v0.8.13）：`memory` 只认 `.codegraph/adr` 下普通 `.md` 文件；`sync` 的 `no-index`/`repo-missing` 返回 1 属口径收紧（依赖退出码 0 的脚本需改读 JSON 的 `reason`/`synced`）；`install --dry-run` 不写文件仍返回 0。
+- ADR 编码与 workspace 状态边界（v0.8.14）：GBK 回退仅用于 `memory` 的 ADR/markdown 读取（写入仍为 UTF-8）；`workspace status` 的 `unlisted` 仍按 `--deep/--depth`（默认 2 层）扫描，只是不再把 `excludes` 命中的仓库算作未列入。
 - P2 精确解析模式（v0.5，v0.8.1 起 JDT 源码根不再受 128 限制）：`--resolver jdt` 用内嵌 Eclipse JDT 逐文件绑定解析（`EXACT`、`resolver=jdt`，索引更慢、fat jar 更大）；`--resolver scip` 导入 scip-java 的 `index.scip`（`resolver=scip`，未覆盖处回退 Symbol Solver、不回退启发式）。JDT 不可用或 SCIP 文件缺失/损坏时自动回退 `auto`，并在 `index` 输出的 `precise.fallback` 记录原因，不会静默失败。
 - P2 JaCoCo 覆盖率（v0.5）：`coverage import <jacoco.xml> [--test <TestClass|Class#method>] [--reset]` 落库（表 `coverage_methods`，schema v4）；按符号 key 存方法级覆盖，映射不到的方法计入 `unmatched` 不硬凑。**普通聚合报告无法把覆盖归因到具体测试**——只有按测试拆分的报告（目录内文件名解析为测试标签，或 `label=path`）才能标 `coverage`/`both` 并关闭 `runAllFallback`；聚合覆盖率只提升整体 confidence。覆盖率对应某次执行，代码改动后可能过期；`--shadow` 用于先观察建议集与全量集的差异。
 - `change-context` 默认看工作区与 HEAD 的差异（含未跟踪的新 `.java`）；`base` 给出时看 `base...head` 的已提交差异；`files` 给出时整文件视为改动，不依赖 git。

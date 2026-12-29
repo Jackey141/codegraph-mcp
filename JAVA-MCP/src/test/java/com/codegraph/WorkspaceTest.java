@@ -415,6 +415,10 @@ class WorkspaceTest {
         assertTrue(overlap.getMessage().contains("重叠"), overlap.getMessage());
         // 已在清单中的仓库仍返回 exists（不误报重叠）
         assertEquals("exists", json(runMain("workspace", "add", "group/liba", ws.toString())).get("action"));
+        // v0.8.12：路径中段的 .. 也必须拒绝（此前只挡开头的 ..，group/../group/liba 会写入匹配不到范围的清单条目）
+        Exception midDotDot = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "add", "group/../group/liba", ws.toString()));
+        assertTrue(midDotDot.getMessage().contains(".."), midDotDot.getMessage());
         // --force 允许加入非 Java 目录
         Map<String, Object> forced = json(runMain("workspace", "add", "notes", ws.toString(), "--force"));
         assertEquals("added", forced.get("action"), forced.toString());
@@ -433,10 +437,24 @@ class WorkspaceTest {
         Map<String, Object> status = json(runMain("workspace", "status", ws.toString()));
         assertTrue(String.valueOf(status.get("unlisted")).contains("appb"), status.toString());
         assertTrue(String.valueOf(status.get("hint")).contains("unlisted"), status.toString());
+        // v0.8.14：已被 exclude 的仓库不算 unlisted（此前 status 会建议把故意排除的仓库 add 回来）
+        assertEquals("added", json(runMain("workspace", "exclude", "appb", ws.toString())).get("action"));
+        assertFalse(json(runMain("workspace", "status", ws.toString())).containsKey("unlisted"),
+                "被 exclude 的仓库不应出现在 unlisted");
+        assertEquals("removed", json(runMain("workspace", "unexclude", "appb", ws.toString())).get("action"));
+        assertTrue(String.valueOf(json(runMain("workspace", "status", ws.toString())).get("unlisted")).contains("appb"),
+                "unexclude 后应重新出现在 unlisted");
         // add 之后 unlisted 消失
         assertEquals("added", json(runMain("workspace", "add", "appb", ws.toString())).get("action"));
         Map<String, Object> status2 = json(runMain("workspace", "status", ws.toString()));
         assertFalse(status2.containsKey("unlisted"), status2.toString());
+    }
+
+    @Test
+    void manifestHelpersTolerateNullBase() {
+        // 回归（v0.8.14）：withoutRepo 曾直接解引用 base，与 withRepo/withExclude/withoutExclude 不一致
+        assertTrue(Workspace.withoutRepo(null, "appb").repos().isEmpty());
+        assertTrue(Workspace.withoutRepo(null, "appb").excludes().isEmpty());
     }
 
     @Test

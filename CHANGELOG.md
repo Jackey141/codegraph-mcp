@@ -1,6 +1,85 @@
 # Changelog
 
-本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错），v0.8.3 为检索与推断修复（Gradle 多模块 classpath 推断、长注释头源码根识别、中文 FTS/docs LIKE 兜底、`workspace status --deep/--depth`、`lib/` jar 总量上限），v0.8.4 为同步与 POM 解析修复（显式 classpath 跨自动同步保留、中文多词 LIKE 逐词 AND、pom 不截断且去 BOM、`explore` usage 补全），v0.8.5 为同步与检索修复续（显式 classpath 变化触发全量重建、FTS 空结果任意查询回退 LIKE 子串、Gradle map 写法依赖推断），v0.8.6 为增量重建与自检健壮性修复（SCIP 索引变化触发全量重建且 `--full` 沿用库中 SCIP 文件、LIKE 兜底片段大小写不敏感定位、`doctor` 对损坏 `repo_root` 元数据不再崩溃、用法提示补全），v0.8.7 为参数解析与元数据健壮性修复（`--html`/`--ci`/`--launcher`/`--http` 布尔旗标不再吞位置参数、`--include-implementations` 可选值不吞符号；损坏 `repo_root` 元数据时 `explore`/`change-context`/`/api/doctor` 不再崩溃），v0.8.8 为编号与删除文件修复（`memory add` ADR 编号按已有最大编号+1、`change-context` git 差异含删除文件），v0.8.9 为死代码可见性与报告字节数修复（死代码有效可见性按最外层类型可见性降级、`report --html` 的 `bytes` 按 UTF-8 字节数），v0.8.10 为子进程超时与覆盖率会话修复（`Git.run` 与 `Installer` 版本探测先读输出再 waitFor 导致超时不生效，改为并发读流后按超时强制终止；`JaCoCoXml` 的 `<sessioninfo>` 此前被忽略导致 `Report.sessions` 恒空），v0.8.11 为静态托管与命令输出修复（静态文件路径二次解码导致文件名含 `+`/`%` 的页面 404；`memory search` 无库兜底遍历目录流未关闭且遇到 `*.md` 目录崩溃；`change-context --markdown` 就地重排 `changedSymbols` 改变 JSON 输出顺序）。
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错），v0.8.3 为检索与推断修复（Gradle 多模块 classpath 推断、长注释头源码根识别、中文 FTS/docs LIKE 兜底、`workspace status --deep/--depth`、`lib/` jar 总量上限），v0.8.4 为同步与 POM 解析修复（显式 classpath 跨自动同步保留、中文多词 LIKE 逐词 AND、pom 不截断且去 BOM、`explore` usage 补全），v0.8.5 为同步与检索修复续（显式 classpath 变化触发全量重建、FTS 空结果任意查询回退 LIKE 子串、Gradle map 写法依赖推断），v0.8.6 为增量重建与自检健壮性修复（SCIP 索引变化触发全量重建且 `--full` 沿用库中 SCIP 文件、LIKE 兜底片段大小写不敏感定位、`doctor` 对损坏 `repo_root` 元数据不再崩溃、用法提示补全），v0.8.7 为参数解析与元数据健壮性修复（`--html`/`--ci`/`--launcher`/`--http` 布尔旗标不再吞位置参数、`--include-implementations` 可选值不吞符号；损坏 `repo_root` 元数据时 `explore`/`change-context`/`/api/doctor` 不再崩溃），v0.8.8 为编号与删除文件修复（`memory add` ADR 编号按已有最大编号+1、`change-context` git 差异含删除文件），v0.8.9 为死代码可见性与报告字节数修复（死代码有效可见性按最外层类型可见性降级、`report --html` 的 `bytes` 按 UTF-8 字节数），v0.8.10 为子进程超时与覆盖率会话修复（`Git.run` 与 `Installer` 版本探测先读输出再 waitFor 导致超时不生效，改为并发读流后按超时强制终止；`JaCoCoXml` 的 `<sessioninfo>` 此前被忽略导致 `Report.sessions` 恒空），v0.8.11 为静态托管与命令输出修复（静态文件路径二次解码导致文件名含 `+`/`%` 的页面 404；`memory search` 无库兜底遍历目录流未关闭且遇到 `*.md` 目录崩溃；`change-context --markdown` 就地重排 `changedSymbols` 改变 JSON 输出顺序），v0.8.12 为参数、workspace 路径与扫描口径修复（布尔旗标 `--flag=true/false` 被当成未知选项；`workspace add` 未拒绝路径中段的 `..`；`临时产物` 等目录在单仓索引/文档重建中未跳过），v0.8.13 为记忆文件过滤与命令退出码修复（`memory list/show/findAdr/add` 未过滤名为 `*.md` 的目录；`sync` 失败与 `install` 冲突仍返回退出码 0），v0.8.14 为 ADR 编码与 workspace 状态修复（GBK 编码 ADR 在 `memory` 子命令读取失败；`workspace status` 把已 `exclude` 的仓库仍列为 `unlisted`；`Workspace.withoutRepo(null, ...)` NPE）。
+
+## [0.8.14] - 2026-12-29
+
+v0.8.14 = **ADR 编码与 workspace 状态修复**：`memory add --file`/`show`/`search`/`readAdrTitle` 只用 UTF-8 读取，GBK 编码的 ADR/笔记（Windows 常见）会抛 `MalformedInputException`；`workspace status` 的 `unlisted` 未排除 `excludes` 命中的仓库，会建议把故意排除的仓库 `add` 回来；`Workspace.withoutRepo(null, ...)` 与其它 helper 不一致会 NPE。**181 项测试全绿**（新增 2 项；14 项按环境跳过），Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **`memory` 读取回退 GBK**（`Main.java`）：`add --file`、`show`、`search`（无库兜底）、`readAdrTitle` 改用 `util/Text.read`（UTF-8 严格解码失败回退 GBK，与源码读取同一口径）。
+- **`workspace status` 排除已 `exclude` 仓库**（`Main.java`）：`unlisted` 循环加 `!Workspace.isExcluded(r.path(), excludes)`，被排除仓库不再出现在 `unlisted` 也不再提示 `add`。
+- **`Workspace.withoutRepo` 容忍 null base**（`graph/Workspace.java`）：与 `withRepo`/`withExclude`/`withoutExclude` 一致，`base == null` 时返回空清单而非 NPE。
+
+### 测试
+- 新增 `SearchAndDocsTest.memoryReadsGbkEncodedAdrFiles`（13→14）：GBK 编码 `0001-gbk.md` 下 `memory list` 标题正确、`show` 内容正确、`search` 命中；`memory add --file <gbk.md>` 正常写入 `0002`。
+- `WorkspaceTest.statusReportsUnlistedReposAndSuggestsAdd` 断言增强：`exclude appb` 后 `status` 不再有 `unlisted`，`unexclude` 后恢复；新增 `manifestHelpersTolerateNullBase`（10→11）。
+- 全量 **181 项，0 失败**（14 项按环境跳过：`ChangeContextServiceTest` 11 需 git、`MultiRepoAndWorktreeTest` 2、`ProjectIndexerTest` 1）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.14。
+
+### 构建与发布校验
+- `mvn test`：**181 项，0 失败**（14 项按环境跳过）；`mvn -DskipTests package`：jar 40,572,047 B（md5 `b7578f50366089f5a0934d4f26e779c8`）。
+- 发布 `dist/codegraph-mcp-0.8.14.zip` 与 `dist/codegraph-mcp-0.8.14-jre.zip`（sha256 见同目录 `.sha256` 与 `word/34`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致。
+- CLI 冒烟：`codegraph version` = 0.8.14；`explore 'AX' --mode fts` 命中 `demo.Pay#tax(double)`（candidateCount 1）；`doctor` 示例仓库 `ok=true`（`version: 0.8.14`，10 ok）。
+- `scripts/mcp_probe.py`：**PROBE OK**（server version 0.8.14，8 工具 + 技能资源 + 预算裁剪 + 参数校验 + 分发边/全景 + 覆盖率选测/shadow）。
+
+### 披露
+- GBK 回退仅用于 `memory` 的 ADR/markdown 读取；写入仍为 UTF-8；`documents` 表检索（有库）仍依赖索引时的文本。
+- `workspace status` 的 `unlisted` 仍按 `--deep/--depth`（默认 2 层）扫描，只是不再把 `excludes` 命中的仓库算作未列入。
+- `Workspace.withoutRepo(null, ...)` 为防御性修复，CLI 的 `workspace remove` 仍要求清单存在。
+- 仍未修限制：`GET /mcp` 无 SSE；跨仓冲突类型按 FQN 引用时 canonical 优先；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 仍待 `ZHIPUAI_API_KEY`。
+
+## [0.8.13] - 2026-12-29
+
+v0.8.13 = **记忆文件过滤与命令退出码修复**：`memory list`/`show`/`findAdr`/`add` 的 `.md` 过滤未要求普通文件（v0.8.11 只修了 `search`），名为 `*.md` 的目录会让 `memory show` 读目录抛 `IOException` 且参与 ADR 编号；`codegraph sync` 在 `reason=no-index/repo-missing/sync-failed` 时、`codegraph install` 在冲突 `ok=false` 时仍返回退出码 0，脚本/CI 无法感知失败。**179 项测试全绿**（新增 2 项；14 项按环境跳过），Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **`memory` 子命令跳过非普通文件**（`Main.java`）：`add` 扫描最大编号、`list` 列举、`findAdr` 定位统一加 `Files.isRegularFile` 过滤（与 v0.8.11 的 `search` 一致）；目录不再出现在 `memory list`、不再占用 ADR 编号，`memory show <id>` 对目录返回「未找到 ADR」而非读取异常。
+- **`sync` 失败退出码**（`Main.java`）：`reason` 以 `sync-failed` 开头或等于 `repo-missing`/`no-index` 时返回 1（此前恒为 0），与其它命令「业务失败返回非零」的口径一致。
+- **`install` 冲突退出码**（`Main.java`）：结果 `ok=false`（如 `.mcp.json` 已有不同 codegraph 条目）时返回 1（与 `doctor` 的 `ok=false → 1` 一致）。
+
+### 测试
+- 新增 `SearchAndDocsTest.memoryListAndShowSkipDirectoriesNamedMd`（12→13）：`.codegraph/adr/0001-notes.md` 为目录、`0002-real.md` 为文件时，`memory list` 只含 0002、`memory show 0001` 抛「未找到 ADR」、`memory show 0002` 正常。
+- 新增 `CliCoverageTest.syncFailureAndInstallConflictReturnNonZeroExitCode`（3→4）：空库 `sync` 返回 1；已有冲突 `.mcp.json` 的 `install` 返回 1。
+- 全量 **179 项，0 失败**（14 项按环境跳过：`ChangeContextServiceTest` 11 需 git、`MultiRepoAndWorktreeTest` 2、`ProjectIndexerTest` 1）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.13。
+
+### 构建与发布校验
+- `mvn test`：**179 项，0 失败**（14 项按环境跳过）；`mvn -DskipTests package`：jar 40,571,786 B（md5 `e4c2e758eac5fb5cf38012f5f8b4942b`）。
+- 发布 `dist/codegraph-mcp-0.8.13.zip` 与 `dist/codegraph-mcp-0.8.13-jre.zip`（sha256 见同目录 `.sha256` 与 `word/33`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致。
+- CLI 冒烟：`codegraph version` = 0.8.13；`explore 'AX' --mode fts` 命中 `demo.Pay#tax(double)`（candidateCount 1）；`doctor` 示例仓库 `ok=true`（`version: 0.8.13`，10 ok）；空库 `sync` → `reason: no-index`、退出码 1。
+- `scripts/mcp_probe.py`：**PROBE OK**（server version 0.8.13，8 工具 + 技能资源 + 预算裁剪 + 参数校验 + 分发边/全景 + 覆盖率选测/shadow）。
+
+### 披露
+- `memory` 无库兜底（`search`）仍只扫仓库根或 `.codegraph/adr` 一层；`memory list`/`show` 只认 `.codegraph/adr` 下普通 `.md` 文件。
+- `sync` 的 `no-index`/`repo-missing` 返回 1 属口径收紧：此前依赖退出码 0 的脚本需改为读取 JSON 的 `reason`/`synced`。
+- `install` 的 `ok=false` 仅冲突场景；`--dry-run` 不写文件仍返回 0（`ok=true`）。
+- 仍未修限制：`GET /mcp` 无 SSE；跨仓冲突类型按 FQN 引用时 canonical 优先；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 仍待 `ZHIPUAI_API_KEY`。
+
+## [0.8.12] - 2026-12-29
+
+v0.8.12 = **参数、workspace 路径与扫描口径修复**：`Args` 对布尔旗标 `--flag=true/false` 写法曾落入 options 被 `CommandSpec` 报「未知选项」；`workspace add` 只挡开头的 `..`，`group/../liba` 会写入永远匹配不到范围的清单条目；`SourceScanner` 与 `rebuildDocuments` 的跳过目录缺 `临时产物`（及 `.gradle/.vscode/.mvn`），在 workspace 根上单仓索引时会把 `临时产物` 下 scratch/基准仓库的 `.java`/`.md` 纳入图谱与文档。**177 项测试全绿**（新增 2 项 + 1 项断言增强；14 项按环境跳过），Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **布尔旗标 `=value` 写法**（`cli/Args.java`）：`--compact=true`、`--html=false` 等此前按 `--key=value` 落入 options，随后 `CommandSpec.validate` 报「未知选项 --compact」；现对 `BOOLEAN_FLAGS` 解析布尔字面量（`true/false/1/0/yes/no/on/off`），真值加入 flags、假值忽略，其它值抛中文 `IllegalArgumentException`。
+- **`workspace add` 中段 `..` 路径**（`Main.java`）：此前仅 `rel.startsWith("..")` 拦截开头的 `..`，`group/../group/liba` 可通过校验并写入含 `..` 的清单路径（`inScope` 前缀匹配永远不命中，仓库实际为空）；现检查任意路径段是否为 `..`。
+- **跳过目录口径统一**（`indexer/SourceScanner.java`、`graph/GraphStore.java`）：`SourceScanner.SKIP_DIRS` 补 `临时产物`（与 `Workspace.SKIP_DIRS` 对齐）；`rebuildDocuments` 的 skip 集合补 `临时产物`、`.gradle`、`.vscode`、`.mvn`，避免单仓索引 workspace 根时把 `临时产物` 下 scratch/基准仓库的 `.java` 与 `.md` 计入图谱和文档。
+
+### 测试
+- 新增 `CommandSpecTest.booleanFlagsAcceptExplicitEqualsValues`（4→5）：`--compact=true`/`--no-source=1` 生效、`--html=false`/`--check=off` 不生效、`--compact=maybe` 报错。
+- `WorkspaceTest.deepDiscoveryFindsNestedReposAndAddValidates` 断言增强：`workspace add group/../group/liba` 必须被拒且提示含 `..`（不新增测试方法）。
+- 新增 `SearchAndDocsTest.scratchDirectoryIsExcludedFromIndexAndDocuments`（11→12）：`临时产物/scratch/demo` 下的 `Ghost.java` 与 `OLD-NOTES.md` 不被索引，`docs` 模式不命中 `LEGACYSENTINEL`。
+- 全量 **177 项，0 失败**（14 项按环境跳过：`ChangeContextServiceTest` 11 需 git、`MultiRepoAndWorktreeTest` 2、`ProjectIndexerTest` 1）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.12。
+
+### 构建与发布校验
+- `mvn test`：**177 项，0 失败**（14 项按环境跳过）；`mvn -DskipTests package`：jar 40,571,417 B（md5 `a213ac990f8b6e590909c6889caa799a`）。
+- 发布 `dist/codegraph-mcp-0.8.12.zip` 与 `dist/codegraph-mcp-0.8.12-jre.zip`（sha256 见同目录 `.sha256` 与 `word/32`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致。
+- CLI 冒烟：`codegraph version` = 0.8.12；`explore 'AX' --mode fts` 命中 `demo.Pay#tax(double)`（candidateCount 1）；`doctor` 示例仓库 `ok=true`（`version: 0.8.12`，10 ok）。
+- `scripts/mcp_probe.py`：**PROBE OK**（server version 0.8.12，8 工具 + 技能资源 + 预算裁剪 + 参数校验 + 分发边/全景 + 覆盖率选测/shadow）。
+
+### 披露
+- 布尔旗标 `--flag=value` 只接受布尔字面量；`--coverage` 等既作 flag 又作 option 的参数仍按原规则走 options（`--coverage=@stored` 有效）。
+- `workspace add` 仍不折叠中间 `.` 段（`group/./liba` 由 `Path` 规范化后校验，但清单写入规范化前的 `rel`）；`exclude` 模式里的 `..` 不做拦截（仅用于前缀/glob 匹配，不产生路径解析）。
+- `临时产物` 为项目约定目录名（与 `Workspace.SKIP_DIRS` 一致）；`SourceScanner` 仍不跳过 `.vscode`（`rebuildDocuments` 已跳过）；`rebuildDocuments` 深度上限仍为 8 层。
+- 仍未修限制：`GET /mcp` 无 SSE；跨仓冲突类型按 FQN 引用时 canonical 优先；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 仍待 `ZHIPUAI_API_KEY`。
 
 ## [0.8.11] - 2026-12-29
 

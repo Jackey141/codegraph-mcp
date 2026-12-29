@@ -14,7 +14,9 @@ public final class SourceScanner {
 
     private static final Set<String> SKIP_DIRS = Set.of(
             "target", "build", "out", "bin", "dist",
-            ".git", ".idea", ".gradle", ".mvn", ".codegraph", "node_modules");
+            ".git", ".idea", ".gradle", ".mvn", ".codegraph", "node_modules",
+            // v0.8.12：与 Workspace.SKIP_DIRS 对齐，单仓索引 workspace 根时不再扫入 临时产物 下的 scratch/基准仓库
+            "临时产物");
 
     private static final int MAX_DEPTH = 40;
 

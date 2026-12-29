@@ -108,6 +108,33 @@ class CliCoverageTest {
     }
 
     @Test
+    void syncFailureAndInstallConflictReturnNonZeroExitCode(@TempDir Path tmp) throws Exception {
+        // 回归（v0.8.13）：sync 失败（reason=no-index/repo-missing/sync-failed）与 install 冲突（ok=false）此前仍返回 0
+        Path emptyDb = tmp.resolve("empty.db");
+        try (com.codegraph.graph.Database d = com.codegraph.graph.Database.open(emptyDb)) {
+            // 仅建表，不写 repo_root 元数据
+        }
+        assertEquals(1, runQuiet("sync", "--db", emptyDb.toString()), "无 repo_root 的库 sync 应返回非零退出码");
+
+        Path repo = tmp.resolve("conflict-repo");
+        Files.createDirectories(repo.resolve(".codegraph"));
+        Files.writeString(repo.resolve(".mcp.json"),
+                "{\"mcpServers\":{\"codegraph\":{\"command\":\"other\"}}}", java.nio.charset.StandardCharsets.UTF_8);
+        assertEquals(1, runQuiet("install", "--repo", repo.toString(),
+                "--db", repo.resolve(".codegraph/graph.db").toString()), "install 冲突应返回非零退出码");
+    }
+
+    private static int runQuiet(String... args) throws Exception {
+        PrintStream old = System.out;
+        try {
+            System.setOut(new PrintStream(new ByteArrayOutputStream(), true, Charset.defaultCharset()));
+            return Main.run(args);
+        } finally {
+            System.setOut(old);
+        }
+    }
+
+    @Test
     void exploreUsageListsFtsDocsModes() {
         // 回归（v0.8.6）：explore 缺参报错用法应列出 --mode 及其全部取值（含 fts/docs）
         IllegalArgumentException ex = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,

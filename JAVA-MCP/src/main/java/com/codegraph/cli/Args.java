@@ -35,7 +35,19 @@ public final class Args {
                 int eq = name.indexOf('=');
                 if (eq > 0) {
                     String k = name.substring(0, eq);
-                    a.options.put(k, name.substring(eq + 1));
+                    String v = name.substring(eq + 1);
+                    if (BOOLEAN_FLAGS.contains(k)) {
+                        // v0.8.12：布尔旗标也支持 --flag=true/false 写法（此前落入 options 被 CommandSpec 报「未知选项」）
+                        String lv = v.trim().toLowerCase(java.util.Locale.ROOT);
+                        if (!BOOL_VALUES.contains(lv)) {
+                            throw new IllegalArgumentException("--" + k + " 是布尔旗标，只接受 true/false（或 1/0、yes/no、on/off），实际为: " + v);
+                        }
+                        if (Set.of("true", "1", "yes", "on").contains(lv)) {
+                            a.flags.add(k);
+                        }
+                    } else {
+                        a.options.put(k, v);
+                    }
                 } else if (BOOLEAN_FLAGS.contains(name)) {
                     a.flags.add(name);
                 } else if (name.equals("include-implementations")

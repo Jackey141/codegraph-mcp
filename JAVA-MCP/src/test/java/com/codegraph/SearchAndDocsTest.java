@@ -281,6 +281,62 @@ class SearchAndDocsTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void scratchDirectoryIsExcludedFromIndexAndDocuments() throws Exception {
+        // 回归（v0.8.12）：临时产物 与 Workspace.SKIP_DIRS 口径不一致，曾被单仓索引/文档重建纳入
+        Path repo = writeDemoRepo();
+        Path scratch = Files.createDirectories(repo.resolve("临时产物/scratch/demo"));
+        Files.writeString(scratch.resolve("Ghost.java"), "package demo;\npublic class Ghost { }\n", StandardCharsets.UTF_8);
+        Files.writeString(scratch.resolve("OLD-NOTES.md"), "# Old\nLEGACYSENTINEL 旧笔记\n", StandardCharsets.UTF_8);
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphStore store = new GraphStore(d);
+            assertEquals(2, store.stats().files(), "临时产物 下的 .java 不应被索引（仅 demo 的 Pricing/MyJpaRepo 两个文件）");
+            GraphQueryService svc = new GraphQueryService(store, dbFile.toString());
+            Map<String, Object> docs = svc.explore("LEGACYSENTINEL", 5, false, "brief", "docs", 0, false);
+            List<Map<String, Object>> docList = (List<Map<String, Object>>) docs.get("documents");
+            assertTrue(docList.isEmpty(), "临时产物 下的 markdown 不应进入文档索引: " + docList);
+        }
+    }
+
+    @Test
+    void memoryReadsGbkEncodedAdrFiles() throws Exception {
+        // 回归（v0.8.14）：memory add/show/search/list 曾只用 UTF-8 读取，GBK 编码的 ADR 会抛 MalformedInputException
+        Path repo = tmp.resolve("adr-gbk-repo");
+        Path adr = Files.createDirectories(repo.resolve(".codegraph/adr"));
+        java.nio.charset.Charset gbk = java.nio.charset.Charset.forName("GBK");
+        Files.write(adr.resolve("0001-gbk.md"), "# 中文标题ADR\n采用 图结构 方案\n".getBytes(gbk));
+        String listOut = runMain("memory", "list", "--repo", repo.toString());
+        assertTrue(listOut.contains("中文标题ADR"), listOut);
+        String showOut = runMain("memory", "show", "0001", "--repo", repo.toString());
+        assertTrue(showOut.contains("采用 图结构 方案"), showOut);
+        String searchOut = runMain("memory", "search", "图结构", "--repo", repo.toString());
+        assertTrue(searchOut.contains("0001-gbk.md"), searchOut);
+        Path src = tmp.resolve("gbk-note.md");
+        Files.write(src, "# 备注\nGBK 正文\n".getBytes(gbk));
+        String addOut = runMain("memory", "add", "GBK 笔记", "--file", src.toString(),
+                "--repo", repo.toString(), "--db", repo.resolve("none.db").toString());
+        assertTrue(addOut.contains("0002"), addOut);
+    }
+
+    @Test
+    void memoryListAndShowSkipDirectoriesNamedMd() throws Exception {
+        // 回归（v0.8.13）：v0.8.11 只修了 search；list/show/findAdr/add 扫描仍把名为 *.md 的目录当文档（show 时 readString 抛 IOException）
+        Path repo = tmp.resolve("adr-dirs-repo");
+        Path adr = Files.createDirectories(repo.resolve(".codegraph/adr"));
+        Files.createDirectories(adr.resolve("0001-notes.md"));
+        Files.writeString(adr.resolve("0002-real.md"), "# Real ADR\nbody\n", StandardCharsets.UTF_8);
+        String listOut = runMain("memory", "list", "--repo", repo.toString());
+        assertTrue(listOut.contains("0002"), listOut);
+        assertFalse(listOut.contains("0001-notes"), "目录不应出现在 memory list: " + listOut);
+        IllegalArgumentException missing = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> runMain("memory", "show", "0001", "--repo", repo.toString()));
+        assertTrue(missing.getMessage().contains("未找到 ADR"), missing.getMessage());
+        String show = runMain("memory", "show", "0002", "--repo", repo.toString());
+        assertTrue(show.contains("Real ADR"), show);
+    }
+
+    @Test
     void memorySearchWithoutDbSkipsDirectoriesNamedMd() throws Exception {
         // 回归（v0.8.11）：无 db 时 memory search 遍历仓库根；遇到名为 *.md 的目录曾因 readString 抛异常失败
         Path repo = tmp.resolve("adr-fallback-repo");

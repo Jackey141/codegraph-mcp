@@ -6,6 +6,7 @@ import com.codegraph.bench.Bench;
 import com.codegraph.cli.Args;
 import com.codegraph.cli.CommandSpec;
 import com.codegraph.util.Json;
+import com.codegraph.util.Text;
 import com.codegraph.cli.CliSupport;
 import com.codegraph.coverage.CoverageLoader;
 import com.codegraph.graph.ChangeContextService;
@@ -71,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.11";
+    private static final String VERSION = "0.8.14";
 
     private Main() {
     }
@@ -446,8 +447,11 @@ public final class Main {
             res.put("stale", fm.isStale());
             res.put("journalMode", store.journalMode());
             CliSupport.printJson(res);
+            // v0.8.13：同步失败（sync-failed / repo-missing / no-index）返回非零退出码，便于脚本/CI 感知
+            String reason = String.valueOf(res.get("reason"));
+            boolean failed = reason.startsWith("sync-failed") || "repo-missing".equals(reason) || "no-index".equals(reason);
+            return failed ? 1 : 0;
         }
-        return 0;
     }
 
     private static int status(Args a) {
@@ -478,7 +482,8 @@ public final class Main {
         o.ci = a.flag("ci");
         Map<String, Object> res = new Installer().install(o);
         CliSupport.printJson(res);
-        return 0;
+        // v0.8.13：install 冲突（ok=false）返回非零退出码（与 doctor 一致）
+        return Boolean.FALSE.equals(res.get("ok")) ? 1 : 0;
     }
 
     private static int doctor(Args a) {
@@ -700,7 +705,8 @@ public final class Main {
                     if (!Files.isRegularFile(src)) {
                         throw new IllegalArgumentException("--file 不存在: " + src);
                     }
-                    content = Files.readString(src);
+                    // v0.8.14：ADR/笔记与源码一样按 UTF-8→GBK 回退读取，避免 GBK 文件抛 MalformedInputException
+                    content = Text.read(src);
                 }
                 if (title == null || title.isBlank() || content.isBlank()) {
                     throw new IllegalArgumentException("用法: codegraph memory add <title> (--content <text> | --file <md>) [--symbols k1,k2] [--repo <dir>]");
@@ -713,7 +719,7 @@ public final class Main {
                 // v0.8.8：按已有最大编号 +1 生成，避免删除中间 ADR 后按文件数计数导致编号冲突
                 int maxId = 0;
                 try (java.util.stream.Stream<Path> list = Files.list(adrDir)) {
-                    for (Path x : list.filter(p -> p.getFileName().toString().endsWith(".md")).toList()) {
+                    for (Path x : list.filter(p -> p.getFileName().toString().endsWith(".md") && Files.isRegularFile(p)).toList()) {
                         String name = x.getFileName().toString();
                         int dash = name.indexOf('-');
                         String prefix = dash > 0 ? name.substring(0, dash) : "";
@@ -752,7 +758,7 @@ public final class Main {
                 List<Object> items = new ArrayList<>();
                 if (Files.isDirectory(adrDir)) {
                     try (java.util.stream.Stream<Path> list = Files.list(adrDir)) {
-                        for (Path f : list.filter(x -> x.getFileName().toString().endsWith(".md")).sorted().toList()) {
+                        for (Path f : list.filter(x -> x.getFileName().toString().endsWith(".md") && Files.isRegularFile(x)).sorted().toList()) {
                             String name = f.getFileName().toString();
                             String title = readAdrTitle(f, name);
                             String fileId = name.length() > 4 && name.substring(0, 4).matches("\\d{4}") ? name.substring(0, 4) : name;
@@ -775,7 +781,7 @@ public final class Main {
                 }
                 CliSupport.printJson(Json.obj("id", file.getFileName().toString(),
                         "file", repo.relativize(file).toString().replace('\\', '/'),
-                        "content", Files.readString(file)));
+                        "content", Text.read(file)));
                 return 0;
             }
             case "search" -> {
@@ -796,7 +802,7 @@ public final class Main {
                 try (java.util.stream.Stream<Path> list = Files.list(searchDir)) {
                     for (Path f : list.filter(Files::isRegularFile)
                             .filter(p -> p.getFileName().toString().endsWith(".md")).sorted().toList()) {
-                        String text = Files.readString(f);
+                        String text = Text.read(f);
                         if (text.toLowerCase(java.util.Locale.ROOT).contains(query.toLowerCase(java.util.Locale.ROOT))) {
                             hits.add(Json.obj("file", f.toString().replace('\\', '/'), "title", readAdrTitle(f, f.getFileName().toString())));
                         }
@@ -811,7 +817,7 @@ public final class Main {
 
     private static String readAdrTitle(Path f, String fallback) {
         try {
-            for (String line : Files.readAllLines(f)) {
+            for (String line : Text.read(f).split("\\R")) {
                 String t = line.trim();
                 if (t.startsWith("# ")) {
                     return t.substring(2).trim();
@@ -828,7 +834,7 @@ public final class Main {
             return null;
         }
         try (java.util.stream.Stream<Path> list = Files.list(adrDir)) {
-            return list.filter(x -> x.getFileName().toString().endsWith(".md"))
+            return list.filter(x -> x.getFileName().toString().endsWith(".md") && Files.isRegularFile(x))
                     .filter(x -> x.getFileName().toString().equals(id) || x.getFileName().toString().startsWith(id + "-"))
                     .sorted().findFirst().orElse(null);
         } catch (Exception e) {
@@ -915,7 +921,9 @@ public final class Main {
                     }
                 }
                 for (Workspace.Repo r : Workspace.discover(root, scanDepth)) {
-                    if (!listed.contains(Workspace.normPath(r.path()))) {
+                    // v0.8.14：已被 excludes 明确排除的仓库不算「未列入清单」（否则 status 会建议把故意排除的仓库 add 回来）
+                    if (!listed.contains(Workspace.normPath(r.path()))
+                            && !Workspace.isExcluded(r.path(), m == null ? List.of() : m.excludes())) {
                         unlisted.add(Json.obj("name", r.name(), "path", r.path()));
                     }
                 }
@@ -938,7 +946,15 @@ public final class Main {
                 }
                 Path root = workspaceDir(arg2);
                 String rel = Workspace.normPath(arg1);
-                if (Path.of(rel).isAbsolute() || rel.startsWith("..") || rel.startsWith("/")) {
+                // v0.8.12：检查任意路径段是否为 ..（此前只挡开头的 ..，group/../liba 会写入永远匹配不到范围的清单条目）
+                boolean dotDot = false;
+                for (String seg : rel.split("/")) {
+                    if ("..".equals(seg)) {
+                        dotDot = true;
+                        break;
+                    }
+                }
+                if (Path.of(rel).isAbsolute() || dotDot || rel.startsWith("/")) {
                     throw new IllegalArgumentException("workspace add 需要相对 workspace 根的仓库路径（不支持绝对路径或 ..）: " + arg1);
                 }
                 if (rel.isEmpty() || ".".equals(rel)) {

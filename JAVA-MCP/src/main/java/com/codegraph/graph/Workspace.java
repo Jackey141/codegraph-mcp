@@ -439,15 +439,16 @@ public final class Workspace {
 
     /** 移除仓库（按 name 或 path 匹配）。 */
     public static Manifest withoutRepo(Manifest base, String nameOrPath) {
+        // v0.8.14：与 withRepo/withExclude/withoutExclude 一致，容忍 base 为 null（此前直接 NPE）
         List<Repo> repos = new ArrayList<>();
         String key = normPath(nameOrPath);
-        for (Repo r : base.repos()) {
+        for (Repo r : base == null ? List.<Repo>of() : base.repos()) {
             if (r.name().equals(nameOrPath) || normPath(r.path()).equals(key)) {
                 continue;
             }
             repos.add(r);
         }
-        return new Manifest(List.copyOf(repos), base.excludes());
+        return new Manifest(List.copyOf(repos), base == null ? List.of() : base.excludes());
     }
 
     /** 追加排除模式（去重）。 */
