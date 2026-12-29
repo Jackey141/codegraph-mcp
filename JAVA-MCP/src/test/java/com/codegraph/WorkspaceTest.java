@@ -474,4 +474,13 @@ class WorkspaceTest {
                 () -> runMain("workspace", "status", ws.toString(), "--depth", "9"));
         assertTrue(bad.getMessage().contains("--depth"), bad.getMessage());
     }
+
+    @Test
+    void wildcardExclusionMatchesRootLevelFiles() {
+        // 回归（v0.8.17）：Java glob 的 **/X 要求 ** 后必须有 /，根目录下的 X 匹配不到
+        assertTrue(Workspace.isExcluded("Util.java", List.of("**/Util.java")));
+        assertTrue(Workspace.isExcluded("demo/Util.java", List.of("**/Util.java")));
+        assertTrue(Workspace.isExcluded("Util.java", List.of("**/*.java")));
+        assertFalse(Workspace.isExcluded("Util.java", List.of("**/Other.java")));
+    }
 }

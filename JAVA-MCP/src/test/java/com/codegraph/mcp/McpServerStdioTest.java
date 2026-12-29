@@ -154,6 +154,8 @@ class McpServerStdioTest {
             assertTrue(String.valueOf(callersTool.inputSchema()).contains("maxTokens"), String.valueOf(callersTool.inputSchema()));
             assertTrue(String.valueOf(callersTool.inputSchema()).contains("compact"), String.valueOf(callersTool.inputSchema()));
             assertTrue(String.valueOf(callersTool.inputSchema()).contains("includeImplementations"), String.valueOf(callersTool.inputSchema()));
+            var changeTool = client.listTools().tools().stream().filter(t -> t.name().equals("change-context")).findFirst().orElseThrow();
+            assertTrue(String.valueOf(changeTool.inputSchema()).contains("head"), String.valueOf(changeTool.inputSchema()));
 
             // tools/call: explore detail=brief（即使 includeSource=true 也不返回源码）
             CallToolResult brief = client.callTool(new CallToolRequest("explore", Map.of("query", "placeOrder", "limit", 3, "detail", "brief")));
@@ -182,7 +184,7 @@ class McpServerStdioTest {
 
             // tools/call: change-context（P0-4，files 模式）
             CallToolResult change = client.callTool(new CallToolRequest("change-context",
-                    Map.of("files", List.of("src/main/java/com/acme/shop/service/PricingCalculator.java"))));
+                    Map.of("files", List.of("src/main/java/com/acme/shop/service/PricingCalculator.java"), "head", "HEAD")));
             assertEquals(Boolean.FALSE, change.isError(), "stderr=" + stderr);
             String changeText = ((TextContent) change.content().get(0)).text();
             assertTrue(changeText.contains("PricingCalculator#calculate"), changeText);

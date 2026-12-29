@@ -120,6 +120,15 @@ class McpHttpEndpointTest {
         List<?> tools = (List<?>) map(parse(list.body()).get("result")).get("tools");
         List<String> names = tools.stream().map(t -> String.valueOf(map(t).get("name"))).sorted().toList();
         assertEquals(List.of("affected-tests", "callers", "change-context", "explore", "impact", "index-status", "overview", "sync"), names);
+        // 回归（v0.8.17）：change-context schema 缺 head（与 CLI --head / handler 读取不一致）
+        boolean hasHead = false;
+        for (Object t : tools) {
+            Map<String, Object> tm = map(t);
+            if ("change-context".equals(tm.get("name")) && String.valueOf(tm.get("inputSchema")).contains("head={")) {
+                hasHead = true;
+            }
+        }
+        assertTrue(hasHead, "change-context schema 应包含 head: " + tools);
 
         // tools/call explore
         HttpResponse<String> call = post("{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{\"name\":\"explore\",\"arguments\":{\"query\":\"placeOrder\",\"maxTokens\":2000}}}", sessionId, TOKEN);

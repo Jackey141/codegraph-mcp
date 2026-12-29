@@ -142,6 +142,22 @@ class CliCoverageTest {
         assertTrue(ex.getMessage().contains("--mode auto|symbol|flow|area|fts|docs"), ex.getMessage());
     }
 
+    @Test
+    void servePortFromEnvValidatesIntegersAndRange() {
+        // 回归（v0.8.17）：PORT 环境变量曾直接 Integer.parseInt，非数字/越界抛英文异常而非中文参数错误
+        assertEquals(7860, Main.servePortFromEnv(null));
+        assertEquals(7860, Main.servePortFromEnv("  "));
+        assertEquals(8080, Main.servePortFromEnv(" 8080 "));
+        IllegalArgumentException notInt = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Main.servePortFromEnv("abc"));
+        assertTrue(notInt.getMessage().contains("PORT"), notInt.getMessage());
+        IllegalArgumentException outOfRange = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Main.servePortFromEnv("99999"));
+        assertTrue(outOfRange.getMessage().contains("PORT") && outOfRange.getMessage().contains("1..65535"), outOfRange.getMessage());
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Main.servePortFromEnv("0"));
+    }
+
     private static Map<String, Object> runJson(String... args) throws Exception {
         PrintStream oldOut = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

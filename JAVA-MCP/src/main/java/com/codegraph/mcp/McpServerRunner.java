@@ -44,7 +44,7 @@ public final class McpServerRunner {
 
     private static final Logger log = LoggerFactory.getLogger(McpServerRunner.class);
 
-    static final String VERSION = "0.8.16";
+    static final String VERSION = "0.8.17";
     private static final String SKILL_URI = "codegraph://skill";
     private static final String SKILL_CLASSPATH = "/skill/codegraph-skill.md";
     private static final int DEFAULT_MAX_TOKENS = 4000;
@@ -258,6 +258,7 @@ public final class McpServerRunner {
                 "type", "object",
                 "properties", Json.obj(
                         "base", Json.obj("type", "string", "description", "git 基准 ref；缺省对比工作区与 HEAD"),
+                        "head", Json.obj("type", "string", "description", "git 目标 ref；默认 HEAD，仅 base 非空时生效"),
                         "files", Json.obj("type", "array", "items", Json.obj("type", "string"),
                                 "description", "改动文件（相对仓库根；给出时忽略 git diff）"),
                         "format", Json.obj("type", "string", "enum", List.of("json", "markdown"), "default", "json",

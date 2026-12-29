@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.16";
+    private static final String VERSION = "0.8.17";
 
     private Main() {
     }
@@ -237,8 +237,8 @@ public final class Main {
         if (a.option("port").isPresent()) {
             port = a.intOption("port", 7860);
         } else {
-            String envPort = System.getenv("PORT");
-            port = envPort != null && !envPort.isBlank() ? Integer.parseInt(envPort.trim()) : 7860;
+            // v0.8.17：PORT 环境变量与 --port 同口径校验（此前非数字/越界直接抛 NumberFormatException/英文端口错误）
+            port = servePortFromEnv(System.getenv("PORT"));
         }
         String host = a.option("host").orElse(System.getenv().getOrDefault("HOST", "0.0.0.0"));
         Path web = a.option("web").map(p -> Paths.get(p).toAbsolutePath().normalize())
@@ -253,6 +253,14 @@ public final class Main {
         String cors = a.option("cors").orElse(System.getenv().getOrDefault("CODEGRAPH_CORS_ORIGIN", "*"));
         new HttpServerRunner(db, web, host, port, cors).runBlocking();
         return 0;
+    }
+
+    /** serve 未传 --port 时解析 PORT 环境变量（1..65535；非法值给中文参数错误）。 */
+    static int servePortFromEnv(String envPort) {
+        if (envPort == null || envPort.isBlank()) {
+            return 7860;
+        }
+        return CommandSpec.checkedInt("PORT", envPort, 7860, 1, 65535);
     }
 
     private static int mcp(Args a) throws Exception {

@@ -232,20 +232,32 @@ public final class Workspace {
             if (pat.isEmpty()) {
                 continue;
             }
-            String base = pat.endsWith("/**") ? pat.substring(0, pat.length() - 3) : pat;
-            if (rel.equals(base) || rel.startsWith(base + "/")) {
+            if (matchPattern(rel, relP, pat)) {
                 return true;
             }
-            try {
-                String g = pat.endsWith("/**") || !pat.contains("*") ? pat + "/**" : pat;
-                if (FileSystems.getDefault().getPathMatcher("glob:" + g).matches(relP)) {
-                    return true;
-                }
-            } catch (RuntimeException ignored) {
-                // 非法 glob：忽略该模式
+            // v0.8.17：Java glob 的 **/X 要求 ** 后必须有 /，匹配不到根目录下的 X；补一次去掉前导 **/ 的匹配
+            if (pat.startsWith("**/") && matchPattern(rel, relP, pat.substring(3))) {
+                return true;
             }
         }
         return false;
+    }
+
+    private static boolean matchPattern(String rel, Path relP, String pat) {
+        if (pat.isEmpty()) {
+            return false;
+        }
+        String base = pat.endsWith("/**") ? pat.substring(0, pat.length() - 3) : pat;
+        if (rel.equals(base) || rel.startsWith(base + "/")) {
+            return true;
+        }
+        try {
+            String g = pat.endsWith("/**") || !pat.contains("*") ? pat + "/**" : pat;
+            return FileSystems.getDefault().getPathMatcher("glob:" + g).matches(relP);
+        } catch (RuntimeException ignored) {
+            // 非法 glob：忽略该模式
+            return false;
+        }
     }
 
     /** 相对路径是否落在清单内某个仓库下（repos 为空视为不限制范围）。 */
