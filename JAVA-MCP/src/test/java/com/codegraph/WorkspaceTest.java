@@ -483,4 +483,23 @@ class WorkspaceTest {
         assertTrue(Workspace.isExcluded("Util.java", List.of("**/*.java")));
         assertFalse(Workspace.isExcluded("Util.java", List.of("**/Other.java")));
     }
+
+    @Test
+    void explicitDepthOverridesDeepFlag() {
+        // 回归（v0.8.18）：--deep 此前无条件覆盖显式 --depth N（如 --depth 5 --deep 被静默降为 3）
+        assertEquals(5, Main.workspaceDepth(
+                com.codegraph.cli.Args.parse(new String[]{"workspace", "init", "--depth", "5", "--deep"}, 1), 1));
+        assertEquals(3, Main.workspaceDepth(
+                com.codegraph.cli.Args.parse(new String[]{"workspace", "init", "--deep"}, 1), 1));
+        assertEquals(1, Main.workspaceDepth(
+                com.codegraph.cli.Args.parse(new String[]{"workspace", "init"}, 1), 1));
+        assertEquals(1, Main.workspaceDepth(
+                com.codegraph.cli.Args.parse(new String[]{"workspace", "status", "--deep", "--depth", "1"}, 1), 2));
+        assertEquals(3, Main.workspaceDepth(
+                com.codegraph.cli.Args.parse(new String[]{"workspace", "status", "--deep"}, 1), 2));
+        Exception bad = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Main.workspaceDepth(
+                        com.codegraph.cli.Args.parse(new String[]{"workspace", "init", "--depth", "9", "--deep"}, 1), 1));
+        assertTrue(bad.getMessage().contains("--depth"), bad.getMessage());
+    }
 }

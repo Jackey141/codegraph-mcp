@@ -20,6 +20,7 @@ import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -303,6 +304,17 @@ public final class McpHttpEndpoint {
                 if (tool == null) {
                     return error(id, -32602, "Unknown tool: " + name + "（可用: " + toolNames() + "）");
                 }
+                // v0.8.18：stdio 由 MCP SDK 按 inputSchema 校验（additionalProperties=false / required / enum / 范围），
+                // HTTP 端此前直接 dispatch，未知参数、越界数值、非法枚举被静默接受；此处补齐同口径校验
+                @SuppressWarnings("unchecked")
+                Map<String, Object> schema = tool.get("inputSchema") instanceof Map<?, ?> sm
+                        ? (Map<String, Object>) sm : Map.of();
+                String invalid = validateToolArguments(schema, args);
+                if (invalid != null) {
+                    return result(id, Json.obj(
+                            "content", List.of(Json.obj("type", "text", "text", Json.pretty(Json.obj("error", invalid)))),
+                            "isError", true));
+                }
                 try {
                     Map<String, Object> payload = dispatchTool(name, args);
                     return result(id, Json.obj(
@@ -336,6 +348,99 @@ public final class McpHttpEndpoint {
             default:
                 return error(id, -32601, "Method not found: " + method);
         }
+    }
+
+    /** v0.8.18：HTTP tools/call 按工具 inputSchema 校验参数（与 stdio SDK 校验口径对齐）。 */
+    @SuppressWarnings("unchecked")
+    private static String validateToolArguments(Map<String, Object> schema, Map<String, Object> args) {
+        if (!Boolean.FALSE.equals(schema.get("additionalProperties"))) {
+            return null;
+        }
+        Map<String, Object> props = schema.get("properties") instanceof Map<?, ?> pm
+                ? (Map<String, Object>) pm : Map.of();
+        if (schema.get("required") instanceof List<?> rl) {
+            for (Object o : rl) {
+                String k = String.valueOf(o);
+                Object v = args.get(k);
+                if (v == null || (v instanceof String s && s.isBlank())) {
+                    return "缺少必需参数: " + k;
+                }
+            }
+        }
+        for (Map.Entry<String, Object> entry : args.entrySet()) {
+            String k = entry.getKey();
+            Object v = entry.getValue();
+            if (!props.containsKey(k)) {
+                return "未知参数: " + k + "（可用参数: " + props.keySet() + "）";
+            }
+            if (v == null) {
+                continue;
+            }
+            Map<String, Object> ps = props.get(k) instanceof Map<?, ?> pm
+                    ? (Map<String, Object>) pm : Map.of();
+            String err = validateArgValue(k, v, ps);
+            if (err != null) {
+                return err;
+            }
+        }
+        return null;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String validateArgValue(String k, Object v, Map<String, Object> ps) {
+        if (ps.get("enum") instanceof List<?> en && !en.isEmpty()) {
+            String sv = String.valueOf(v);
+            for (Object e : en) {
+                if (sv.equals(String.valueOf(e))) {
+                    return null;
+                }
+            }
+            return "参数 " + k + " 仅接受 " + en + "，实际为: " + v;
+        }
+        String type = String.valueOf(ps.getOrDefault("type", ""));
+        switch (type) {
+            case "integer" -> {
+                int iv;
+                try {
+                    iv = new ToolArgs(Map.of(k, v)).intValue(k, 0);
+                } catch (IllegalArgumentException e) {
+                    return e.getMessage();
+                }
+                if (ps.get("minimum") instanceof Number min && iv < min.intValue()) {
+                    return "参数 " + k + " 不能小于 " + min.intValue() + "，实际为: " + v;
+                }
+                if (ps.get("maximum") instanceof Number max && iv > max.intValue()) {
+                    return "参数 " + k + " 不能大于 " + max.intValue() + "，实际为: " + v;
+                }
+            }
+            case "boolean" -> {
+                try {
+                    new ToolArgs(Map.of(k, v)).boolValue(k, false);
+                } catch (IllegalArgumentException e) {
+                    return e.getMessage();
+                }
+            }
+            case "string" -> {
+                if (v instanceof Map<?, ?> || v instanceof Collection<?> || v instanceof Boolean || v instanceof Number) {
+                    return "参数 " + k + " 需要是字符串，实际为: " + v;
+                }
+            }
+            case "array" -> {
+                if (v instanceof Collection<?> c) {
+                    for (Object o : c) {
+                        if (o instanceof Map<?, ?> || o instanceof Collection<?>) {
+                            return "参数 " + k + " 需要是字符串数组，实际为: " + v;
+                        }
+                    }
+                } else if (!(v instanceof String)) {
+                    return "参数 " + k + " 需要是数组，实际为: " + v;
+                }
+            }
+            default -> {
+                // 其它类型按 handler 自身容错处理
+            }
+        }
+        return null;
     }
 
     private void handleDelete(HttpExchange ex) throws IOException {

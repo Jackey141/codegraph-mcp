@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.17";
+    private static final String VERSION = "0.8.18";
 
     private Main() {
     }
@@ -872,11 +872,8 @@ public final class Main {
         switch (sub) {
             case "init" -> {
                 Path root = workspaceDir(arg1);
-                // v0.7.4：--deep 等价 --depth 3；默认 1（仅直接子目录，保持既有行为）
-                int depth = a.flag("deep") ? 3 : a.intOption("depth", 1);
-                if (depth < 1 || depth > 5) {
-                    throw new IllegalArgumentException("--depth 需要 1..5（1=仅直接子目录，--deep 等价 3），当前: " + depth);
-                }
+                // v0.8.18：显式 --depth 优先于 --deep（此前 --deep 无条件覆盖 --depth N）
+                int depth = workspaceDepth(a, 1);
                 List<Workspace.Repo> repos = Workspace.discover(root, depth);
                 if (repos.isEmpty()) {
                     throw new IllegalArgumentException("未在 " + root + " 下发现 Java 子仓库（需要 pom.xml / build.gradle / src/main/java 或浅层 .java 文件）；"
@@ -931,10 +928,7 @@ public final class Main {
                     out.put("hint", "尚未建立图谱：执行 codegraph index " + root + " --full");
                 }
                 // v0.8.3：检测未列入清单的 Java 仓库；默认最多 2 层，--deep 等价 3、--depth 1..5 可加深
-                int scanDepth = a.flag("deep") ? 3 : a.intOption("depth", 2);
-                if (scanDepth < 1 || scanDepth > 5) {
-                    throw new IllegalArgumentException("--depth 需要 1..5（默认 2；--deep 等价 3），当前: " + scanDepth);
-                }
+                int scanDepth = workspaceDepth(a, 2);
                 List<Object> unlisted = new ArrayList<>();
                 Set<String> listed = new LinkedHashSet<>();
                 if (m != null) {
@@ -1057,6 +1051,16 @@ public final class Main {
             default -> throw new IllegalArgumentException(
                     "用法: codegraph workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] [--deep] [--depth 1..5] | add <repo-path> [dir] [--force] | remove <name|path> [dir] | exclude <pattern> [dir] | unexclude <pattern> [dir]");
         }
+    }
+
+    /** v0.8.18：workspace 扫描深度——显式 --depth 优先于 --deep；--deep 仅在未指定 --depth 时等价 3。 */
+    static int workspaceDepth(Args a, int def) {
+        int v = a.option("depth").isPresent() ? a.intOption("depth", def) : (a.flag("deep") ? 3 : def);
+        if (v < 1 || v > 5) {
+            throw new IllegalArgumentException("--depth 需要 1..5（" + (def == 1 ? "1=仅直接子目录，" : "默认 " + def + "，")
+                    + "--deep 等价 3），当前: " + v);
+        }
+        return v;
     }
 
     private static Path workspaceDir(String arg) {

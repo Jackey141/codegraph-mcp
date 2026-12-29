@@ -44,4 +44,20 @@ class ToolArgsTest {
         assertThrows(IllegalArgumentException.class, () -> a.intValue("frac", 1));
         assertThrows(IllegalArgumentException.class, () -> a.intValue("bad", 1));
     }
+
+    @Test
+    void numberIntValueRejectsFractionalAndOverflow() {
+        // 回归（v0.8.18）：Number 此前直接 intValue() 会把 8.5 截断为 8、把越界 long 环绕
+        ToolArgs a = new ToolArgs(Map.of(
+                "fracDouble", 8.5d, "fracFloat", 8.5f,
+                "wholeDouble", 8.0d, "nan", Double.NaN, "inf", Double.POSITIVE_INFINITY,
+                "overflowLong", 2147483648L, "overflowDouble", 2.147483648e9d, "okLong", 42L));
+        assertEquals(8, a.intValue("wholeDouble", 1));
+        assertEquals(42, a.intValue("okLong", 1));
+        for (String k : new String[]{"fracDouble", "fracFloat", "nan", "inf", "overflowLong", "overflowDouble"}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> a.intValue(k, 1), k + " 应被拒绝");
+            assertTrue(e.getMessage().contains("需要是整数"), e.getMessage());
+        }
+    }
 }

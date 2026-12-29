@@ -168,6 +168,31 @@ class McpHttpEndpointTest {
         HttpResponse<String> ping = post("{\"jsonrpc\":\"2.0\",\"id\":18,\"method\":\"ping\"}", sessionId, TOKEN);
         assertTrue(parse(ping.body()).containsKey("result"));
 
+        // 回归（v0.8.18）：HTTP tools/call 此前不按 inputSchema 校验，未知参数/越界/小数/非法枚举被静默接受
+        String[][] invalidCalls = {
+                {"{\"query\":\"placeOrder\",\"bogus\":1}", "未知参数"},
+                {"{\"limit\":8}", "缺少必需参数"},
+                {"{\"query\":\"placeOrder\",\"limit\":999}", "不能大于"},
+                {"{\"query\":\"placeOrder\",\"limit\":8.5}", "需要是整数"},
+                {"{\"query\":\"placeOrder\",\"mode\":\"bogus\"}", "仅接受"},
+                {"{\"query\":\"placeOrder\",\"compact\":\"maybe\"}", "需要是布尔值"}
+        };
+        for (int i = 0; i < invalidCalls.length; i++) {
+            HttpResponse<String> bad = post("{\"jsonrpc\":\"2.0\",\"id\":" + (30 + i)
+                    + ",\"method\":\"tools/call\",\"params\":{\"name\":\"explore\",\"arguments\":"
+                    + invalidCalls[i][0] + "}}", sessionId, TOKEN);
+            assertEquals(200, bad.statusCode(), bad.body());
+            Map<String, Object> br = map(parse(bad.body()).get("result"));
+            assertEquals(Boolean.TRUE, br.get("isError"), "应触发 schema 校验错误: " + invalidCalls[i][0] + " -> " + bad.body());
+            assertTrue(String.valueOf(map(((List<?>) br.get("content")).get(0)).get("text"))
+                    .contains(invalidCalls[i][1]), bad.body());
+        }
+        // v0.8.15 容错仍保留：整数值字符串浮点与布尔字面量
+        HttpResponse<String> coerced = post("{\"jsonrpc\":\"2.0\",\"id\":40,\"method\":\"tools/call\","
+                + "\"params\":{\"name\":\"explore\",\"arguments\":{\"query\":\"placeOrder\",\"limit\":\"3.0\",\"compact\":\"yes\"}}}",
+                sessionId, TOKEN);
+        assertEquals(Boolean.FALSE, map(parse(coerced.body()).get("result")).get("isError"), coerced.body());
+
         // DELETE 结束会话后，再用同一会话应 404
         HttpRequest del = HttpRequest.newBuilder(URI.create(base)).header("Authorization", "Bearer " + TOKEN)
                 .header("Mcp-Session-Id", sessionId).DELETE().build();

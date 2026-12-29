@@ -66,14 +66,13 @@ final class ToolArgs {
         if (v == null) {
             return def;
         }
-        if (v instanceof Number n) {
-            return n.intValue();
-        }
+        // v0.8.18：Number 与字符串统一按「整数或整数值浮点」口径解析。
+        // 此前 Number 直接 intValue() 会把 8.5 静默截断为 8、把 2147483648L 环绕为负数，
+        // 而字符串 "8.5" 会报错（v0.8.15 容错只覆盖了字符串）。
         String s = String.valueOf(v).trim();
         try {
             return Integer.parseInt(s);
         } catch (NumberFormatException e) {
-            // v0.8.15：模型可能把整数传成字符串浮点（"8.0"），此前直接报错
             try {
                 double d = Double.parseDouble(s);
                 if (Double.isFinite(d) && d == Math.rint(d) && d >= Integer.MIN_VALUE && d <= Integer.MAX_VALUE) {
