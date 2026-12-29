@@ -1,6 +1,32 @@
 # Changelog
 
-本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错），v0.8.3 为检索与推断修复（Gradle 多模块 classpath 推断、长注释头源码根识别、中文 FTS/docs LIKE 兜底、`workspace status --deep/--depth`、`lib/` jar 总量上限），v0.8.4 为同步与 POM 解析修复（显式 classpath 跨自动同步保留、中文多词 LIKE 逐词 AND、pom 不截断且去 BOM、`explore` usage 补全），v0.8.5 为同步与检索修复续（显式 classpath 变化触发全量重建、FTS 空结果任意查询回退 LIKE 子串、Gradle map 写法依赖推断），v0.8.6 为增量重建与自检健壮性修复（SCIP 索引变化触发全量重建且 `--full` 沿用库中 SCIP 文件、LIKE 兜底片段大小写不敏感定位、`doctor` 对损坏 `repo_root` 元数据不再崩溃、用法提示补全），v0.8.7 为参数解析与元数据健壮性修复（`--html`/`--ci`/`--launcher`/`--http` 布尔旗标不再吞位置参数、`--include-implementations` 可选值不吞符号；损坏 `repo_root` 元数据时 `explore`/`change-context`/`/api/doctor` 不再崩溃），v0.8.8 为编号与删除文件修复（`memory add` ADR 编号按已有最大编号+1、`change-context` git 差异含删除文件），v0.8.9 为死代码可见性与报告字节数修复（死代码有效可见性按最外层类型可见性降级、`report --html` 的 `bytes` 按 UTF-8 字节数）。
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错），v0.8.3 为检索与推断修复（Gradle 多模块 classpath 推断、长注释头源码根识别、中文 FTS/docs LIKE 兜底、`workspace status --deep/--depth`、`lib/` jar 总量上限），v0.8.4 为同步与 POM 解析修复（显式 classpath 跨自动同步保留、中文多词 LIKE 逐词 AND、pom 不截断且去 BOM、`explore` usage 补全），v0.8.5 为同步与检索修复续（显式 classpath 变化触发全量重建、FTS 空结果任意查询回退 LIKE 子串、Gradle map 写法依赖推断），v0.8.6 为增量重建与自检健壮性修复（SCIP 索引变化触发全量重建且 `--full` 沿用库中 SCIP 文件、LIKE 兜底片段大小写不敏感定位、`doctor` 对损坏 `repo_root` 元数据不再崩溃、用法提示补全），v0.8.7 为参数解析与元数据健壮性修复（`--html`/`--ci`/`--launcher`/`--http` 布尔旗标不再吞位置参数、`--include-implementations` 可选值不吞符号；损坏 `repo_root` 元数据时 `explore`/`change-context`/`/api/doctor` 不再崩溃），v0.8.8 为编号与删除文件修复（`memory add` ADR 编号按已有最大编号+1、`change-context` git 差异含删除文件），v0.8.9 为死代码可见性与报告字节数修复（死代码有效可见性按最外层类型可见性降级、`report --html` 的 `bytes` 按 UTF-8 字节数），v0.8.10 为子进程超时与覆盖率会话修复（`Git.run` 与 `Installer` 版本探测先读输出再 waitFor 导致超时不生效，改为并发读流后按超时强制终止；`JaCoCoXml` 的 `<sessioninfo>` 此前被忽略导致 `Report.sessions` 恒空）。
+
+## [0.8.10] - 2026-12-29
+
+v0.8.10 = **子进程超时与覆盖率会话修复**：`Git.run` 与 `install` 的 java 版本探测此前先 `readAllBytes()` 再 `waitFor(timeout)`，读取阻塞导致超时形同虚设（git 等待凭据/锁、java 卡住时会永久挂起）；现改为独立读线程收集输出、主线程按超时等待并强制终止（同时避免大输出写满管道死锁）；`JaCoCoXml` 现在解析 `<sessioninfo id=...>` 填入 `Report.sessions`，`coverage import` / `test-impact publish` 输出新增 `sessions`。**172 项测试全绿**（新增 3 项：`GitTest` 2 + `InstallerTest` 1；13 项按环境跳过），Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **子进程超时失效**（`util/Git.java`、`install/Installer.java`）：原实现 `p.getInputStream().readAllBytes()` 在 `waitFor(timeout)` 之前，`readAllBytes` 阻塞到进程退出/关闭流，超时分支永远不会命中；若 git 卡在凭据/索引锁或 `java -version` 挂起，`change-context`、`Git.available()` 与 `install` 都会无限等待。现抽出 `Git.runCommand(cmd, dir, timeoutMs)`（`run` 委托）与 `Installer.isVersionAtLeast21(cmd, timeoutMs)`（`isJavaVersionAtLeast21` 委托）：读线程 `transferTo` 到缓冲区，主线程 `waitFor(timeout)` 失败即 `destroyForcibly` 并返回超时/`false`，成功后再 `join` 读线程取输出。
+- **JaCoCo `<sessioninfo>` 被忽略**（`coverage/JaCoCoXml.java`、`coverage/CoverageLoader.java`）：`Report.sessions` 字段此前声明但从未填充，解析结果恒为空；现读取根下 `<sessioninfo id=...>` 的非空 id，并在 `importFile` 摘要输出 `sessions`。
+
+### 测试
+- 新增 `GitTest`（2）：`collectsLargeOutputWithoutDeadlock`（20 万字节输出完整回收，验证并发读流）、`timeoutKillsHungProcessAndReturnsPromptly`（500ms 超时终止 30s 睡眠进程并返回「git 超时」）。
+- `InstallerTest` 13 → **14**：`versionProbeHonorsTimeoutOnHungCommand`（挂起命令 500ms 超时返回 false，真实 `java -version` 判 21+ 为 true）。
+- `JaCoCoCoverageTest` 断言增强：`Report.sessions()` 为 `["cli"]`、`coverage import` 摘要 `sessions` 为 `["cli"]`。
+- 新增测试辅助子进程 `util/TestProcess`（`sleep`/`flood`）；全量 **172 项，0 失败**（13 项按环境跳过）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.10。
+
+### 构建与发布校验
+- `mvn test`：**172 项，0 失败**（13 项按环境跳过）；`mvn -DskipTests package`：jar 40,570,151 B（md5 `bc5cd3154280b617845ef3e10593fa7a`）。
+- 发布 `dist/codegraph-mcp-0.8.10.zip` 与 `dist/codegraph-mcp-0.8.10-jre.zip`（sha256 见同目录 `.sha256` 与 `word/30`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致。
+- CLI 冒烟：`codegraph version` = 0.8.10；`explore 'AX' --mode fts` 命中 `demo.Pay#tax(double)`（candidateCount 1）；`doctor` 示例仓库 `ok=true`（`version: 0.8.10`，10 ok）。
+- `scripts/mcp_probe.py`：**PROBE OK**（server version 0.8.10，8 工具 + 技能资源 + 预算裁剪 + 参数校验 + 分发边/全景 + 覆盖率选测/shadow）。
+
+### 披露
+- `Git.run` 超时后返回 exitCode=-1、output 含「git 超时」，不包含被终止进程已输出的部分内容；被强制终止的子进程可能留下其自身派生的孙进程（Windows 上 `destroyForcibly` 只结束直接子进程）。
+- 版本探测超时上限仍为 5 秒（与之前常量一致），只影响 `install` 判断是否回退当前 JVM 路径；超时按「不可用」处理并回退，可能给出 `javaWarning`。
+- `sessions` 仅收集根下 `<sessioninfo>` 的非空 `id`，不解析 start/dump 时间戳；`coverage show`（库内摘要）不存会话信息。
+- 仍未修限制：`GET /mcp` 无 SSE；跨仓冲突类型按 FQN 引用时 canonical 优先；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 仍待 `ZHIPUAI_API_KEY`。
 
 ## [0.8.9] - 2026-12-29
 

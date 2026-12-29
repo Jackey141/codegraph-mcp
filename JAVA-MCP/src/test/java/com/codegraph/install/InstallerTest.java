@@ -364,6 +364,19 @@ class InstallerTest {
     }
 
     @Test
+    void versionProbeHonorsTimeoutOnHungCommand() {
+        String javaExe = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        List<String> hung = List.of(javaExe, "-cp",
+                Path.of("target", "test-classes").toAbsolutePath().toString(),
+                "com.codegraph.util.TestProcess", "sleep", "30000");
+        long t0 = System.nanoTime();
+        assertFalse(Installer.isVersionAtLeast21(hung, 500L));
+        long ms = (System.nanoTime() - t0) / 1_000_000L;
+        assertTrue(ms < 8000, "版本探测超时应及时返回，实际 " + ms + " ms");
+        assertTrue(Installer.isVersionAtLeast21(List.of(javaExe, "-version"), 15000L));
+    }
+
+    @Test
     void ciFlagWritesWorkflowTemplateAndDoesNotClobberExisting() throws Exception {
         Installer.Options o = options();
         o.ci = true;

@@ -3,6 +3,7 @@ package com.codegraph.install;
 import com.codegraph.util.Json;
 import com.codegraph.util.MiniJson;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -547,17 +548,39 @@ public final class Installer {
 
     /** 检测 PATH 中的 java 是否为 21+（只解析 ASCII 版本号，输出编码不影响）。 */
     static boolean isJavaVersionAtLeast21(String cmd) {
+        return isVersionAtLeast21(List.of(cmd, "-version"), 5000L);
+    }
+
+    /**
+     * 执行版本探测命令并判断是否 21+。
+     *
+     * <p>v0.8.10：输出由独立读线程收集、主线程 waitFor 超时——此前先 readAllBytes 再 waitFor，命令挂起时超时不生效。
+     */
+    static boolean isVersionAtLeast21(List<String> command, long timeoutMs) {
         Process p = null;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
         try {
-            p = new ProcessBuilder(cmd, "-version").redirectErrorStream(true).start();
-            String text = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
-            if (!p.waitFor(5, TimeUnit.SECONDS)) {
+            p = new ProcessBuilder(command).redirectErrorStream(true).start();
+            final Process proc = p;
+            Thread reader = new Thread(() -> {
+                try (InputStream in = proc.getInputStream()) {
+                    in.transferTo(buf);
+                } catch (IOException ignored) {
+                    // 进程被强制结束时流会关闭，忽略
+                }
+            }, "codegraph-java-version");
+            reader.setDaemon(true);
+            reader.start();
+            if (!p.waitFor(Math.max(1L, timeoutMs), TimeUnit.MILLISECONDS)) {
                 p.destroyForcibly();
+                p.waitFor(2, TimeUnit.SECONDS);
                 return false;
             }
+            reader.join(2000);
             if (p.exitValue() != 0) {
                 return false;
             }
+            String text = buf.toString(StandardCharsets.UTF_8);
             Matcher m = Pattern.compile("version \"(\\d+)(?:\\.(\\d+))?").matcher(text);
             if (m.find()) {
                 int major = Integer.parseInt(m.group(1));
@@ -566,6 +589,12 @@ public final class Installer {
                 }
                 return major >= 21;
             }
+            return false;
+        } catch (InterruptedException e) {
+            if (p != null) {
+                p.destroyForcibly();
+            }
+            Thread.currentThread().interrupt();
             return false;
         } catch (Exception ignored) {
             if (p != null) {

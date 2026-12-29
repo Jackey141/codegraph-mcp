@@ -123,6 +123,13 @@ public final class JaCoCoXml {
         }
         String reportName = root.getAttribute("name");
         List<String> sessions = new ArrayList<>();
+        // v0.8.10：<sessioninfo id=...> 此前被忽略导致 Report.sessions 永远为空
+        for (Element si : children(root, "sessioninfo")) {
+            String id = si.getAttribute("id");
+            if (id != null && !id.isBlank()) {
+                sessions.add(id.trim());
+            }
+        }
         List<MethodCoverage> methods = new ArrayList<>();
         int classes = 0;
         int lineCovered = 0;

@@ -71,7 +71,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.9";
+    private static final String VERSION = "0.8.10";
 
     private Main() {
     }

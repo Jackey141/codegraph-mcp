@@ -163,6 +163,7 @@ public final class CoverageLoader {
         out.put("aggregate", labelKey.isEmpty());
         out.put("label", rawLabel);
         out.put("labelKey", labelKey);
+        out.put("sessions", report.sessions());
         out.put("classes", report.classes());
         out.put("methods", report.methods());
         out.put("coveredMethods", report.coveredMethods());

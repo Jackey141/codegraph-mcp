@@ -58,6 +58,7 @@ class JaCoCoCoverageTest {
     void parsesJacocoXmlWithDoctypeAndCounters() {
         JaCoCoXml.Report r = JaCoCoXml.parse(AGGREGATE_XML);
         assertEquals("shop", r.name());
+        assertEquals(List.of("cli"), r.sessions(), "<sessioninfo id> 应被解析进 Report.sessions");
         assertEquals(9, r.classes(), "9 个类（含 1 个图谱外类）");
         assertEquals(19, r.methods());
         assertEquals(17, r.coveredMethods());
@@ -285,6 +286,7 @@ class JaCoCoCoverageTest {
 
             Map<String, Object> agg = CoverageLoader.importFile(s, AGGREGATE_XML, "", false);
             assertEquals(Boolean.TRUE, agg.get("aggregate"));
+            assertEquals(List.of("cli"), agg.get("sessions"), "导入摘要应披露会话 id");
             assertEquals(18, ((Number) agg.get("matched")).intValue());
             assertEquals(1, ((Number) agg.get("unmatched")).intValue());
             assertEquals(18, ((Number) agg.get("storedRows")).intValue());

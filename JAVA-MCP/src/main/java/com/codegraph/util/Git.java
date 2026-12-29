@@ -1,6 +1,8 @@
 package com.codegraph.util;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -21,29 +23,58 @@ public final class Git {
     }
 
     public static Result run(Path dir, long timeoutMs, String... args) {
+        List<String> cmd = new ArrayList<>();
+        cmd.add("git");
+        for (String a : args) {
+            cmd.add(a);
+        }
+        return runCommand(cmd, dir, timeoutMs);
+    }
+
+    /**
+     * 执行任意命令并等待至多 timeoutMs。
+     *
+     * <p>v0.8.10：输出由独立读线程收集，主线程先 waitFor 超时再回收输出——此前先 readAllBytes 再 waitFor，
+     * 进程挂起（如 git 等待凭据/锁）时读取永远阻塞，超时形同虚设；读线程同时避免大输出写满管道导致死锁。
+     */
+    static Result runCommand(List<String> cmd, Path dir, long timeoutMs) {
+        Process p = null;
+        ByteArrayOutputStream buf = new ByteArrayOutputStream();
         try {
-            List<String> cmd = new ArrayList<>();
-            cmd.add("git");
-            for (String a : args) {
-                cmd.add(a);
-            }
             ProcessBuilder pb = new ProcessBuilder(cmd);
             if (dir != null) {
                 pb.directory(dir.toFile());
             }
             pb.redirectErrorStream(true);
-            Process p = pb.start();
-            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-            if (!p.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+            p = pb.start();
+            final Process proc = p;
+            Thread reader = new Thread(() -> drain(proc, buf), "codegraph-git-reader");
+            reader.setDaemon(true);
+            reader.start();
+            boolean finished = p.waitFor(Math.max(1L, timeoutMs), TimeUnit.MILLISECONDS);
+            if (!finished) {
                 p.destroyForcibly();
+                p.waitFor(2, TimeUnit.SECONDS);
                 return new Result(-1, "git 超时");
             }
-            return new Result(p.exitValue(), out);
+            reader.join(2000);
+            return new Result(p.exitValue(), buf.toString(StandardCharsets.UTF_8).trim());
         } catch (IOException e) {
             return new Result(-1, "无法执行 git: " + e.getMessage());
         } catch (InterruptedException e) {
+            if (p != null) {
+                p.destroyForcibly();
+            }
             Thread.currentThread().interrupt();
             return new Result(-1, "git 被中断");
+        }
+    }
+
+    private static void drain(Process proc, ByteArrayOutputStream buf) {
+        try (InputStream in = proc.getInputStream()) {
+            in.transferTo(buf);
+        } catch (IOException ignored) {
+            // 进程被强制结束时流会关闭，忽略
         }
     }
 
