@@ -71,7 +71,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.7";
+    private static final String VERSION = "0.8.9";
 
     private Main() {
     }
@@ -620,8 +620,9 @@ public final class Main {
                 if (out.getParent() != null) {
                     Files.createDirectories(out.getParent());
                 }
-                Files.writeString(out, html);
-                CliSupport.printJson(Json.obj("file", out.toString().replace('\\', '/'), "bytes", html.length(),
+                byte[] htmlBytes = html.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                Files.write(out, htmlBytes);
+                CliSupport.printJson(Json.obj("file", out.toString().replace('\\', '/'), "bytes", htmlBytes.length,
                         "nodes", graph.get("nodeCount"), "edges", graph.get("edgeCount"),
                         "totalTypes", graph.get("totalTypes"), "truncated", graph.get("truncated"),
                         "ok", res.get("ok"), "checks", res.get("checks")));
@@ -709,11 +710,19 @@ public final class Main {
                 if (slug.isBlank()) {
                     slug = "adr";
                 }
-                int n = 1;
+                // v0.8.8：按已有最大编号 +1 生成，避免删除中间 ADR 后按文件数计数导致编号冲突
+                int maxId = 0;
                 try (java.util.stream.Stream<Path> list = Files.list(adrDir)) {
-                    n = (int) list.filter(x -> x.getFileName().toString().endsWith(".md")).count() + 1;
+                    for (Path x : list.filter(p -> p.getFileName().toString().endsWith(".md")).toList()) {
+                        String name = x.getFileName().toString();
+                        int dash = name.indexOf('-');
+                        String prefix = dash > 0 ? name.substring(0, dash) : "";
+                        if (prefix.length() == 4 && prefix.chars().allMatch(Character::isDigit)) {
+                            maxId = Math.max(maxId, Integer.parseInt(prefix));
+                        }
+                    }
                 }
-                String id = String.format("%04d", n);
+                String id = String.format("%04d", maxId + 1);
                 Path file = adrDir.resolve(id + "-" + slug + ".md");
                 String symbols = a.stringOption("symbols", "").trim();
                 String md = "---\ntitle: " + title.replace("\n", " ") + "\ndate: " + java.time.LocalDate.now() + "\n"

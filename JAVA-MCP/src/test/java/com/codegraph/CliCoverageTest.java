@@ -8,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.Charset;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -91,6 +92,19 @@ class CliCoverageTest {
         IllegalArgumentException ex = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> Main.run(new String[]{"coverage", "import", tmp.resolve("nope.xml").toString(), "--db", dbArg}));
         assertTrue(ex.getMessage().contains("不存在"), ex.getMessage());
+    }
+
+    @Test
+    void reportHtmlBytesMatchUtf8FileSize(@TempDir Path tmp) throws Exception {
+        // 回归（v0.8.9）：report --html 的 bytes 曾用 html.length()（字符数），中文页面明显小于实际 UTF-8 字节数
+        Path db = tmp.resolve("graph.db");
+        new ProjectIndexer().index(FIXTURE, db, false);
+        Path out = tmp.resolve("report.html");
+        Map<String, Object> res = runJson("report", "--db", db.toString(), "--html", "--out", out.toString());
+        assertTrue(Files.isRegularFile(out), "应生成 HTML 报告: " + out);
+        long actual = Files.size(out);
+        assertEquals(actual, ((Number) res.get("bytes")).longValue(), "bytes 应等于文件 UTF-8 字节数: " + res);
+        assertTrue(actual > 0);
     }
 
     @Test

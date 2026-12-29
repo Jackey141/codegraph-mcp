@@ -241,6 +241,20 @@ class ChangeContextServiceTest {
                 "应说明评分口径: " + syms);
     }
 
+    @Test
+    void gitWorkingTreeReportsDeletedJavaFile() throws Exception {
+        // 回归（v0.8.8）：--diff-filter 曾为 ACMR 排除删除文件，删除的 .java 在 change-context 中完全不可见
+        Path target = repo.resolve("src/main/java/com/acme/shop/util/Ids.java");
+        Files.delete(target);
+        Map<String, Object> r = ccs.changeContext("", "", null, 0, false, false);
+        List<Map<String, Object>> changedFiles = list(r.get("changedFiles"));
+        assertTrue(changedFiles.stream().anyMatch(cf -> "src/main/java/com/acme/shop/util/Ids.java".equals(cf.get("file"))),
+                "删除的 .java 文件应出现在 changedFiles: " + changedFiles);
+        List<Map<String, Object>> changedSymbols = list(r.get("changedSymbols"));
+        assertTrue(changedSymbols.stream().anyMatch(s -> String.valueOf(s.get("key")).contains("com.acme.shop.util.Ids")),
+                "未重新索引时被删文件的旧符号应作为整文件变更提示: " + changedSymbols);
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static void assertArrayEquals(int[] expected, int[] actual) {

@@ -297,12 +297,13 @@ public final class AnalysisService {
                     continue;
                 }
                 deadTypes++;
-                if ("public".equals(visibility(s)) && !includePublic) {
+                String typeVis = effectiveVisibility(s, byKey);
+                if ("public".equals(typeVis) && !includePublic) {
                     publicDead++;
                     continue;
                 }
-                candidates.add(candidate(s, visibility(s), "类/接口未被任何内部符号引用、继承或实例化"));
-                if ("public".equals(visibility(s))) {
+                candidates.add(candidate(s, typeVis, "类/接口未被任何内部符号引用、继承或实例化"));
+                if ("public".equals(typeVis)) {
                     publicDead++;
                 } else {
                     nonPublicDead++;
@@ -331,7 +332,7 @@ public final class AnalysisService {
                     continue;
                 }
             }
-            String vis = visibility(s);
+            String vis = effectiveVisibility(s, byKey);
             if ("public".equals(vis)) {
                 publicDead++;
                 if (!includePublic) {
@@ -356,6 +357,26 @@ public final class AnalysisService {
         out.put("note", "静态启发式：反射、动态代理、框架回调、外部模块调用的 public 方法可能被误报；"
                 + "public 候选默认不计入 candidates（加 --include-public 查看）。");
         return out;
+    }
+
+    /**
+     * v0.8.9：有效可见性——public 成员/嵌套类型若所属（外层）类型不是 public，则按最外层非 public 类型的可见性降级；
+     * 例如包级私有类里的 public 方法不能被外部包调用，默认死代码统计不应按 public 豁免。
+     */
+    private static String effectiveVisibility(Symbol s, Map<String, Symbol> byKey) {
+        String vis = visibility(s);
+        if (!"public".equals(vis)) {
+            return vis;
+        }
+        Symbol owner = s.parentKey() == null ? null : byKey.get(s.parentKey());
+        while (owner != null) {
+            String ov = visibility(owner);
+            if (!"public".equals(ov)) {
+                return ov;
+            }
+            owner = owner.parentKey() == null ? null : byKey.get(owner.parentKey());
+        }
+        return vis;
     }
 
     /** 私有构造器且所属类除构造器外全部成员为 static（无非静态字段/方法）→ 工具类构造器。 */

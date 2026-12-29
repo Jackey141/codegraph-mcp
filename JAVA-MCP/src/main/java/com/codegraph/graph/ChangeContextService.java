@@ -114,9 +114,10 @@ public final class ChangeContextService {
             mode = baseRef.isEmpty() ? "git-working-tree" : "git-diff-base";
             out.put("base", baseRef.isEmpty() ? "HEAD" : baseRef);
             out.put("head", baseRef.isEmpty() ? "working-tree" : headRef);
+            // v0.8.8：含 D（删除）——此前 ACMR 把删除的 .java 排除在变更之外，deleted 标记成为死代码
             Git.Result r = baseRef.isEmpty()
-                    ? Git.run(repo, 8000, "-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=ACMR", "HEAD")
-                    : Git.run(repo, 8000, "-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=ACMR", baseRef + "..." + headRef);
+                    ? Git.run(repo, 8000, "-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=ACMRD", "HEAD")
+                    : Git.run(repo, 8000, "-c", "core.quotepath=false", "diff", "--name-only", "--diff-filter=ACMRD", baseRef + "..." + headRef);
             if (!r.ok()) {
                 out.put("error", "git diff 失败: " + firstLine(r.output()));
                 out.put("hint", "确认仓库是 git 仓库且 ref 有效；或改用 --files a,b 手动指定改动文件。");

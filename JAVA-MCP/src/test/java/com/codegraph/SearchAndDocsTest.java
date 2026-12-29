@@ -260,6 +260,26 @@ class SearchAndDocsTest {
         }
     }
 
+    @Test
+    void memoryAdrIdsDoNotCollideAfterDeletion() throws Exception {
+        // 回归（v0.8.8）：ADR 编号曾按现有 .md 数量+1 生成，删除中间文件后新 ADR 会与已有编号冲突
+        Path repo = writeDemoRepo();
+        Path dbFile = index(repo);
+        runMain("memory", "add", "First decision", "--content", "first body", "--repo", repo.toString(), "--db", dbFile.toString());
+        runMain("memory", "add", "Second decision", "--content", "second body", "--repo", repo.toString(), "--db", dbFile.toString());
+        runMain("memory", "add", "Third decision", "--content", "third body", "--repo", repo.toString(), "--db", dbFile.toString());
+        Path adrDir = repo.resolve(".codegraph/adr");
+        Files.delete(adrDir.resolve("0001-first-decision.md"));
+        String out = runMain("memory", "add", "Fourth decision", "--content", "fourth body", "--repo", repo.toString(), "--db", dbFile.toString());
+        assertTrue(out.contains("\"id\": \"0004\""), "删除 0001 后新 ADR 应继续编号 0004: " + out);
+        try (var s = Files.list(adrDir)) {
+            long ids = s.filter(p -> p.getFileName().toString().startsWith("0004-")).count();
+            assertEquals(1, ids, "不应出现重复编号 0004");
+        }
+        String show = runMain("memory", "show", "0004", "--repo", repo.toString(), "--db", dbFile.toString());
+        assertTrue(show.contains("fourth body"), show);
+    }
+
     private static String runMain(String... args) throws Exception {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

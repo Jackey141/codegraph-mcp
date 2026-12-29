@@ -102,8 +102,10 @@
 - **v0.8.5 同步与检索修复续**：显式 `--classpath` 变化（新增/替换/清空）在增量 `index` 时触发一次全量重建（比较元数据 `classpath`），未变文件不再保留旧解析边；`explore mode=fts` / `docs` 在 FTS 无命中时对任意非空查询回退 LIKE 逐词 AND 子串匹配（驼峰/英文子串可命中）；Gradle Groovy map 写法依赖（`group:`/`name|module:`/`version:`）纳入 classpath 推断。
 - **v0.8.6 增量重建与自检健壮性修复**：SCIP 索引路径/内容（大小/mtime，元数据 `scip_sig`）变化时增量 `index` 自动全量重建，`--full` 未传 `--scip` 时沿用库中 `scip_file` 不再回退 auto；LIKE 兜底片段大小写不敏感定位并保留原文高亮；`doctor` 对损坏 `repo_root` 元数据不再崩溃（按目录不存在给 graph error）；`explore` 缺参用法补 `--mode ...|fts|docs`，`workspace status` 用法/帮助补 `--deep`/`--depth`。
 - **v0.8.7 参数解析与元数据健壮性修复**：`--html`/`--ci`/`--launcher`/`--http` 补入布尔旗标表（后接位置参数不再被当选项值）；`--include-implementations` 仅当下一参数是布尔值（或已有位置参数）时才作为选项值，`callers --include-implementations com.acme.Foo#bar` 不吞符号；损坏 `repo_root` 元数据时 `explore` 源码读取按无源码降级、`change-context` 返回结构化 `error`、HTTP `/api/doctor` 返回 200 + `ok=false`。
+- **v0.8.8 编号与删除文件修复**：`memory add` ADR 编号改为已有最大编号 + 1（删除中间 ADR 后不再冲突）；`change-context` git 差异含删除文件（`--diff-filter=ACMRD`），删除的 `.java` 进入 `changedFiles`（未重新索引时旧符号按整文件变更提示影响面）。
+- **v0.8.9 死代码可见性与报告字节数修复**：`dead-code` 有效可见性按最外层类型可见性降级（包级私有类里的 public 方法不再按 public 豁免，默认进入候选）；`report --html` 的 `bytes` 改为 UTF-8 字节数。
 
-## 边界与限制（v0.8.7：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.9：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。

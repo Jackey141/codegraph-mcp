@@ -208,6 +208,38 @@ class AnalysisServiceTest {
         }
     }
 
+    @Test
+    void deadCodeUsesEnclosingTypeVisibilityForPublicMembers() throws Exception {
+        // 回归（v0.8.9）：包级私有类里的 public 方法不可被外部包调用，曾按 public 只计数不进入默认候选
+        Path repo = tmp.resolve("dead-vis");
+        write(repo, "src/demo/Hidden.java", """
+                package demo;
+                class Hidden {
+                    public void unusedPub() { }
+                    public void used() { }
+                }
+                class Helper {
+                    void run() { }
+                }
+                """);
+        write(repo, "src/demo/Entry2.java", """
+                package demo;
+                public class Entry2 {
+                    public void go() { new Hidden().used(); new Helper().run(); }
+                }
+                """);
+        Path db = tmp.resolve("dead-vis.db");
+        new ProjectIndexer().index(repo, db, false);
+        try (Database d = Database.open(db)) {
+            AnalysisService svc = new AnalysisService(new GraphStore(d), db.toString());
+            Map<String, Object> dead = svc.deadCode(50, false);
+            List<String> keys = candidateKeys(dead);
+            assertTrue(keys.contains("demo.Hidden#unusedPub()"), "包级私有类的死 public 方法应进入默认候选: " + keys);
+            assertFalse(keys.contains("demo.Hidden#used()"), keys.toString());
+            assertFalse(keys.contains("demo.Helper#run()"), keys.toString());
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static List<String> candidateKeys(Map<String, Object> dead) {
         List<?> cands = (List<?>) dead.get("candidates");
