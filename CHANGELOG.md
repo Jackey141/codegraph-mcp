@@ -1,6 +1,33 @@
 # Changelog
 
-本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错），v0.8.3 为检索与推断修复（Gradle 多模块 classpath 推断、长注释头源码根识别、中文 FTS/docs LIKE 兜底、`workspace status --deep/--depth`、`lib/` jar 总量上限），v0.8.4 为同步与 POM 解析修复（显式 classpath 跨自动同步保留、中文多词 LIKE 逐词 AND、pom 不截断且去 BOM、`explore` usage 补全），v0.8.5 为同步与检索修复续（显式 classpath 变化触发全量重建、FTS 空结果任意查询回退 LIKE 子串、Gradle map 写法依赖推断），v0.8.6 为增量重建与自检健壮性修复（SCIP 索引变化触发全量重建且 `--full` 沿用库中 SCIP 文件、LIKE 兜底片段大小写不敏感定位、`doctor` 对损坏 `repo_root` 元数据不再崩溃、用法提示补全），v0.8.7 为参数解析与元数据健壮性修复（`--html`/`--ci`/`--launcher`/`--http` 布尔旗标不再吞位置参数、`--include-implementations` 可选值不吞符号；损坏 `repo_root` 元数据时 `explore`/`change-context`/`/api/doctor` 不再崩溃），v0.8.8 为编号与删除文件修复（`memory add` ADR 编号按已有最大编号+1、`change-context` git 差异含删除文件），v0.8.9 为死代码可见性与报告字节数修复（死代码有效可见性按最外层类型可见性降级、`report --html` 的 `bytes` 按 UTF-8 字节数），v0.8.10 为子进程超时与覆盖率会话修复（`Git.run` 与 `Installer` 版本探测先读输出再 waitFor 导致超时不生效，改为并发读流后按超时强制终止；`JaCoCoXml` 的 `<sessioninfo>` 此前被忽略导致 `Report.sessions` 恒空）。
+本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错），v0.8.3 为检索与推断修复（Gradle 多模块 classpath 推断、长注释头源码根识别、中文 FTS/docs LIKE 兜底、`workspace status --deep/--depth`、`lib/` jar 总量上限），v0.8.4 为同步与 POM 解析修复（显式 classpath 跨自动同步保留、中文多词 LIKE 逐词 AND、pom 不截断且去 BOM、`explore` usage 补全），v0.8.5 为同步与检索修复续（显式 classpath 变化触发全量重建、FTS 空结果任意查询回退 LIKE 子串、Gradle map 写法依赖推断），v0.8.6 为增量重建与自检健壮性修复（SCIP 索引变化触发全量重建且 `--full` 沿用库中 SCIP 文件、LIKE 兜底片段大小写不敏感定位、`doctor` 对损坏 `repo_root` 元数据不再崩溃、用法提示补全），v0.8.7 为参数解析与元数据健壮性修复（`--html`/`--ci`/`--launcher`/`--http` 布尔旗标不再吞位置参数、`--include-implementations` 可选值不吞符号；损坏 `repo_root` 元数据时 `explore`/`change-context`/`/api/doctor` 不再崩溃），v0.8.8 为编号与删除文件修复（`memory add` ADR 编号按已有最大编号+1、`change-context` git 差异含删除文件），v0.8.9 为死代码可见性与报告字节数修复（死代码有效可见性按最外层类型可见性降级、`report --html` 的 `bytes` 按 UTF-8 字节数），v0.8.10 为子进程超时与覆盖率会话修复（`Git.run` 与 `Installer` 版本探测先读输出再 waitFor 导致超时不生效，改为并发读流后按超时强制终止；`JaCoCoXml` 的 `<sessioninfo>` 此前被忽略导致 `Report.sessions` 恒空），v0.8.11 为静态托管与命令输出修复（静态文件路径二次解码导致文件名含 `+`/`%` 的页面 404；`memory search` 无库兜底遍历目录流未关闭且遇到 `*.md` 目录崩溃；`change-context --markdown` 就地重排 `changedSymbols` 改变 JSON 输出顺序）。
+
+## [0.8.11] - 2026-12-29
+
+v0.8.11 = **静态托管与命令输出修复**：`handleStatic` 对 `getRequestURI().getPath()` 再次 `URLDecoder.decode`，把文件名里的 `+` 变成空格、把 `%2520` 二次解码导致 404；`memory search` 无库兜底用 `Files.list` 未关闭且对名为 `*.md` 的目录调用 `readString` 抛异常；`change-context --markdown` 的 `renderMarkdown` 就地按分数排序 `changedSymbols`，改变 JSON 输出顺序。**175 项测试全绿**（新增 3 项；14 项按环境跳过），Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **静态托管路径二次解码**（`http/HttpServerRunner.java`）：`ex.getRequestURI().getPath()` 已完成一次 percent 解码，原实现再 `URLDecoder.decode(path, UTF_8)`，导致 `/a+b.html` 被解成 `a b.html`、`/pct%2520name.html` 被解成 `pct name.html` 而 404；现直接使用已解码的 `path`（`URLDecoder` 仅保留在 query 解析）。
+- **`memory search` 无库兜底**（`Main.java`）：原 `for (Path f : (Files.isDirectory(adrDir) ? adrDir : repo))` 隐式打开的目录流从不关闭，且遍历到名为 `*.md` 的目录时 `Files.readString` 抛 `IOException` 使命令失败；现用 try-with-resources 关闭目录流并过滤 `Files::isRegularFile`，按文件名排序后读取。
+- **`change-context --markdown` 改变 JSON 顺序**（`graph/ChangeContextService.java`）：`renderMarkdown` 曾对 `out` 里的 `changedSymbols` 列表就地 `sort`（按 score 降序），使带 `--markdown` 时 JSON 的 `changedSymbols` 顺序与非 markdown 调用不一致；现排序副本，JSON 顺序保持按文件/行号稳定，markdown 表格仍按分数优先。
+
+### 测试
+- 新增 `HttpServerRunnerTest.staticServesPlusAndPercentFileNamesLiterally`（7→8）：静态目录含 `a+b.html` 与 `pct%20name.html`，请求 `/a+b.html` 与 `/pct%2520name.html` 均 200。
+- 新增 `SearchAndDocsTest.memorySearchWithoutDbSkipsDirectoriesNamedMd`（10→11）：仓库根含名为 `notes.md` 的目录与 `README.md`，无库 `memory search` 不崩溃并命中 `README.md`。
+- 新增 `ChangeContextServiceTest.markdownRenderingDoesNotReorderChangedSymbols`（10→11）：同一 `--files` 调用 markdown 开关两种模式下 `changedSymbols` 的 key 序列一致。
+- 全量 **175 项，0 失败**（14 项按环境跳过：`ChangeContextServiceTest` 11 需 git、`MultiRepoAndWorktreeTest` 2 与 `ProjectIndexerTest` 1 依赖可选环境；git 可用时 `ChangeContextServiceTest` 11/11 实跑通过）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.11。
+
+### 构建与发布校验
+- `mvn test`：**175 项，0 失败**（14 项按环境跳过）；`mvn -DskipTests package`：jar 40,570,693 B（md5 `d039808406af9a1137737f93dcce0631`）。
+- 发布 `dist/codegraph-mcp-0.8.11.zip` 与 `dist/codegraph-mcp-0.8.11-jre.zip`（sha256 见同目录 `.sha256` 与 `word/31`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致。
+- CLI 冒烟：`codegraph version` = 0.8.11；`explore 'AX' --mode fts` 命中 `demo.Pay#tax(double)`（candidateCount 1）；`doctor` 示例仓库 `ok=true`（`version: 0.8.11`，10 ok）。
+- `scripts/mcp_probe.py`：**PROBE OK**（server version 0.8.11，8 工具 + 技能资源 + 预算裁剪 + 参数校验 + 分发边/全景 + 覆盖率选测/shadow）。
+
+### 披露
+- 静态托管仍只做 `normalize + startsWith(webDir)` 防穿越，不支持目录列表与自定义 MIME（未知后缀回退 `application/octet-stream`）；文件名含 `#`/`?` 需由客户端正常 percent-encode。
+- `memory search` 无库兜底仍只扫仓库根（或 `.codegraph/adr`）一层，不递归子目录；有库时走 `documents` FTS/LIKE。
+- `--markdown` 只影响 markdown 表格排序，不再改变 JSON；markdown 表格仍按分数降序展示（与 JSON 行号顺序可能不同）。
+- 仍未修限制：`GET /mcp` 无 SSE；跨仓冲突类型按 FQN 引用时 canonical 优先；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 仍待 `ZHIPUAI_API_KEY`。
 
 ## [0.8.10] - 2026-12-29
 

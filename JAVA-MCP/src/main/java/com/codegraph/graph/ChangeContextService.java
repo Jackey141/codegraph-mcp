@@ -601,14 +601,16 @@ public final class ChangeContextService {
         sb.append('\n');
 
         List<Map<String, Object>> changedSymbols = (List<Map<String, Object>>) out.get("changedSymbols");
-        changedSymbols.sort(Comparator.comparingInt((Map<String, Object> m) -> -((Number) m.get("score")).intValue())
+        // v0.8.11：排序副本，避免 markdown 渲染就地重排 JSON 里的 changedSymbols（此前 --markdown 会改变输出顺序）
+        List<Map<String, Object>> sortedSymbols = changedSymbols == null ? List.of() : new ArrayList<>(changedSymbols);
+        sortedSymbols.sort(Comparator.comparingInt((Map<String, Object> m) -> -((Number) m.get("score")).intValue())
                 .thenComparingInt(m -> ((Number) m.get("startLine")).intValue()));
         sb.append("## 变更符号\n\n");
-        if (changedSymbols == null || changedSymbols.isEmpty()) {
+        if (sortedSymbols.isEmpty()) {
             sb.append("（没有符号级变更）\n");
         } else {
             sb.append("| 符号 | 风险 | 影响 | 测试 | 理由 |\n|---|---|---|---|---|\n");
-            for (Map<String, Object> s : changedSymbols) {
+            for (Map<String, Object> s : sortedSymbols) {
                 sb.append("| `").append(s.get("key")).append("` | ").append(s.get("risk"))
                         .append(" | ").append(s.get("impactCount")).append(" | ").append(s.get("testCount"))
                         .append(" | ").append(String.join("；", (List<String>) s.get("reasons"))).append(" |\n");

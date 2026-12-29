@@ -39,6 +39,8 @@ class HttpServerRunnerTest {
 
         Path webDir = Files.createDirectories(tmp.resolve("web"));
         Files.writeString(webDir.resolve("index.html"), "<html><body>cg-ok</body></html>", StandardCharsets.UTF_8);
+        Files.writeString(webDir.resolve("a+b.html"), "<p>plus-ok</p>", StandardCharsets.UTF_8);
+        Files.writeString(webDir.resolve("pct%20name.html"), "<p>pct-ok</p>", StandardCharsets.UTF_8);
 
         runner = new HttpServerRunner(dbFile, webDir, "127.0.0.1", 0, "*");
         runner.start();
@@ -115,6 +117,17 @@ class HttpServerRunnerTest {
         assertEquals(400, get("/api/explore").statusCode(), "缺 q 参数应返回 400");
         assertEquals(404, get("/api/not-exist").statusCode());
         assertEquals(404, get("/pom.xml").statusCode());
+    }
+
+    @Test
+    void staticServesPlusAndPercentFileNamesLiterally() throws Exception {
+        // 回归（v0.8.11）：getPath() 已解码一次，再次 URLDecoder 会把 '+' 变空格、把 %20 二次解码导致 404
+        HttpResponse<String> plus = get("/a+b.html");
+        assertEquals(200, plus.statusCode(), plus.body());
+        assertTrue(plus.body().contains("plus-ok"), plus.body());
+        HttpResponse<String> pct = get("/pct%2520name.html");
+        assertEquals(200, pct.statusCode(), pct.body());
+        assertTrue(pct.body().contains("pct-ok"), pct.body());
     }
 
     @Test

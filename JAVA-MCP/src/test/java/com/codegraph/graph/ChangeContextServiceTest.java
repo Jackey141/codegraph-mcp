@@ -118,6 +118,19 @@ class ChangeContextServiceTest {
     }
 
     @Test
+    void markdownRenderingDoesNotReorderChangedSymbols() {
+        // 回归（v0.8.11）：renderMarkdown 曾就地按 score 排序 changedSymbols，导致 --markdown 改变 JSON 输出顺序
+        List<String> files = List.of("src/main/java/com/acme/shop/service/OrderService.java");
+        Map<String, Object> plain = ccs.changeContext("", "", files, 0, false, false);
+        Map<String, Object> withMd = ccs.changeContext("", "", files, 0, false, true);
+        List<String> plainKeys = list(plain.get("changedSymbols")).stream().map(m -> String.valueOf(m.get("key"))).toList();
+        List<String> mdKeys = list(withMd.get("changedSymbols")).stream().map(m -> String.valueOf(m.get("key"))).toList();
+        assertTrue(plainKeys.size() >= 3, plainKeys.toString());
+        assertEquals(plainKeys, mdKeys, "markdown 渲染不应改变 changedSymbols 顺序");
+        assertTrue(String.valueOf(withMd.get("markdown")).contains("## 变更符号"));
+    }
+
+    @Test
     void gitWorkingTreeChangeAttributesOnlyTouchedMethod() throws Exception {
         Path file = repo.resolve("src/main/java/com/acme/shop/service/OrderService.java");
         String src = Files.readString(file, StandardCharsets.UTF_8);

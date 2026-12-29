@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpServerRunner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(HttpServerRunner.class);
-    private static final String VERSION = "0.8.10";
+    private static final String VERSION = "0.8.11";
     private static final Set<EdgeKind> ALL_KINDS = Set.of(EdgeKind.values());
     private static final int MAX_API_PER_MINUTE = 120;
     private static final int MAX_QUERY_LEN = 200;
@@ -588,7 +588,8 @@ public final class HttpServerRunner implements AutoCloseable {
                             .getBytes(StandardCharsets.UTF_8));
             return;
         }
-        String rel = path == null || path.equals("/") ? INDEX_HTML_NAMES[0] : URLDecoder.decode(path, StandardCharsets.UTF_8);
+        // v0.8.11：getRequestURI().getPath() 已完成一次 percent 解码，再 URLDecoder 会二次解码并把文件名里的 '+' 变成空格
+        String rel = path == null || path.equals("/") ? INDEX_HTML_NAMES[0] : path;
         while (rel.startsWith("/")) {
             rel = rel.substring(1);
         }

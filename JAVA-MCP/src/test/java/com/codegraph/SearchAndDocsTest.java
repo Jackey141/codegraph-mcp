@@ -280,6 +280,17 @@ class SearchAndDocsTest {
         assertTrue(show.contains("fourth body"), show);
     }
 
+    @Test
+    void memorySearchWithoutDbSkipsDirectoriesNamedMd() throws Exception {
+        // 回归（v0.8.11）：无 db 时 memory search 遍历仓库根；遇到名为 *.md 的目录曾因 readString 抛异常失败
+        Path repo = tmp.resolve("adr-fallback-repo");
+        Files.createDirectories(repo.resolve("notes.md"));
+        Files.writeString(repo.resolve("README.md"), "hello codegraph memory fallback", StandardCharsets.UTF_8);
+        String out = runMain("memory", "search", "memory", "--repo", repo.toString(),
+                "--db", repo.resolve("none.db").toString());
+        assertTrue(out.contains("README.md"), out);
+    }
+
     private static String runMain(String... args) throws Exception {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

@@ -71,7 +71,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.10";
+    private static final String VERSION = "0.8.11";
 
     private Main() {
     }
@@ -791,13 +791,15 @@ public final class Main {
                     }
                 }
                 List<Object> hits = new ArrayList<>();
-                for (Path f : (Files.isDirectory(adrDir) ? adrDir : repo)) {
-                    if (!f.toString().endsWith(".md")) {
-                        continue;
-                    }
-                    String text = Files.readString(f);
-                    if (text.toLowerCase(java.util.Locale.ROOT).contains(query.toLowerCase(java.util.Locale.ROOT))) {
-                        hits.add(Json.obj("file", f.toString().replace('\\', '/'), "title", readAdrTitle(f, f.getFileName().toString())));
+                // v0.8.11：目录流用 try-with-resources 关闭；跳过名为 *.md 的目录等非普通文件，避免 readString 抛异常
+                Path searchDir = Files.isDirectory(adrDir) ? adrDir : repo;
+                try (java.util.stream.Stream<Path> list = Files.list(searchDir)) {
+                    for (Path f : list.filter(Files::isRegularFile)
+                            .filter(p -> p.getFileName().toString().endsWith(".md")).sorted().toList()) {
+                        String text = Files.readString(f);
+                        if (text.toLowerCase(java.util.Locale.ROOT).contains(query.toLowerCase(java.util.Locale.ROOT))) {
+                            hits.add(Json.obj("file", f.toString().replace('\\', '/'), "title", readAdrTitle(f, f.getFileName().toString())));
+                        }
                     }
                 }
                 CliSupport.printJson(Json.obj("query", query, "documents", hits));
