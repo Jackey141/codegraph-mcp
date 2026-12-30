@@ -203,6 +203,19 @@ class CommandSpecTest {
     }
 
     @Test
+    void blankMcpHttpTokenIsRejected() {
+        // 回归（v0.8.30）：mcp --http --token= 显式空值此前静默回退 CODEGRAPH_MCP_TOKEN（若环境有值则仍要求鉴权）
+        for (String[] argv : new String[][]{
+                {"mcp", "--http", "--token="},
+                {"mcp", "--http", "--token", "   "},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> CommandSpec.validate("mcp", Args.parse(argv, 1)), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("--token") && e.getMessage().contains("不能为空"), e.getMessage());
+        }
+    }
+
+    @Test
     void commandHelpPrintsUsageForKnownCommand() throws Exception {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
