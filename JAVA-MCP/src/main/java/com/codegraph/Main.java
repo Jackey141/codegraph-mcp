@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.24";
+    private static final String VERSION = "0.8.25";
 
     private Main() {
     }
@@ -293,7 +293,7 @@ public final class Main {
 
     private static int explore(Args a) {
         String query = a.positional(0, null);
-        if (query == null) {
+        if (query == null || query.isBlank()) {
             throw new IllegalArgumentException("用法: codegraph explore <query> [--db <file>] [--limit N] [--no-source] [--detail brief|normal|full] [--mode auto|symbol|flow|area|fts|docs] [--compact] [--max-tokens N]");
         }
         Path db = CliSupport.dbFromOption(a);
@@ -309,7 +309,7 @@ public final class Main {
 
     private static int callers(Args a) {
         String symbol = a.positional(0, null);
-        if (symbol == null) {
+        if (symbol == null || symbol.isBlank()) {
             throw new IllegalArgumentException("用法: codegraph callers <symbol> [--db <file>] [--depth N] [--limit N] [--compact] [--max-tokens N]");
         }
         Path db = CliSupport.dbFromOption(a);
@@ -323,7 +323,7 @@ public final class Main {
 
     private static int impact(Args a) {
         String symbol = a.positional(0, null);
-        if (symbol == null) {
+        if (symbol == null || symbol.isBlank()) {
             throw new IllegalArgumentException("用法: codegraph impact <symbol> [--db <file>] [--depth N] [--limit N] [--compact] [--max-tokens N]");
         }
         Path db = CliSupport.dbFromOption(a);
@@ -337,7 +337,7 @@ public final class Main {
 
     private static int affectedTests(Args a) {
         String symbol = a.positional(0, null);
-        if (symbol == null) {
+        if (symbol == null || symbol.isBlank()) {
             throw new IllegalArgumentException("用法: codegraph affected-tests <symbol> [--db <file>] [--depth N] [--limit N] [--compact] [--max-tokens N] [--coverage <jacoco.xml|dir|@stored>] [--shadow]");
         }
         Path db = CliSupport.dbFromOption(a);
@@ -407,7 +407,7 @@ public final class Main {
                     "用法: codegraph test-impact select <symbol> [--coverage <path>] [--shadow] | test-impact publish <jacoco.xml> [--test <label>]");
         }
         String symbol = a.positional(1, null);
-        if (symbol == null) {
+        if (symbol == null || symbol.isBlank()) {
             throw new IllegalArgumentException("用法: codegraph test-impact select <symbol> [--db <file>] [--depth N] [--limit N] [--coverage <path>] [--shadow] [--compact] [--max-tokens N]");
         }
         Path db = CliSupport.dbFromOption(a);

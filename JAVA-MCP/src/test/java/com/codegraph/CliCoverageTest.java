@@ -211,6 +211,25 @@ class CliCoverageTest {
         }
     }
 
+    @Test
+    void blankQueryPositionalArgsAreRejected(@TempDir Path tmp) throws Exception {
+        // 回归（v0.8.25）：explore/callers/impact/affected-tests/test-impact select 显式空查询此前未报用法
+        Path db = tmp.resolve("graph.db");
+        new ProjectIndexer().index(FIXTURE, db, false);
+        String dbArg = db.toString();
+        for (String[] argv : new String[][]{
+                {"explore", "", "--db", dbArg},
+                {"callers", "", "--db", dbArg},
+                {"impact", "", "--db", dbArg},
+                {"affected-tests", "", "--db", dbArg},
+                {"test-impact", "select", "", "--db", dbArg},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> Main.run(argv), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("用法"), e.getMessage());
+        }
+    }
+
     private static Map<String, Object> map(Object o) {
         return (Map<String, Object>) o;
     }

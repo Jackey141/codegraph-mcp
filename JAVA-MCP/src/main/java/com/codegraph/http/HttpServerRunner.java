@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpServerRunner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(HttpServerRunner.class);
-    private static final String VERSION = "0.8.24";
+    private static final String VERSION = "0.8.25";
     private static final Set<EdgeKind> ALL_KINDS = Set.of(EdgeKind.values());
     private static final int MAX_API_PER_MINUTE = 120;
     private static final int MAX_QUERY_LEN = 200;
@@ -242,7 +242,7 @@ public final class HttpServerRunner implements AutoCloseable {
                 String query = limitQuery(required(q, "q"));
                 int limit = CommandSpec.checkedInt("limit", q.get("limit"), 8, 1, 30);
                 boolean source = boolQuery(q, "source", true);
-                // v0.8.24：显式空值（?mode= / ?detail=）此前静默回退默认，与 CLI 空值口径不一致
+                // v0.8.23：显式空值（?mode= / ?detail=）此前静默回退默认，与 CLI 空值口径不一致
                 String detail = q.containsKey("detail") ? q.get("detail") : "normal";
                 if (detail.isBlank()) {
                     throw new IllegalArgumentException("参数 detail 不能为空");
@@ -298,7 +298,7 @@ public final class HttpServerRunner implements AutoCloseable {
                 if (cov != null) {
                     cov = cov.trim();
                     if (cov.isEmpty()) {
-                        // v0.8.24：?coverage= 空值此前被当成 @stored 静默使用库内覆盖率
+                        // v0.8.23：?coverage= 空值此前被当成 @stored 静默使用库内覆盖率
                         throw new IllegalArgumentException("参数 coverage 不能为空（仅支持 @stored）");
                     }
                     if (!"@stored".equalsIgnoreCase(cov)) {
@@ -339,7 +339,7 @@ public final class HttpServerRunner implements AutoCloseable {
                 String fmt = q.get("format");
                 if (fmt != null) {
                     fmt = fmt.trim();
-                    // v0.8.24：?format= 空值此前静默按 markdown 返回
+                    // v0.8.23：?format= 空值此前静默按 markdown 返回
                     if (fmt.isEmpty() || (!"json".equalsIgnoreCase(fmt) && !"html".equalsIgnoreCase(fmt)
                             && !"markdown".equalsIgnoreCase(fmt))) {
                         throw new IllegalArgumentException("参数 format 仅支持 json | html | markdown，实际为: " + fmt);
