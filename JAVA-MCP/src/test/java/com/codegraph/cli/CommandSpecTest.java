@@ -105,6 +105,40 @@ class CommandSpecTest {
     }
 
     @Test
+    void missingOptionValueIsRejectedInsteadOfSilentlyIgnored() {
+        // 回归（v0.8.19）：选项缺值曾被 Args 当成旗标，CommandSpec 又放行所有选项名 → --limit/--depth 静默回退默认值
+        for (String[] argv : new String[][]{
+                {"explore", "q", "--limit"},
+                {"workspace", "status", "--depth"},
+                {"serve", "--port"},
+                {"explore", "q", "--db"},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> CommandSpec.validate(argv[0], Args.parse(argv, 1)), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("缺少值"), e.getMessage());
+        }
+        // 仅 --coverage / --include-implementations 保留裸旗标形式
+        CommandSpec.validate("affected-tests", Args.parse(new String[]{"affected-tests", "sym", "--coverage"}, 1));
+        CommandSpec.validate("test-impact", Args.parse(new String[]{"test-impact", "select", "sym", "--coverage"}, 1));
+        CommandSpec.validate("callers", Args.parse(new String[]{"callers", "--include-implementations", "sym"}, 1));
+        IllegalArgumentException notAllowed = assertThrows(IllegalArgumentException.class,
+                () -> CommandSpec.validate("explore", Args.parse(new String[]{"explore", "q", "--coverage"}, 1)));
+        assertTrue(notAllowed.getMessage().contains("未知选项 --coverage"), notAllowed.getMessage());
+    }
+
+    @Test
+    void testImpactSelectAcceptsAdvertisedOptions() {
+        // 回归（v0.8.19）：test-impact 白名单漏了自身支持的 --depth/--limit/--max-tokens/--include-implementations/--no-implementations
+        Args a = Args.parse(new String[]{"test-impact", "select", "sym", "--depth", "2", "--limit", "10",
+                "--max-tokens", "2000", "--include-implementations", "false", "--no-implementations",
+                "--coverage", "--shadow", "--compact"}, 1);
+        CommandSpec.validate("test-impact", a);
+        assertEquals("sym", a.positional(1, null));
+        assertTrue(a.flag("coverage") && a.flag("no-implementations") && a.flag("shadow"), a.toString());
+        assertEquals("false", a.option("include-implementations").orElse(""));
+    }
+
+    @Test
     void commandHelpPrintsUsageForKnownCommand() throws Exception {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

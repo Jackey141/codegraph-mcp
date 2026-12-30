@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.18";
+    private static final String VERSION = "0.8.19";
 
     private Main() {
     }
@@ -874,11 +874,6 @@ public final class Main {
                 Path root = workspaceDir(arg1);
                 // v0.8.18：显式 --depth 优先于 --deep（此前 --deep 无条件覆盖 --depth N）
                 int depth = workspaceDepth(a, 1);
-                List<Workspace.Repo> repos = Workspace.discover(root, depth);
-                if (repos.isEmpty()) {
-                    throw new IllegalArgumentException("未在 " + root + " 下发现 Java 子仓库（需要 pom.xml / build.gradle / src/main/java 或浅层 .java 文件）；"
-                            + "嵌套目录可用 codegraph workspace init " + root + " --deep（或 --depth N）或 codegraph workspace add <相对路径> " + root);
-                }
                 boolean existed = Files.exists(Workspace.manifestPath(root));
                 List<String> excludes = Workspace.read(root).map(Workspace.Manifest::excludes).orElse(List.of());
                 if (existed && !a.flag("force")) {
@@ -887,6 +882,12 @@ public final class Main {
                             "manifest", CliSupport.dbDisplay(Workspace.manifestPath(root)), "repos", repoList(old.repos()),
                             "excludes", old.excludes(), "hint", "清单已存在，未修改；需要重新扫描（--deep/--depth 生效）请加 --force"));
                     return 0;
+                }
+                // v0.8.19：先判断清单是否存在再扫描；此前嵌套仓库清单用默认深度重复 init 会报「未发现 Java 子仓库」而非 exists
+                List<Workspace.Repo> repos = Workspace.discover(root, depth);
+                if (repos.isEmpty()) {
+                    throw new IllegalArgumentException("未在 " + root + " 下发现 Java 子仓库（需要 pom.xml / build.gradle / src/main/java 或浅层 .java 文件）；"
+                            + "嵌套目录可用 codegraph workspace init " + root + " --deep（或 --depth N）或 codegraph workspace add <相对路径> " + root);
                 }
                 Workspace.write(root, repos, excludes);
                 CliSupport.printJson(Json.obj("action", existed ? "updated" : "created", "root", CliSupport.dbDisplay(root),

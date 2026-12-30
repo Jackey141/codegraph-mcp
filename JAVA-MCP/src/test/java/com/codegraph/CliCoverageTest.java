@@ -143,6 +143,21 @@ class CliCoverageTest {
     }
 
     @Test
+    void testImpactSelectAcceptsDepthLimitAndImplementationFlags(@TempDir Path tmp) throws Exception {
+        // 回归（v0.8.19）：test-impact select 支持 --depth/--limit/--max-tokens/--include-implementations/--no-implementations，但 CLI 白名单曾拒绝
+        Path db = tmp.resolve("graph.db");
+        new ProjectIndexer().index(FIXTURE, db, false);
+        Map<String, Object> res = runJson("test-impact", "select", "PricingCalculator.calculate", "--db", db.toString(),
+                "--depth", "2", "--limit", "10", "--max-tokens", "4000",
+                "--include-implementations", "false", "--no-implementations", "--compact");
+        assertTrue(res.containsKey("tests"), res.toString());
+        // 缺值选项应报中文参数错误，而不是静默使用默认值
+        IllegalArgumentException missing = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> Main.run(new String[]{"explore", "AX", "--db", db.toString(), "--limit"}));
+        assertTrue(missing.getMessage().contains("缺少值"), missing.getMessage());
+    }
+
+    @Test
     void servePortFromEnvValidatesIntegersAndRange() {
         // 回归（v0.8.17）：PORT 环境变量曾直接 Integer.parseInt，非数字/越界抛英文异常而非中文参数错误
         assertEquals(7860, Main.servePortFromEnv(null));

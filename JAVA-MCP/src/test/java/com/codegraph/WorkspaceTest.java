@@ -485,6 +485,23 @@ class WorkspaceTest {
     }
 
     @Test
+    void reinitNestedWorkspaceWithoutForceReportsExists() throws Exception {
+        // 回归（v0.8.19）：嵌套仓库清单重复 init 时先按默认深度扫描，会报「未发现 Java 子仓库」而非 exists
+        Path ws = tmp.resolve("ws-nested-reinit");
+        write(ws, "group/app/src/main/java/com/acme/app/Main.java",
+                "package com.acme.app;\npublic class Main { public static void main(String[] a) { } }\n");
+        Map<String, Object> created = json(runMain("workspace", "init", ws.toString(), "--deep"));
+        assertEquals("created", created.get("action"), created.toString());
+        assertEquals(1, ((List<?>) created.get("repos")).size(), created.toString());
+        Map<String, Object> exists = json(runMain("workspace", "init", ws.toString()));
+        assertEquals("exists", exists.get("action"), exists.toString());
+        assertEquals(1, ((List<?>) exists.get("repos")).size(), exists.toString());
+        assertTrue(String.valueOf(exists.get("hint")).contains("--force"), exists.toString());
+        Map<String, Object> updated = json(runMain("workspace", "init", ws.toString(), "--deep", "--force"));
+        assertEquals("updated", updated.get("action"), updated.toString());
+    }
+
+    @Test
     void explicitDepthOverridesDeepFlag() {
         // 回归（v0.8.18）：--deep 此前无条件覆盖显式 --depth N（如 --depth 5 --deep 被静默降为 3）
         assertEquals(5, Main.workspaceDepth(

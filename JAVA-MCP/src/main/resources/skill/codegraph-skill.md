@@ -113,8 +113,9 @@
 - **v0.8.16 CLI 参数口径与文档索引修复**：`--include-implementations` 校验与 `Args`/`Main.boolOption`/`ToolArgs` 同口径（接受 `true/false/1/0/yes/no/on/off`）；`memory` 子命令未显式 `--db` 时默认库随 `--repo` 定位（`<repo>/.codegraph/graph.db`）；`rebuildDocuments` 读取 Markdown/ADR 按 UTF-8→GBK 回退（GBK 文档不再被静默跳过）。
 - **v0.8.17 MCP schema 与参数校验修复**：MCP `change-context` 工具 schema（stdio + HTTP 两处）补 `head` 属性（此前 `additionalProperties=false` 会拒绝 `head`，与 handler/CLI `--head` 不一致）；`serve` 的 `PORT` 环境变量与 `--port` 同口径校验（1..65535，中文错误）；`Workspace.isExcluded` 的 `**/X` 通配模式可匹配根目录下的 `X`。
 - **v0.8.18 MCP 参数校验与 workspace 深度修复**：HTTP `tools/call` 补齐 `inputSchema` 校验（`required`/`additionalProperties=false`/`enum`/整数范围/基础类型，与 stdio 一致，保留字符串布尔/整数值浮点容错）；`ToolArgs.intValue` 对 Number 与字符串统一拒绝小数/越界值；`workspace init/status` 显式 `--depth` 优先于 `--deep`。
+- **v0.8.19 CLI 参数规格与 HTTP 参数校验修复**：CLI 缺值选项不再静默回退默认值（仅 `--coverage`/`--include-implementations` 允许裸旗标）；`test-impact select` 白名单补齐 `--depth/--limit/--max-tokens/--include-implementations/--no-implementations`；`workspace init` 已有清单先返回 `exists` 再扫描（嵌套仓库不再误报未发现）；HTTP `tools/call` 校验非对象 `arguments`、数组元素类型与可选参数 `null`。
 
-## 边界与限制（v0.8.18：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.19：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。
@@ -133,6 +134,7 @@
 - CLI 参数口径与文档索引边界（v0.8.16）：`--include-implementations` 接受 `true/false/1/0/yes/no/on/off`（非法值仍报错）；`memory` 未传 `--db` 且传 `--repo` 时使用 `<repo>/.codegraph/graph.db`（未传 `--repo` 时仍为当前目录）；`rebuildDocuments` 的 GBK 回退仅影响 Markdown/ADR 读取（写入仍为 UTF-8）。
 - MCP schema 与参数校验边界（v0.8.17）：MCP `change-context` 现接受 `head`（仅 `base` 非空时生效，默认 HEAD）；`serve` 未传 `--port` 时 `PORT` 环境变量须为 1..65535 的整数（非法值抛中文参数错误，退出码 2）；`Workspace.isExcluded` 的 `**/X` 同时匹配根目录下的 `X` 与任意子目录下的 `X`。
 - MCP 参数校验与 workspace 深度边界（v0.8.18）：HTTP `tools/call` 不合规参数返回 `isError=true` + 中文错误（此前静默接受或截断）；`workspace init/status` 同时传 `--deep` 与 `--depth N` 时显式 `--depth` 优先；
+- CLI 参数与 HTTP 参数边界（v0.8.19）：除 `--coverage` 与 `--include-implementations` 外，选项缺值（如 `--limit` 后无值）报中文「缺少值」错误（退出码 2）而非回退默认值；`test-impact select` 支持 `--depth/--limit/--max-tokens/--include-implementations/--no-implementations`；`workspace init` 已有清单且未传 `--force` 时直接返回 `exists`（不再扫描，因此不会因默认深度不足误报）；HTTP `tools/call` 的 `arguments` 必须是 JSON 对象，schema 声明 `type` 的可选参数不接受 `null`，`items.type=string` 的数组只接受字符串元素；
 - P2 精确解析模式（v0.5，v0.8.1 起 JDT 源码根不再受 128 限制）：`--resolver jdt` 用内嵌 Eclipse JDT 逐文件绑定解析（`EXACT`、`resolver=jdt`，索引更慢、fat jar 更大）；`--resolver scip` 导入 scip-java 的 `index.scip`（`resolver=scip`，未覆盖处回退 Symbol Solver、不回退启发式）。JDT 不可用或 SCIP 文件缺失/损坏时自动回退 `auto`，并在 `index` 输出的 `precise.fallback` 记录原因，不会静默失败。
 - P2 JaCoCo 覆盖率（v0.5）：`coverage import <jacoco.xml> [--test <TestClass|Class#method>] [--reset]` 落库（表 `coverage_methods`，schema v4）；按符号 key 存方法级覆盖，映射不到的方法计入 `unmatched` 不硬凑。**普通聚合报告无法把覆盖归因到具体测试**——只有按测试拆分的报告（目录内文件名解析为测试标签，或 `label=path`）才能标 `coverage`/`both` 并关闭 `runAllFallback`；聚合覆盖率只提升整体 confidence。覆盖率对应某次执行，代码改动后可能过期；`--shadow` 用于先观察建议集与全量集的差异。
 - `change-context` 默认看工作区与 HEAD 的差异（含未跟踪的新 `.java`）；`base` 给出时看 `base...head` 的已提交差异；`files` 给出时整文件视为改动，不依赖 git。

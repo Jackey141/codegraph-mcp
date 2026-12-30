@@ -297,13 +297,21 @@ public final class McpHttpEndpoint {
                 return result(id, Json.obj("tools", toolDefinitions()));
             case "tools/call": {
                 String name = params.get("name") == null ? "" : String.valueOf(params.get("name"));
-                Map<String, Object> args = params.get("arguments") instanceof Map<?, ?> am
-                        ? (Map<String, Object>) am : Map.of();
+                Object rawArguments = params.get("arguments");
                 Map<String, Object> tool = toolDefinitions().stream()
                         .filter(t -> name.equals(t.get("name"))).findFirst().orElse(null);
                 if (tool == null) {
                     return error(id, -32602, "Unknown tool: " + name + "（可用: " + toolNames() + "）");
                 }
+                // v0.8.19：arguments 必须是 JSON 对象；此前非对象（字符串/数组/数字）被静默当作空参数继续执行
+                if (rawArguments != null && !(rawArguments instanceof Map<?, ?>)) {
+                    return result(id, Json.obj(
+                            "content", List.of(Json.obj("type", "text",
+                                    "text", Json.pretty(Json.obj("error", "参数 arguments 需要是 JSON 对象，实际为: " + rawArguments)))),
+                            "isError", true));
+                }
+                Map<String, Object> args = rawArguments instanceof Map<?, ?> am
+                        ? (Map<String, Object>) am : Map.of();
                 // v0.8.18：stdio 由 MCP SDK 按 inputSchema 校验（additionalProperties=false / required / enum / 范围），
                 // HTTP 端此前直接 dispatch，未知参数、越界数值、非法枚举被静默接受；此处补齐同口径校验
                 @SuppressWarnings("unchecked")
@@ -373,11 +381,15 @@ public final class McpHttpEndpoint {
             if (!props.containsKey(k)) {
                 return "未知参数: " + k + "（可用参数: " + props.keySet() + "）";
             }
-            if (v == null) {
-                continue;
-            }
             Map<String, Object> ps = props.get(k) instanceof Map<?, ?> pm
                     ? (Map<String, Object>) pm : Map.of();
+            // v0.8.19：schema 声明了 type 的可选参数不接受 null（stdio SDK 同样按 schema 拒绝）
+            if (v == null) {
+                if (ps.get("type") != null) {
+                    return "参数 " + k + " 不能为 null（需要类型 " + ps.get("type") + "）";
+                }
+                continue;
+            }
             String err = validateArgValue(k, v, ps);
             if (err != null) {
                 return err;
@@ -426,9 +438,10 @@ public final class McpHttpEndpoint {
                 }
             }
             case "array" -> {
+                boolean stringItems = ps.get("items") instanceof Map<?, ?> im && "string".equals(String.valueOf(im.get("type")));
                 if (v instanceof Collection<?> c) {
                     for (Object o : c) {
-                        if (o instanceof Map<?, ?> || o instanceof Collection<?>) {
+                        if (o instanceof Map<?, ?> || o instanceof Collection<?> || (stringItems && !(o instanceof String))) {
                             return "参数 " + k + " 需要是字符串数组，实际为: " + v;
                         }
                     }

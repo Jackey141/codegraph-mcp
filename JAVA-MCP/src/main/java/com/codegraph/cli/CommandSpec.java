@@ -19,6 +19,8 @@ public final class CommandSpec {
     private static final Set<String> COMMON_FLAGS = Set.of("help", "h");
     /** 布尔字面量集合（与 Args.BOOL_VALUES / Main.boolOption / MCP ToolArgs.boolValue 同口径）。 */
     private static final Set<String> BOOL_VALUES = Set.of("true", "false", "1", "0", "yes", "no", "on", "off");
+    /** 既作选项又允许裸旗标形式的选项（--coverage 裸用=库内覆盖率；--include-implementations 裸用=true）。 */
+    private static final Set<String> OPTIONAL_VALUE_FLAGS = Set.of("coverage", "include-implementations");
 
     private record Spec(String usage, Set<String> options, Set<String> flags) {
     }
@@ -46,8 +48,9 @@ public final class CommandSpec {
         }
         m.put("coverage", new Spec("coverage import <jacoco.xml> | show | clear [--db <file>] [--test <label>] [--reset]",
                 Set.of("test"), Set.of("reset")));
-        m.put("test-impact", new Spec("test-impact select <symbol> | publish <jacoco.xml> [--db <file>] [--coverage <path>] [--shadow] [--test <label>] [--reset] [--compact]",
-                Set.of("coverage", "test"), Set.of("shadow", "reset", "compact")));
+        m.put("test-impact", new Spec("test-impact select <symbol> | publish <jacoco.xml> [--db <file>] [--depth N] [--limit N] [--coverage <path>] [--shadow] [--test <label>] [--reset] [--compact] [--max-tokens N]",
+                Set.of("coverage", "test", "depth", "limit", "max-tokens", "include-implementations"),
+                Set.of("coverage", "shadow", "reset", "compact", "no-implementations")));
         m.put("change", new Spec("change [--db <file>] [--base <ref>] [--head <ref>] [--files a,b] [--markdown] [--compact] [--max-tokens N]",
                 Set.of("base", "head", "files", "max-tokens"), Set.of("markdown", "compact")));
         for (String cmd : List.of("sync", "status", "stats")) {
@@ -93,7 +96,13 @@ public final class CommandSpec {
         allowedOptions.addAll(COMMON_OPTIONS);
         Set<String> allowedFlags = new TreeSet<>(s.flags);
         allowedFlags.addAll(COMMON_FLAGS);
-        allowedFlags.addAll(s.options); // 允许裸 --coverage 等既作 flag 又作 option 的参数
+        // v0.8.19：仅 --coverage / --include-implementations 允许裸旗标形式；此前把所有选项都加入 allowedFlags，
+        // 导致 --limit/--depth/--port 等缺值时被 Args 当成旗标并静默回退默认值
+        for (String opt : s.options) {
+            if (OPTIONAL_VALUE_FLAGS.contains(opt)) {
+                allowedFlags.add(opt);
+            }
+        }
 
         for (String k : a.optionNames()) {
             if (!allowedOptions.contains(k)) {
@@ -102,6 +111,9 @@ public final class CommandSpec {
         }
         for (String f : a.flagNames()) {
             if (!allowedFlags.contains(f)) {
+                if (allowedOptions.contains(f)) {
+                    throw new IllegalArgumentException("选项 --" + f + " 缺少值（" + cmd + " 用法: " + s.usage + "）");
+                }
                 throw new IllegalArgumentException("未知选项 --" + f + "（" + cmd + " 可用选项: " + allowedOptions + "）");
             }
         }

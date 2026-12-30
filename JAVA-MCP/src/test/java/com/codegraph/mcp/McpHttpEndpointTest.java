@@ -193,6 +193,25 @@ class McpHttpEndpointTest {
                 sessionId, TOKEN);
         assertEquals(Boolean.FALSE, map(parse(coerced.body()).get("result")).get("isError"), coerced.body());
 
+        // 回归（v0.8.19）：arguments 非对象、数组元素类型与可选参数 null 此前未校验
+        HttpResponse<String> nonObject = post("{\"jsonrpc\":\"2.0\",\"id\":41,\"method\":\"tools/call\","
+                + "\"params\":{\"name\":\"overview\",\"arguments\":\"oops\"}}", sessionId, TOKEN);
+        Map<String, Object> nonObjRes = map(parse(nonObject.body()).get("result"));
+        assertEquals(Boolean.TRUE, nonObjRes.get("isError"), nonObject.body());
+        assertTrue(String.valueOf(map(((List<?>) nonObjRes.get("content")).get(0)).get("text")).contains("JSON 对象"), nonObject.body());
+
+        HttpResponse<String> badItems = post("{\"jsonrpc\":\"2.0\",\"id\":42,\"method\":\"tools/call\","
+                + "\"params\":{\"name\":\"change-context\",\"arguments\":{\"files\":[123]}}}", sessionId, TOKEN);
+        Map<String, Object> badItemsRes = map(parse(badItems.body()).get("result"));
+        assertEquals(Boolean.TRUE, badItemsRes.get("isError"), badItems.body());
+        assertTrue(String.valueOf(map(((List<?>) badItemsRes.get("content")).get(0)).get("text")).contains("字符串数组"), badItems.body());
+
+        HttpResponse<String> nullOptional = post("{\"jsonrpc\":\"2.0\",\"id\":43,\"method\":\"tools/call\","
+                + "\"params\":{\"name\":\"explore\",\"arguments\":{\"query\":\"placeOrder\",\"mode\":null}}}", sessionId, TOKEN);
+        Map<String, Object> nullRes = map(parse(nullOptional.body()).get("result"));
+        assertEquals(Boolean.TRUE, nullRes.get("isError"), nullOptional.body());
+        assertTrue(String.valueOf(map(((List<?>) nullRes.get("content")).get(0)).get("text")).contains("不能为 null"), nullOptional.body());
+
         // DELETE 结束会话后，再用同一会话应 404
         HttpRequest del = HttpRequest.newBuilder(URI.create(base)).header("Authorization", "Bearer " + TOKEN)
                 .header("Mcp-Session-Id", sessionId).DELETE().build();
