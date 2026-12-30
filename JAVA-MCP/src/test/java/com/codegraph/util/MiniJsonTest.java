@@ -51,6 +51,17 @@ class MiniJsonTest {
     }
 
     @Test
+    void rejectsInvalidJsonNumbersAndRawControlChars() {
+        // 回归（v0.8.21）：此前 01/1./.5/+1 等非法 JSON 数字被接受，字符串可直接含未转义控制字符
+        for (String bad : List.of("01", "1.", ".5", "+1", "-", "1e", "[01]", "{\"a\":1.}", "{\"a\":.5}")) {
+            assertThrows(IllegalArgumentException.class, () -> MiniJson.parse(bad), bad);
+        }
+        assertThrows(IllegalArgumentException.class, () -> MiniJson.parse("\"a\nb\""));
+        assertEquals(0L, ((Number) MiniJson.parse("0")).longValue());
+        assertEquals(-12L, ((Number) MiniJson.parse("-12")).longValue());
+    }
+
+    @Test
     void rejectsMalformedInput() {
         assertThrows(IllegalArgumentException.class, () -> MiniJson.parse("{\"a\":}"));
         assertThrows(IllegalArgumentException.class, () -> MiniJson.parse("{\"a\":1} trailing"));

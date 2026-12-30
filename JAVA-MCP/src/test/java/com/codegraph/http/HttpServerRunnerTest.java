@@ -21,6 +21,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** HTTP 只读服务测试：接口返回、CORS、静态托管、参数边界。 */
@@ -207,6 +208,16 @@ class HttpServerRunnerTest {
         assertTrue(String.valueOf(html.headers().firstValue("Content-Type").orElse("")).contains("text/html"));
         assertTrue(html.body().contains("CodeGraph 依赖图") && html.body().contains("OrderService"));
         assertEquals(400, get("/api/report?format=html&maxNodes=99999").statusCode());
+    }
+
+    @Test
+    void malformedPercentEncodingInQueryIsRejected() {
+        // 回归（v0.8.21）：非法 percent 编码此前被静默跳过（?mode=%ZZ 回退默认值）
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> HttpServerRunner.parseQuery("q=OrderService&mode=%ZZ"));
+        assertTrue(e.getMessage().contains("编码非法"), e.getMessage());
+        assertEquals("中文", HttpServerRunner.parseQuery("q=%E4%B8%AD%E6%96%87").get("q"));
+        assertEquals("1", HttpServerRunner.parseQuery("limit=1").get("limit"));
     }
 
     @SuppressWarnings("unchecked")

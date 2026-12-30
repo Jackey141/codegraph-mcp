@@ -109,6 +109,9 @@ public final class MiniJson {
             if (c == '"') {
                 return sb.toString();
             }
+            if (c < 0x20) {
+                throw err("字符串中不能直接包含控制字符");
+            }
             if (c != '\\') {
                 sb.append(c);
                 continue;
@@ -164,13 +167,29 @@ public final class MiniJson {
         if (peek() == '-') {
             i++;
         }
-        while (i < s.length() && Character.isDigit(s.charAt(i))) {
+        if (i >= s.length()) {
+            throw err("非法数字");
+        }
+        char first = s.charAt(i);
+        if (first == '0') {
             i++;
+            if (i < s.length() && Character.isDigit(s.charAt(i))) {
+                throw err("非法数字：前导零");
+            }
+        } else if (first >= '1' && first <= '9') {
+            while (i < s.length() && Character.isDigit(s.charAt(i))) {
+                i++;
+            }
+        } else {
+            throw err("非法数字");
         }
         boolean frac = false;
         if (i < s.length() && s.charAt(i) == '.') {
             frac = true;
             i++;
+            if (i >= s.length() || !Character.isDigit(s.charAt(i))) {
+                throw err("非法数字：小数点后缺少数字");
+            }
             while (i < s.length() && Character.isDigit(s.charAt(i))) {
                 i++;
             }
@@ -181,14 +200,14 @@ public final class MiniJson {
             if (i < s.length() && (s.charAt(i) == '+' || s.charAt(i) == '-')) {
                 i++;
             }
+            if (i >= s.length() || !Character.isDigit(s.charAt(i))) {
+                throw err("非法数字：指数缺少数字");
+            }
             while (i < s.length() && Character.isDigit(s.charAt(i))) {
                 i++;
             }
         }
         String num = s.substring(start, i);
-        if (num.isEmpty() || num.equals("-")) {
-            throw err("非法数字");
-        }
         try {
             return frac ? (Object) Double.parseDouble(num) : (Object) Long.parseLong(num);
         } catch (NumberFormatException e) {

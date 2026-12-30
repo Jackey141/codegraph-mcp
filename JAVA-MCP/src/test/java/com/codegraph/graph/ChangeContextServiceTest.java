@@ -23,6 +23,7 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -273,6 +274,17 @@ class ChangeContextServiceTest {
     private static void assertArrayEquals(int[] expected, int[] actual) {
         org.junit.jupiter.api.Assertions.assertArrayEquals(Arrays.stream(expected).boxed().toArray(Integer[]::new),
                 Arrays.stream(actual).boxed().toArray(Integer[]::new));
+    }
+
+    @Test
+    void normalizeRelRejectsDotDotSegmentsOnly() {
+        // 回归（v0.8.21）：此前 contains("..") 会把 Foo..bar.java 这类合法文件名也判为越界而静默忽略
+        Path repo = Path.of(".").toAbsolutePath().normalize();
+        assertEquals("src/main/java/demo/Foo..bar.java",
+                ChangeContextService.normalizeRel(repo, "src/main/java/demo/Foo..bar.java"));
+        assertNull(ChangeContextService.normalizeRel(repo, "src/../secret.java"));
+        assertNull(ChangeContextService.normalizeRel(repo, "../outside.java"));
+        assertNull(ChangeContextService.normalizeRel(repo, "src\\..\\secret.java"));
     }
 
     private void git(String... args) throws Exception {

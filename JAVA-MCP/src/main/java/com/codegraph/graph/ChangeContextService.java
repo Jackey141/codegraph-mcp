@@ -698,10 +698,20 @@ public final class ChangeContextService {
         } catch (RuntimeException e) {
             return null;
         }
-        if (s.startsWith("/") || s.contains("..")) {
+        // v0.8.21：只拒绝 .. 路径段；此前 contains("..") 会误伤 Foo..bar.java 这类合法文件名
+        if (s.startsWith("/") || hasDotDotSegment(s)) {
             return null;
         }
         return s;
+    }
+
+    private static boolean hasDotDotSegment(String s) {
+        for (String seg : s.split("/", -1)) {
+            if ("..".equals(seg)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Map<String, List<Symbol>> symbolsByFile(List<String> relPaths) {

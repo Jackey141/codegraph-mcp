@@ -21,6 +21,10 @@ public final class CommandSpec {
     private static final Set<String> BOOL_VALUES = Set.of("true", "false", "1", "0", "yes", "no", "on", "off");
     /** 既作选项又允许裸旗标形式的选项（--coverage 裸用=库内覆盖率；--include-implementations 裸用=true）。 */
     private static final Set<String> OPTIONAL_VALUE_FLAGS = Set.of("coverage", "include-implementations");
+    /** v0.8.21：显式空值会静默回退默认或落到当前目录的选项（此前 --mode=/--repo=/--web= 等被静默接受）。 */
+    private static final Set<String> NON_BLANK_OPTIONS = Set.of(
+            "repo", "web", "host", "mode", "detail", "resolver", "files", "scip", "file", "path",
+            "client", "rules-file", "tasks");
 
     private record Spec(String usage, Set<String> options, Set<String> flags) {
     }
@@ -128,6 +132,13 @@ public final class CommandSpec {
                 throw new IllegalArgumentException("参数 --out 不能为空");
             }
         });
+        for (String k : NON_BLANK_OPTIONS) {
+            a.option(k).ifPresent(v -> {
+                if (v.isBlank()) {
+                    throw new IllegalArgumentException("参数 --" + k + " 不能为空");
+                }
+            });
+        }
         checkedInt(a, "max-tokens", 100, 100000);
         checkedInt(a, "depth", 0, 10);
         checkedInt(a, "limit", 1, 1000);

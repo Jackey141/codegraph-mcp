@@ -153,6 +153,28 @@ class CommandSpecTest {
     }
 
     @Test
+    void blankEnumPathAndFileOptionsAreRejected() {
+        // 回归（v0.8.21）：--mode=/--detail=/--repo=/--web=/--files=/--resolver=/--scip=/--file=/--path= 空值此前静默回退默认或落到当前目录
+        for (String[] argv : new String[][]{
+                {"explore", "q", "--mode="},
+                {"explore", "q", "--detail="},
+                {"doctor", "--repo="},
+                {"serve", "--web="},
+                {"change", "--files="},
+                {"index", "repo", "--resolver="},
+                {"index", "repo", "--scip="},
+                {"memory", "add", "t", "--file="},
+                {"mcp", "--http", "--path="},
+                {"install", "--client="},
+                {"bench", "--tasks="},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> CommandSpec.validate(argv[0], Args.parse(argv, 1)), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("不能为空"), e.getMessage());
+        }
+    }
+
+    @Test
     void commandHelpPrintsUsageForKnownCommand() throws Exception {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

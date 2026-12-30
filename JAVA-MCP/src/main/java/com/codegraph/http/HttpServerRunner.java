@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpServerRunner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(HttpServerRunner.class);
-    private static final String VERSION = "0.8.20";
+    private static final String VERSION = "0.8.21";
     private static final Set<EdgeKind> ALL_KINDS = Set.of(EdgeKind.values());
     private static final int MAX_API_PER_MINUTE = 120;
     private static final int MAX_QUERY_LEN = 200;
@@ -643,7 +643,7 @@ public final class HttpServerRunner implements AutoCloseable {
                 ? "unknown" : ex.getRemoteAddress().getAddress().getHostAddress();
     }
 
-    private static Map<String, String> parseQuery(String rawQuery) {
+    static Map<String, String> parseQuery(String rawQuery) {
         Map<String, String> out = new HashMap<>();
         if (rawQuery == null || rawQuery.isEmpty()) {
             return out;
@@ -657,8 +657,9 @@ public final class HttpServerRunner implements AutoCloseable {
                 } else if (!part.isEmpty()) {
                     out.put(URLDecoder.decode(part, StandardCharsets.UTF_8), "");
                 }
-            } catch (IllegalArgumentException ignored) {
-                // 跳过非法编码参数
+            } catch (IllegalArgumentException e) {
+                // v0.8.21：非法 percent 编码此前被静默跳过（?mode=%ZZ 会回退默认值），改为 400
+                throw new IllegalArgumentException("查询参数编码非法: " + part);
             }
         }
         return out;
