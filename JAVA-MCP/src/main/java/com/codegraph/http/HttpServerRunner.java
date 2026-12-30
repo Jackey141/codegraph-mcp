@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpServerRunner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(HttpServerRunner.class);
-    private static final String VERSION = "0.8.22";
+    private static final String VERSION = "0.8.23";
     private static final Set<EdgeKind> ALL_KINDS = Set.of(EdgeKind.values());
     private static final int MAX_API_PER_MINUTE = 120;
     private static final int MAX_QUERY_LEN = 200;
@@ -242,8 +242,15 @@ public final class HttpServerRunner implements AutoCloseable {
                 String query = limitQuery(required(q, "q"));
                 int limit = CommandSpec.checkedInt("limit", q.get("limit"), 8, 1, 30);
                 boolean source = boolQuery(q, "source", true);
-                String detail = q.getOrDefault("detail", "normal");
-                String mode = q.getOrDefault("mode", "auto");
+                // v0.8.23：显式空值（?mode= / ?detail=）此前静默回退默认，与 CLI 空值口径不一致
+                String detail = q.containsKey("detail") ? q.get("detail") : "normal";
+                if (detail.isBlank()) {
+                    throw new IllegalArgumentException("参数 detail 不能为空");
+                }
+                String mode = q.containsKey("mode") ? q.get("mode") : "auto";
+                if (mode.isBlank()) {
+                    throw new IllegalArgumentException("参数 mode 不能为空");
+                }
                 Object out;
                 synchronized (queryLock) {
                     out = service.explore(query, limit, source, detail, mode, 8000, false);
@@ -288,8 +295,15 @@ public final class HttpServerRunner implements AutoCloseable {
                 int limit = CommandSpec.checkedInt("limit", q.get("limit"), 30, 1, 100);
                 boolean shadow = boolQuery(q, "shadow", false);
                 String cov = q.get("coverage");
-                if (cov != null && !cov.isBlank() && !"@stored".equals(cov)) {
-                    throw new IllegalArgumentException("HTTP 只读接口仅支持 coverage=@stored（库内已导入的覆盖率）");
+                if (cov != null) {
+                    cov = cov.trim();
+                    if (cov.isEmpty()) {
+                        // v0.8.23：?coverage= 空值此前被当成 @stored 静默使用库内覆盖率
+                        throw new IllegalArgumentException("参数 coverage 不能为空（仅支持 @stored）");
+                    }
+                    if (!"@stored".equalsIgnoreCase(cov)) {
+                        throw new IllegalArgumentException("HTTP 只读接口仅支持 coverage=@stored（库内已导入的覆盖率）");
+                    }
                 }
                 Object out;
                 synchronized (queryLock) {
@@ -322,10 +336,14 @@ public final class HttpServerRunner implements AutoCloseable {
                         CommandSpec.checkedDouble("minExactRatio", q.get("minExactRatio"), 0.8, 0, 1),
                         CommandSpec.checkedInt("maxUnresolved", q.get("maxUnresolved"), 100, 0, 100000),
                         CommandSpec.checkedInt("maxComplexity", q.get("maxComplexity"), 25, 0, 1000)));
-                String fmt = q.getOrDefault("format", "");
-                if (!fmt.isBlank() && !"json".equalsIgnoreCase(fmt) && !"html".equalsIgnoreCase(fmt)
-                        && !"markdown".equalsIgnoreCase(fmt)) {
-                    throw new IllegalArgumentException("参数 format 仅支持 json | html | markdown，实际为: " + fmt);
+                String fmt = q.get("format");
+                if (fmt != null) {
+                    fmt = fmt.trim();
+                    // v0.8.23：?format= 空值此前静默按 markdown 返回
+                    if (fmt.isEmpty() || (!"json".equalsIgnoreCase(fmt) && !"html".equalsIgnoreCase(fmt)
+                            && !"markdown".equalsIgnoreCase(fmt))) {
+                        throw new IllegalArgumentException("参数 format 仅支持 json | html | markdown，实际为: " + fmt);
+                    }
                 }
                 if ("json".equalsIgnoreCase(fmt)) {
                     sendJson(ex, 200, res);

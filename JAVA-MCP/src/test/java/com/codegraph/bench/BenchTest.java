@@ -50,7 +50,7 @@ class BenchTest {
     @Test
     void runsAllToolsAndReportsLatencyBytesAndTokens() throws Exception {
         Map<String, Object> res = Bench.run(db, tasks, 3, 4000, false);
-        assertEquals("0.8.22", res.get("version"));
+        assertEquals("0.8.23", res.get("version"));
         Map<String, Object> mem = (Map<String, Object>) res.get("memory");
         assertNotNull(mem, "应包含 memory 块");
         assertTrue(((Number) mem.get("peakHeapUsedBytes")).longValue() > 0);

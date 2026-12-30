@@ -274,6 +274,16 @@ class JaCoCoCoverageTest {
                 0, false, true, COV_DIR.resolve("no-such.xml").toString(), false));
     }
 
+    @Test
+    void emptyCoverageSpecItemsFailFast() {
+        // 回归（v0.8.23）：label= 曾把空路径解析为仓库根目录；"," 仅分隔符曾静默得到空覆盖率
+        for (String spec : new String[]{"label=", "label= ", ",", " ; ", "=jacoco.xml"}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> svc.affectedTests("PricingCalculator.calculate", 4, 100, 0, false, true, spec, false), spec);
+            assertTrue(e.getMessage().contains("不能为空"), e.getMessage());
+        }
+    }
+
     // ------------------------------------------------------------------ 落库 / stored / stats
 
     @Test

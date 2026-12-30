@@ -50,13 +50,23 @@ public final class CoverageLoader {
             return cov;
         }
         String repoRoot = store.getMeta("repo_root").orElse(null);
-        for (String item : splitSpec(s)) {
+        List<String> items = splitSpec(s);
+        if (items.isEmpty()) {
+            throw new IllegalArgumentException("覆盖率规格不能为空或仅包含分隔符: " + spec);
+        }
+        for (String item : items) {
             String label = null;
             String pathPart = item;
             int eq = item.indexOf('=');
+            if (eq == 0) {
+                throw new IllegalArgumentException("覆盖率标签不能为空: " + item + "（格式 label=path 或直接 path）");
+            }
             if (eq > 0 && !looksLikePath(item.substring(0, eq))) {
                 label = item.substring(0, eq).trim();
                 pathPart = item.substring(eq + 1).trim();
+            }
+            if (pathPart.isEmpty()) {
+                throw new IllegalArgumentException("覆盖率路径不能为空: " + item + "（格式 label=path 或直接 path）");
             }
             Path p = resolvePath(pathPart, repoRoot);
             if (!Files.exists(p)) {

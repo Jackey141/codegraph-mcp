@@ -180,10 +180,13 @@ public final class CommandSpec {
         a.option(name).ifPresent(v -> checkedDouble(name, v, 0, min, max));
     }
 
-    /** HTTP/CLI 共用的整数范围校验：非整数或越界均抛 IllegalArgumentException（CLI rc=2 / HTTP 400）。 */
+    /** HTTP/CLI 共用的整数范围校验：非整数、空值或越界均抛 IllegalArgumentException（CLI rc=2 / HTTP 400）。 */
     public static int checkedInt(String name, String raw, int def, int min, int max) {
-        if (raw == null || raw.isBlank()) {
+        if (raw == null) {
             return def;
+        }
+        if (raw.isBlank()) {
+            throw new IllegalArgumentException("参数 " + name + " 不能为空");
         }
         int v;
         try {
@@ -199,8 +202,11 @@ public final class CommandSpec {
 
     /** 双精度范围校验（用于 report --min-exact-ratio）。 */
     public static double checkedDouble(String name, String raw, double def, double min, double max) {
-        if (raw == null || raw.isBlank()) {
+        if (raw == null) {
             return def;
+        }
+        if (raw.isBlank()) {
+            throw new IllegalArgumentException("参数 " + name + " 不能为空");
         }
         double v;
         try {

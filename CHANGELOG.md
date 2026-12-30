@@ -2,6 +2,33 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错），v0.8.3 为检索与推断修复（Gradle 多模块 classpath 推断、长注释头源码根识别、中文 FTS/docs LIKE 兜底、`workspace status --deep/--depth`、`lib/` jar 总量上限），v0.8.4 为同步与 POM 解析修复（显式 classpath 跨自动同步保留、中文多词 LIKE 逐词 AND、pom 不截断且去 BOM、`explore` usage 补全），v0.8.5 为同步与检索修复续（显式 classpath 变化触发全量重建、FTS 空结果任意查询回退 LIKE 子串、Gradle map 写法依赖推断），v0.8.6 为增量重建与自检健壮性修复（SCIP 索引变化触发全量重建且 `--full` 沿用库中 SCIP 文件、LIKE 兜底片段大小写不敏感定位、`doctor` 对损坏 `repo_root` 元数据不再崩溃、用法提示补全），v0.8.7 为参数解析与元数据健壮性修复（`--html`/`--ci`/`--launcher`/`--http` 布尔旗标不再吞位置参数、`--include-implementations` 可选值不吞符号；损坏 `repo_root` 元数据时 `explore`/`change-context`/`/api/doctor` 不再崩溃），v0.8.8 为编号与删除文件修复（`memory add` ADR 编号按已有最大编号+1、`change-context` git 差异含删除文件），v0.8.9 为死代码可见性与报告字节数修复（死代码有效可见性按最外层类型可见性降级、`report --html` 的 `bytes` 按 UTF-8 字节数），v0.8.10 为子进程超时与覆盖率会话修复（`Git.run` 与 `Installer` 版本探测先读输出再 waitFor 导致超时不生效，改为并发读流后按超时强制终止；`JaCoCoXml` 的 `<sessioninfo>` 此前被忽略导致 `Report.sessions` 恒空），v0.8.11 为静态托管与命令输出修复（静态文件路径二次解码导致文件名含 `+`/`%` 的页面 404；`memory search` 无库兜底遍历目录流未关闭且遇到 `*.md` 目录崩溃；`change-context --markdown` 就地重排 `changedSymbols` 改变 JSON 输出顺序），v0.8.12 为参数、workspace 路径与扫描口径修复（布尔旗标 `--flag=true/false` 被当成未知选项；`workspace add` 未拒绝路径中段的 `..`；`临时产物` 等目录在单仓索引/文档重建中未跳过），v0.8.13 为记忆文件过滤与命令退出码修复（`memory list/show/findAdr/add` 未过滤名为 `*.md` 的目录；`sync` 失败与 `install` 冲突仍返回退出码 0），v0.8.14 为 ADR 编码与 workspace 状态修复（GBK 编码 ADR 在 `memory` 子命令读取失败；`workspace status` 把已 `exclude` 的仓库仍列为 `unlisted`；`Workspace.withoutRepo(null, ...)` NPE），v0.8.15 为 MCP 参数容错与 ADR 规范化修复（MCP `ToolArgs` 把 `"yes"`/`"1"`/`"on"` 静默判为 false、字符串浮点 `"8.0"` 被当非法整数；`memory add` 标题换行只替换 frontmatter、`--symbols` 未去空白且保留空项），v0.8.16 为 CLI 参数口径与文档索引修复（`--include-implementations` 校验只认 true/false 与 Args 口径不一致；`memory` 未传 `--db` 时忽略 `--repo` 的默认库；`rebuildDocuments` 只按 UTF-8 读 Markdown/ADR 导致 GBK 文档被静默跳过），v0.8.17 为 MCP schema 与参数校验修复（`change-context` schema 缺 `head` 导致 stdio 拒绝该参数；`serve` 的 `PORT` 环境变量未校验；`**/X` 排除模式匹配不到根目录文件），v0.8.18 为 MCP 参数校验与 workspace 深度修复（HTTP `tools/call` 补齐 inputSchema 校验、`ToolArgs.intValue` 拒绝小数/越界 Number、`workspace` 显式 `--depth` 优先于 `--deep`），v0.8.19 为 CLI 参数规格与 HTTP 参数校验修复（缺值选项静默回退默认值、`test-impact select` 白名单漏选项、嵌套 workspace 重复 init 误报未发现、HTTP `arguments` 非对象/数组元素/null 未校验），v0.8.20 为基准任务参数与 HTTP 查询参数修复（bench 任务级 `compact`/`maxTokens` 被忽略、任务参数 Number 截断/布尔静默 false；HTTP 布尔与 `format` 查询参数非法值静默回退；CLI `--db=`/`--out=` 空值落到当前目录），v0.8.21 为 CLI 空值选项、HTTP 查询编码与 JSON 解析修复（`--repo=`/`--web=`/`--mode=` 等空值静默回退默认或落到当前目录；HTTP 查询参数非法 percent 编码被静默跳过；`change-context` 误伤含 `..` 的合法文件名；`MiniJson` 接受 `01/1./.5` 等非法 JSON 数字与未转义控制字符），v0.8.22 为 CLI 空值与 MCP HTTP JSON-RPC 修复（`--coverage=`/`--test=`/`--min-exact-ratio=`/`--java=`/`--jar=` 空值静默回退；`index ""` 索引当前目录；MCP HTTP 缺会话请求返回 200、`id:null` 被当通知、无会话通知回错误包）。
 
+## [0.8.23] - 2026-12-30
+
+v0.8.23 = **CLI/HTTP 空值口径与覆盖率规格修复**：`CommandSpec.checkedInt/checkedDouble` 对显式空值（`--limit=`/`--depth=`/`--max-tokens=`/`?limit=` 等）返回「参数 x 不能为空」而非静默回退默认；HTTP `/api/explore` 的 `?mode=`/`?detail=`、`/api/report` 的 `?format=`、`/api/test-impact` 的 `?coverage=` 显式空值返回 400（此前分别静默 auto/normal/markdown/库内覆盖率）；`coverage=@stored` 忽略大小写；覆盖率规格 `label=` 空路径不再把仓库根当报告目录扫描、仅分隔符（`,`/`;`）不再静默得到空覆盖率、`=path` 空标签报错。**208 项测试全绿（0 失败、0 跳过）**，Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+- **CLI/HTTP 数值空值**（`cli/CommandSpec.java`）：`checkedInt`/`checkedDouble` 对非 null 空值抛「参数 x 不能为空」；CLI 数值选项与 HTTP 数值查询参数（`limit/depth/maxCycles/minExactRatio/maxUnresolved/maxComplexity/maxNodes/minSize` 等）口径统一。
+- **HTTP 枚举/格式空值**（`http/HttpServerRunner.java`）：`/api/explore?mode=`、`?detail=`、`/api/report?format=` 显式空值返回 400；`format` 先 trim 再校验。
+- **HTTP coverage 空值与大小写**（`http/HttpServerRunner.java`）：`/api/test-impact?coverage=` 返回 400「参数 coverage 不能为空（仅支持 @stored）」；`coverage=@STORED` 与 CLI 一样忽略大小写。
+- **覆盖率规格空路径/空项**（`coverage/CoverageLoader.java`）：`label=` 报「覆盖率路径不能为空」；`=jacoco.xml` 报「覆盖率标签不能为空」；仅 `,`/`;`/空白分隔符报「覆盖率规格不能为空或仅包含分隔符」。
+
+### 测试
+- `CommandSpecTest.blankCoverageTestAndReportOptionsAreRejected` 增补 `--limit=`/`--max-tokens=`/`--max-cycles=` 空值（11 项不变）。
+- 新增 `JaCoCoCoverageTest.emptyCoverageSpecItemsFailFast`（10→11）：`label=`、`label= `、`,`、` ; `、`=jacoco.xml` 均报「不能为空」。
+- 新增 `HttpServerRunnerTest.blankEnumNumericAndCoverageQueryParamsAreRejected`（11→12）：`mode=`/`detail=`/`limit=`/`format=`/`coverage=` 返回 400，`coverage=@STORED` 返回 200。
+- 全量 **208 项，0 失败，0 跳过**（`PATH` 含 PortableGit 时 git 相关用例实跑）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.23。
+
+### 构建与发布校验
+- `mvn test`：**208 项，0 失败，0 跳过**；`mvn -DskipTests package`：jar 40,580,416 B（md5 `addd860b984557da70e58f47525dbe7d`）。
+- 发布 `dist/codegraph-mcp-0.8.23.zip` 与 `dist/codegraph-mcp-0.8.23-jre.zip`（sha256 见同目录 `.sha256` 与 `word/43`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致。
+- CLI 冒烟：`version` = 0.8.23；`explore 'AX' --mode fts` 命中 `demo.Pay#tax(double)`；`doctor` 示例仓库 `ok=true`；`explore AX --limit=` 报「参数 limit 不能为空」；`affected-tests ... --coverage label=` 报「覆盖率路径不能为空」；`--coverage ','` 报「覆盖率规格不能为空或仅包含分隔符」。
+- `scripts/mcp_probe.py`：**PROBE OK**（server version 0.8.23）。
+
+### 披露
+- CLI 数值选项显式空值错误信息由「需要是整数，实际为: 」改为「参数 x 不能为空」（退出码仍 2）；HTTP 数值/枚举/格式/覆盖率空值查询参数由默认值改为 400。
+- 覆盖率规格 `label=` 不再扫描仓库根目录；`,`/`;` 等仅分隔符不再静默返回空覆盖率。
+- 仍未修限制：`GET /mcp` 无 SSE；FTS5 unicode61 无中文分词（靠 LIKE 兜底）；跨仓冲突类型按 FQN 引用时 canonical 优先；M-14 的 GLM-4.7-Flash 多轮 Agent A/B 仍待 `ZHIPUAI_API_KEY`。
+
 ## [0.8.22] - 2026-12-30
 
 v0.8.22 = **CLI 空值与 MCP HTTP JSON-RPC 修复**：CLI 另有 `--coverage=`、`--test=`、`--min-exact-ratio=`、`--java=`、`--jar=` 显式空值此前静默回退默认（`--test=` 会按聚合覆盖率导入、`--min-exact-ratio=` 按 0.8、`--java=/--jar=` 自动探测）；`index ""` 会把当前目录当仓库索引、`coverage import ""` / `test-impact publish ""` 报空路径；MCP HTTP 缺 `Mcp-Session-Id` 的请求此前返回 HTTP 200（测试注释已写 400）、JSON-RPC `id:null` 被当作通知不回包、无会话通知会返回错误对象而不是 202 空体。**206 项测试全绿（0 失败、0 跳过）**，Schema 仍 v5，无新命令/表结构变更。

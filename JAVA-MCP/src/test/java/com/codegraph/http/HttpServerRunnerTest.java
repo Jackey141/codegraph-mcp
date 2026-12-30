@@ -211,6 +211,17 @@ class HttpServerRunnerTest {
     }
 
     @Test
+    void blankEnumNumericAndCoverageQueryParamsAreRejected() throws Exception {
+        // 回归（v0.8.23）：?mode=/?detail=/?limit=/?format=/?coverage= 空值此前静默回退默认；coverage=@STORED 大小写与 CLI 不一致
+        assertEquals(400, get("/api/explore?q=OrderService&mode=").statusCode());
+        assertEquals(400, get("/api/explore?q=OrderService&detail=").statusCode());
+        assertEquals(400, get("/api/explore?q=OrderService&limit=").statusCode());
+        assertEquals(400, get("/api/report?format=").statusCode());
+        assertEquals(400, get("/api/test-impact?symbol=placeOrder&coverage=").statusCode());
+        assertEquals(200, get("/api/test-impact?symbol=placeOrder&coverage=@STORED").statusCode());
+    }
+
+    @Test
     void malformedPercentEncodingInQueryIsRejected() {
         // 回归（v0.8.21）：非法 percent 编码此前被静默跳过（?mode=%ZZ 回退默认值）
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,

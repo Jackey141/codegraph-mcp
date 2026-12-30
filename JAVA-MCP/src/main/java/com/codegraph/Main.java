@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.22";
+    private static final String VERSION = "0.8.23";
 
     private Main() {
     }

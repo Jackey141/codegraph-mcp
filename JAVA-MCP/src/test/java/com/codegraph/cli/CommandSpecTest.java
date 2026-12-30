@@ -184,6 +184,9 @@ class CommandSpecTest {
                 {"report", "--min-exact-ratio="},
                 {"install", "--java="},
                 {"install", "--jar="},
+                {"explore", "x", "--limit="},
+                {"explore", "x", "--max-tokens="},
+                {"report", "--max-cycles="},
         }) {
             IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                     () -> CommandSpec.validate(argv[0], Args.parse(argv, 1)), String.join(" ", argv));
