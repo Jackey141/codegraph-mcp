@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpServerRunner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(HttpServerRunner.class);
-    private static final String VERSION = "0.8.25";
+    private static final String VERSION = "0.8.27";
     private static final Set<EdgeKind> ALL_KINDS = Set.of(EdgeKind.values());
     private static final int MAX_API_PER_MINUTE = 120;
     private static final int MAX_QUERY_LEN = 200;
@@ -315,11 +315,18 @@ public final class HttpServerRunner implements AutoCloseable {
             case "/api/change-context" -> {
                 List<String> files = new ArrayList<>();
                 String fs = q.get("files");
-                if (fs != null && !fs.isBlank()) {
+                if (fs != null) {
+                    // v0.8.27：?files= 空值或 ?files=, 此前静默退回 git 工作区模式
+                    if (fs.isBlank()) {
+                        throw new IllegalArgumentException("参数 files 不能为空");
+                    }
                     for (String part : fs.split(",")) {
                         if (!part.isBlank()) {
                             files.add(part.trim());
                         }
+                    }
+                    if (files.isEmpty()) {
+                        throw new IllegalArgumentException("参数 files 不能为空或仅包含分隔符（逗号分隔文件路径）");
                     }
                 }
                 boolean compact = boolQuery(q, "compact", false);

@@ -230,6 +230,32 @@ class CliCoverageTest {
         }
     }
 
+    @Test
+    void blankWorkspaceDirArgsAreRejected() {
+        // 回归（v0.8.26）：显式空 workspace 目录此前回退当前目录，可能误初始化/修改当前目录清单
+        for (String[] argv : new String[][]{
+                {"workspace", "init", ""},
+                {"workspace", "list", ""},
+                {"workspace", "remove", "repo", ""},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> Main.run(argv), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("不能为空"), e.getMessage());
+        }
+    }
+
+    @Test
+    void blankChangeFilesListIsRejected(@TempDir Path tmp) throws Exception {
+        // 回归（v0.8.27）：change --files "," / " , , " 此前得到空列表并静默退回 git 工作区模式
+        Path db = tmp.resolve("graph.db");
+        new ProjectIndexer().index(FIXTURE, db, false);
+        for (String files : new String[]{",", " , , ", " , "}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> Main.run(new String[]{"change", "--files", files, "--db", db.toString()}));
+            assertTrue(e.getMessage().contains("仅包含分隔符"), e.getMessage());
+        }
+    }
+
     private static Map<String, Object> map(Object o) {
         return (Map<String, Object>) o;
     }

@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.25";
+    private static final String VERSION = "0.8.27";
 
     private Main() {
     }
@@ -424,9 +424,15 @@ public final class Main {
         Path db = CliSupport.dbFromOption(a);
         CliSupport.requireDbExists(db);
         List<String> files = new ArrayList<>();
-        for (String s : a.stringOption("files", "").split(",")) {
-            if (!s.isBlank()) {
-                files.add(s.trim());
+        if (a.option("files").isPresent()) {
+            for (String s : a.stringOption("files", "").split(",")) {
+                if (!s.isBlank()) {
+                    files.add(s.trim());
+                }
+            }
+            // v0.8.27：--files "," / " ; " 此前得到空列表并静默退回 git 工作区模式
+            if (files.isEmpty()) {
+                throw new IllegalArgumentException("参数 --files 不能为空或仅包含分隔符（逗号分隔文件路径）");
             }
         }
         try (Database d = Database.open(db)) {
@@ -1065,7 +1071,11 @@ public final class Main {
     }
 
     private static Path workspaceDir(String arg) {
-        Path root = (arg == null || arg.isBlank() ? Paths.get("") : Paths.get(arg)).toAbsolutePath().normalize();
+        // v0.8.27：显式空 workspace 目录此前回退当前目录，可能误初始化/修改当前目录清单；省略参数才默认当前目录
+        if (arg != null && arg.isBlank()) {
+            throw new IllegalArgumentException("workspace 目录不能为空");
+        }
+        Path root = (arg == null ? Paths.get("") : Paths.get(arg)).toAbsolutePath().normalize();
         if (!Files.isDirectory(root)) {
             throw new IllegalArgumentException("workspace 目录不存在: " + root);
         }

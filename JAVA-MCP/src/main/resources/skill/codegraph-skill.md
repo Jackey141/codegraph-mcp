@@ -120,8 +120,10 @@
 - **v0.8.23 CLI/HTTP 空值口径与覆盖率规格修复**：CLI/HTTP 数值参数显式空值（`--limit=`/`?limit=` 等）报「不能为空」；HTTP `?mode=`/`?detail=`/`?format=`/`?coverage=` 空值返回 400（此前静默回退默认/库内覆盖率）；`coverage=@STORED` 大小写与 CLI 一致；覆盖率规格 `label=`（空路径）与 `,`/`;`（仅分隔符）报错，不再扫描仓库根或静默返回空覆盖率。
 - **v0.8.24 增量索引解析失败清理旧符号修复**：已成功索引的 Java 文件改为语法错误后，增量索引解析失败（`parse_ok=0`）会先删除该文件旧符号、边、未解析引用与注解，并清理其他文件中指向它的悬空边，不再保留过期符号；再次索引仍按哈希跳过坏文件不重试。
 - **v0.8.25 CLI 空查询位置参数修复**：`explore ""`、`callers ""`、`impact ""`、`affected-tests ""`、`test-impact select ""` 显式空/纯空白查询参数报中文「用法」错误（退出码 2），不再返回「未找到符号: 」/空查询结果 JSON（此前 `explore ""` 退出码 0）。
+- **v0.8.26 workspace 空目录参数修复**：`workspace init/list/status/add/remove/exclude/unexclude` 显式空 workspace 目录参数（如 `workspace init ""`、`workspace remove repo ""`）报「workspace 目录不能为空」（退出码 2），不再回退当前目录；省略参数仍默认当前目录。
+- **v0.8.27 change 空文件列表修复**：`change --files ","`/`" , , "`（仅逗号分隔符）与 HTTP `/api/change-context?files=`/`?files=,` 报「不能为空或仅包含分隔符」（HTTP 400），不再静默退回 git 工作区模式。
 
-## 边界与限制（v0.8.25：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.27：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。
@@ -147,6 +149,8 @@
 - CLI/HTTP 空值与覆盖率规格边界（v0.8.23）：CLI `--limit=`/`--depth=`/`--max-tokens=` 等数值选项与 HTTP `?limit=`/`?depth=`/`?maxCycles=`/`?minExactRatio=` 等空值报「不能为空」（HTTP 400）；HTTP `?mode=`/`?detail=`/`?format=`/`?coverage=` 空值 400，`coverage=@stored` 忽略大小写；覆盖率规格 `label=` 报「覆盖率路径不能为空」、仅分隔符报「覆盖率规格不能为空或仅包含分隔符」、`=path` 报「覆盖率标签不能为空」；
 - 增量索引解析失败边界（v0.8.24）：解析失败的文件会记录新哈希并置 `parse_ok=0`，同时清理其旧符号/边/未解析引用/注解（此前保留过期符号）；坏文件修正后哈希变化会重新解析，未修正时再次索引不重试；
 - CLI 空查询位置参数边界（v0.8.25）：`explore/callers/impact/affected-tests/test-impact select` 的查询/符号位置参数为空或纯空白时报「用法」错误（退出码 2）；含空白但非空（如 `" A "`）仍原样传入查询层；
+- workspace 空目录参数边界（v0.8.26）：显式空/纯空白 workspace 目录参数报「workspace 目录不能为空」（退出码 2）；完全省略目录参数仍默认当前目录；
+- change 文件列表边界（v0.8.27）：`--files` 仅支持逗号分隔；显式传空项/仅分隔符（`","`/`" , , "`）与 HTTP `files=`/`files=,` 报错（CLI 退出码 2 / HTTP 400）；完全省略 `--files` 仍按 git 工作区/提交区间模式；
 - P2 精确解析模式（v0.5，v0.8.1 起 JDT 源码根不再受 128 限制）：`--resolver jdt` 用内嵌 Eclipse JDT 逐文件绑定解析（`EXACT`、`resolver=jdt`，索引更慢、fat jar 更大）；`--resolver scip` 导入 scip-java 的 `index.scip`（`resolver=scip`，未覆盖处回退 Symbol Solver、不回退启发式）。JDT 不可用或 SCIP 文件缺失/损坏时自动回退 `auto`，并在 `index` 输出的 `precise.fallback` 记录原因，不会静默失败。
 - P2 JaCoCo 覆盖率（v0.5）：`coverage import <jacoco.xml> [--test <TestClass|Class#method>] [--reset]` 落库（表 `coverage_methods`，schema v4）；按符号 key 存方法级覆盖，映射不到的方法计入 `unmatched` 不硬凑。**普通聚合报告无法把覆盖归因到具体测试**——只有按测试拆分的报告（目录内文件名解析为测试标签，或 `label=path`）才能标 `coverage`/`both` 并关闭 `runAllFallback`；聚合覆盖率只提升整体 confidence。覆盖率对应某次执行，代码改动后可能过期；`--shadow` 用于先观察建议集与全量集的差异。
 - `change-context` 默认看工作区与 HEAD 的差异（含未跟踪的新 `.java`）；`base` 给出时看 `base...head` 的已提交差异；`files` 给出时整文件视为改动，不依赖 git。

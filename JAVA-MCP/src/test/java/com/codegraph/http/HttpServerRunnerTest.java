@@ -219,6 +219,9 @@ class HttpServerRunnerTest {
         assertEquals(400, get("/api/report?format=").statusCode());
         assertEquals(400, get("/api/test-impact?symbol=placeOrder&coverage=").statusCode());
         assertEquals(200, get("/api/test-impact?symbol=placeOrder&coverage=@STORED").statusCode());
+        // v0.8.27：files= 空值或 files=, 此前静默退回 git 工作区模式
+        assertEquals(400, get("/api/change-context?files=").statusCode());
+        assertEquals(400, get("/api/change-context?files=,").statusCode());
     }
 
     @Test
