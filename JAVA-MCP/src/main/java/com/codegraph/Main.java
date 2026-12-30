@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.21";
+    private static final String VERSION = "0.8.22";
 
     private Main() {
     }
@@ -182,7 +182,7 @@ public final class Main {
 
     private static int index(Args a) throws Exception {
         String repo = a.positional(0, null);
-        if (repo == null) {
+        if (repo == null || repo.isBlank()) {
             throw new IllegalArgumentException("用法: codegraph index <repo> [--db <file>] [--full] [--resolver fast|auto|solver|jdt|scip] [--classpath <p1;p2>] [--scip <index.scip>]");
         }
         Path repoRoot = Paths.get(repo).toAbsolutePath().normalize();
@@ -368,7 +368,7 @@ public final class Main {
             switch (sub) {
                 case "import" -> {
                     String file = a.positional(1, null);
-                    if (file == null) {
+                    if (file == null || file.isBlank()) {
                         throw new IllegalArgumentException("用法: codegraph coverage import <jacoco.xml> [--db <file>] [--test <TestClass|Class#method>] [--reset]");
                     }
                     Path xml = Paths.get(file).toAbsolutePath().normalize();
@@ -388,7 +388,7 @@ public final class Main {
         String sub = a.positional(0, "select");
         if (sub.equals("publish")) {
             String file = a.positional(1, null);
-            if (file == null) {
+            if (file == null || file.isBlank()) {
                 throw new IllegalArgumentException("用法: codegraph test-impact publish <jacoco.xml> [--test <TestClass|Class#method>] [--db <file>] [--reset]");
             }
             Path db = CliSupport.dbFromOption(a);

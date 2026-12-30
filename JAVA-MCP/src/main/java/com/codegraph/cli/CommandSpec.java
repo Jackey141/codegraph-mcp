@@ -24,7 +24,7 @@ public final class CommandSpec {
     /** v0.8.21：显式空值会静默回退默认或落到当前目录的选项（此前 --mode=/--repo=/--web= 等被静默接受）。 */
     private static final Set<String> NON_BLANK_OPTIONS = Set.of(
             "repo", "web", "host", "mode", "detail", "resolver", "files", "scip", "file", "path",
-            "client", "rules-file", "tasks");
+            "client", "rules-file", "tasks", "coverage", "test", "min-exact-ratio", "java", "jar");
 
     private record Spec(String usage, Set<String> options, Set<String> flags) {
     }

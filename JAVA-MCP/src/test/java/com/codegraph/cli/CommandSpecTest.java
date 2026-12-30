@@ -175,6 +175,23 @@ class CommandSpecTest {
     }
 
     @Test
+    void blankCoverageTestAndReportOptionsAreRejected() {
+        // 回归（v0.8.22）：--coverage=/--test=/--min-exact-ratio=/--java=/--jar= 空值此前静默回退默认（聚合覆盖/0.8/自动探测）
+        for (String[] argv : new String[][]{
+                {"affected-tests", "sym", "--coverage="},
+                {"coverage", "import", "x.xml", "--test="},
+                {"test-impact", "publish", "x.xml", "--test="},
+                {"report", "--min-exact-ratio="},
+                {"install", "--java="},
+                {"install", "--jar="},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> CommandSpec.validate(argv[0], Args.parse(argv, 1)), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("不能为空"), e.getMessage());
+        }
+    }
+
+    @Test
     void commandHelpPrintsUsageForKnownCommand() throws Exception {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

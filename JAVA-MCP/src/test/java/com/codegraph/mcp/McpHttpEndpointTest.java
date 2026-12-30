@@ -96,8 +96,9 @@ class McpHttpEndpointTest {
         assertEquals(202, notif.statusCode());
         assertEquals("", notif.body());
 
-        // 无会话调用 -> 400 + JSON-RPC error
+        // 无会话调用 -> 400 + JSON-RPC error（v0.8.22：此前返回 200）
         HttpResponse<String> noSid = post("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\"}", null, TOKEN);
+        assertEquals(400, noSid.statusCode());
         Map<String, Object> noSidBody = parse(noSid.body());
         assertTrue(noSidBody.containsKey("error"), noSid.body());
         // 未知会话 -> 404
@@ -111,6 +112,30 @@ class McpHttpEndpointTest {
         assertEquals(204, optRes.statusCode());
         assertEquals("*", optRes.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
         assertTrue(optRes.headers().firstValue("Access-Control-Expose-Headers").orElse("").contains("Mcp-Session-Id"));
+    }
+
+    @Test
+    void jsonRpcNullIdAndNotificationWithoutSession() throws Exception {
+        // 回归（v0.8.22）：id:null 是请求而非通知；无会话的通知不应回错误包（202 空体）；缺会话请求应 400
+        HttpResponse<String> init = post("{\"jsonrpc\":\"2.0\",\"id\":100,\"method\":\"initialize\",\"params\":{}}", null, TOKEN);
+        assertEquals(200, init.statusCode());
+        String sid = init.headers().firstValue("Mcp-Session-Id").orElse(null);
+        assertNotNull(sid);
+
+        HttpResponse<String> nullId = post("{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"ping\"}", sid, TOKEN);
+        assertEquals(200, nullId.statusCode());
+        Map<String, Object> body = parse(nullId.body());
+        assertTrue(body.containsKey("result"), nullId.body());
+        assertTrue(body.containsKey("id"), nullId.body());
+        assertEquals(null, body.get("id"));
+
+        HttpResponse<String> notif = post("{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}", null, TOKEN);
+        assertEquals(202, notif.statusCode());
+        assertEquals("", notif.body());
+
+        HttpResponse<String> missing = post("{\"jsonrpc\":\"2.0\",\"id\":101,\"method\":\"ping\"}", null, TOKEN);
+        assertEquals(400, missing.statusCode());
+        assertTrue(parse(missing.body()).containsKey("error"), missing.body());
     }
 
     @Test

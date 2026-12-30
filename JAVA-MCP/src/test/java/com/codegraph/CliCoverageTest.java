@@ -15,6 +15,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** CLI 端到端（P2）：coverage import/show、affected-tests --coverage/--shadow、test-impact select/publish。 */
@@ -193,6 +194,23 @@ class CliCoverageTest {
     }
 
     @SuppressWarnings("unchecked")
+    @Test
+    void blankPositionalRepoAndFileArgsAreRejected(@TempDir Path tmp) throws Exception {
+        // 回归（v0.8.22）：index "" 此前索引当前目录、coverage import "" / test-impact publish "" 报空路径
+        Path db = tmp.resolve("graph.db");
+        new ProjectIndexer().index(FIXTURE, db, false);
+        String dbArg = db.toString();
+        for (String[] argv : new String[][]{
+                {"index", "", "--db", dbArg},
+                {"coverage", "import", "", "--db", dbArg},
+                {"test-impact", "publish", "", "--db", dbArg},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> Main.run(argv), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("用法"), e.getMessage());
+        }
+    }
+
     private static Map<String, Object> map(Object o) {
         return (Map<String, Object>) o;
     }

@@ -229,6 +229,7 @@ public final class McpHttpEndpoint {
         }
         List<Object> responses = new ArrayList<>();
         boolean initialized = false;
+        boolean missingSession = false;
         for (Object m : messages) {
             if (!(m instanceof Map<?, ?> mm)) {
                 responses.add(error(null, -32600, "Invalid Request: 需要 JSON 对象"));
@@ -236,7 +237,8 @@ public final class McpHttpEndpoint {
             }
             Map<String, Object> msg = (Map<String, Object>) mm;
             Object idPresent = msg.get("id");
-            boolean isRequest = idPresent != null;
+            // v0.8.22：JSON-RPC 以是否含 id 成员区分请求/通知；此前 id:null 被当成通知不回包
+            boolean isRequest = msg.containsKey("id");
             String method = msg.get("method") == null ? null : String.valueOf(msg.get("method"));
             if (method == null) {
                 responses.add(error(isRequest ? idPresent : null, -32600, "Invalid Request: 缺少 method"));
@@ -244,6 +246,9 @@ public final class McpHttpEndpoint {
             }
             Map<String, Object> params = msg.get("params") instanceof Map<?, ?> p ? (Map<String, Object>) p : Map.of();
             if ("initialize".equals(method)) {
+                if (!isRequest) {
+                    continue;
+                }
                 String pv = params.get("protocolVersion") == null ? LATEST_PROTOCOL : String.valueOf(params.get("protocolVersion"));
                 String chosen = SUPPORTED_PROTOCOLS.contains(pv) ? pv : LATEST_PROTOCOL;
                 String newId = UUID.randomUUID().toString();
@@ -263,7 +268,12 @@ public final class McpHttpEndpoint {
                 continue;
             }
             if (sid == null || sid.isBlank()) {
+                if (!isRequest) {
+                    // 通知不需要响应体；无会话时同样静默忽略，由后续 202 响应收口
+                    continue;
+                }
                 responses.add(error(idPresent, -32600, "缺少 Mcp-Session-Id：请先调用 initialize"));
+                missingSession = true;
                 continue;
             }
             Session session = sessions.get(sid);
@@ -281,6 +291,12 @@ public final class McpHttpEndpoint {
         if (responses.isEmpty()) {
             // 只有通知：Streamable HTTP 规范要求 202 Accepted
             send(ex, 202, "application/json; charset=utf-8", new byte[0]);
+            return;
+        }
+        if (missingSession && !initialized) {
+            // v0.8.22：缺少会话的请求按 HTTP 400 返回 JSON-RPC 错误（此前返回 200）
+            Object out = isBatch ? responses : responses.get(0);
+            sendJson(ex, 400, out);
             return;
         }
         Object out = isBatch ? responses : responses.get(0);

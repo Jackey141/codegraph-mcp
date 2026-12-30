@@ -38,7 +38,7 @@ import java.util.function.Supplier;
  */
 public final class Bench {
 
-    public static final String VERSION = "0.8.21";
+    public static final String VERSION = "0.8.22";
     private static final int MIN_RUNS = 1;
     private static final int MAX_RUNS = 200;
 
