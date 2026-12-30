@@ -195,6 +195,14 @@ class CommandSpecTest {
     }
 
     @Test
+    void blankCorsOptionIsRejected() {
+        // 回归（v0.8.28）：serve --cors= 显式空值此前被 HttpServerRunner 当成 "*"（允许任意来源）
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> CommandSpec.validate("serve", Args.parse(new String[]{"serve", "--cors="}, 1)));
+        assertTrue(e.getMessage().contains("--cors") && e.getMessage().contains("不能为空"), e.getMessage());
+    }
+
+    @Test
     void commandHelpPrintsUsageForKnownCommand() throws Exception {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();
