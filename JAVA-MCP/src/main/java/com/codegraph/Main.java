@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.28";
+    private static final String VERSION = "0.8.29";
 
     private Main() {
     }
@@ -430,7 +430,7 @@ public final class Main {
                     files.add(s.trim());
                 }
             }
-            // v0.8.28：--files "," / " ; " 此前得到空列表并静默退回 git 工作区模式
+            // v0.8.29：--files "," / " ; " 此前得到空列表并静默退回 git 工作区模式
             if (files.isEmpty()) {
                 throw new IllegalArgumentException("参数 --files 不能为空或仅包含分隔符（逗号分隔文件路径）");
             }
@@ -1071,7 +1071,7 @@ public final class Main {
     }
 
     private static Path workspaceDir(String arg) {
-        // v0.8.28：显式空 workspace 目录此前回退当前目录，可能误初始化/修改当前目录清单；省略参数才默认当前目录
+        // v0.8.29：显式空 workspace 目录此前回退当前目录，可能误初始化/修改当前目录清单；省略参数才默认当前目录
         if (arg != null && arg.isBlank()) {
             throw new IllegalArgumentException("workspace 目录不能为空");
         }

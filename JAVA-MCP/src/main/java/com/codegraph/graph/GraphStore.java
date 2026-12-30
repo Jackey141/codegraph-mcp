@@ -557,6 +557,20 @@ public final class GraphStore {
         return out;
     }
 
+    /** 解析失败（parse_ok=0）的文件路径集合，供增量索引判断失败/恢复状态变化。 */
+    public Set<String> parseFailedPaths() {
+        Set<String> out = new java.util.LinkedHashSet<>();
+        try (Statement st = conn.createStatement();
+             ResultSet rs = st.executeQuery("SELECT path FROM files WHERE parse_ok = 0")) {
+            while (rs.next()) {
+                out.add(rs.getString(1));
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException("读取解析失败文件失败: " + e.getMessage(), e);
+        }
+        return out;
+    }
+
     public List<Symbol> allSymbols() {
         return findSymbols(null, List.of(), null);
     }

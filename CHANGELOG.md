@@ -2,6 +2,32 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 的记录方式；v0.2 为 P0 全套，v0.3/v0.4 为 P1 精度与深度分析，v0.5 为 P2 精确模式（JDT/SCIP）与 JaCoCo 覆盖率驱动测试选择，v0.5.1 为 P2 精度/性能收尾（真实 scip-java 验证 + JDT 优化 + 未解析清零），v0.5.2 为真实多模块仓库压测（4 个修复）+ LLM A/B 量化实验框架，v0.5.3 为全量体验测试 P1 修复与版本文案同步，v0.5.4 为 B1 批次（校验/错误码/反馈一致性），v0.5.5 为 B2 批次（Web 闭环、HTTP 能力对齐与编码/体验修复），v0.6.0 为 B3 批次（Schema v5 + FTS5/文档节点/ADR/外部父类型/内存 GC 采集与 SCIP 真实模块验证），v0.7.0 为 B4 批次（交互依赖图 + CI 门禁模板、jlink 运行时、MCP Streamable HTTP + 多仓/worktree、多轮 tool-use Agent A/B），v0.7.1 为 M-10 部分（JDT 类型继承绑定）+ 多仓 workspace 清单与 FQN 冲突检测，v0.7.2 为 workspace 清单增强（范围索引、include/exclude 冲突排除、嵌套仓库增删、逐仓统计），v0.7.3 为跨仓冲突符号命名空间隔离（`<repo>::` 前缀 + 同仓调用正确归属 + 隔离变化自动全量重建），v0.7.4 为 workspace 收尾（嵌套仓库递归发现 `--deep/--depth`、`workspace add` 合法性/重叠校验、`workspace status` 未列入清单仓库提示），v0.8.0 为 M-10 完整接管（JDT 接管继承/调用/类型引用/覆写，无 Lombok 仓库不再启用 Symbol Solver），v0.8.1 修复 v0.8.0 披露的 JDT varargs 覆写参数口径、源码根上限与 Lombok 全仓重复扫描，v0.8.2 为缺陷修复（classpath 推断上限对齐 400、全解析失败图谱 doctor 判错），v0.8.3 为检索与推断修复（Gradle 多模块 classpath 推断、长注释头源码根识别、中文 FTS/docs LIKE 兜底、`workspace status --deep/--depth`、`lib/` jar 总量上限），v0.8.4 为同步与 POM 解析修复（显式 classpath 跨自动同步保留、中文多词 LIKE 逐词 AND、pom 不截断且去 BOM、`explore` usage 补全），v0.8.5 为同步与检索修复续（显式 classpath 变化触发全量重建、FTS 空结果任意查询回退 LIKE 子串、Gradle map 写法依赖推断），v0.8.6 为增量重建与自检健壮性修复（SCIP 索引变化触发全量重建且 `--full` 沿用库中 SCIP 文件、LIKE 兜底片段大小写不敏感定位、`doctor` 对损坏 `repo_root` 元数据不再崩溃、用法提示补全），v0.8.7 为参数解析与元数据健壮性修复（`--html`/`--ci`/`--launcher`/`--http` 布尔旗标不再吞位置参数、`--include-implementations` 可选值不吞符号；损坏 `repo_root` 元数据时 `explore`/`change-context`/`/api/doctor` 不再崩溃），v0.8.8 为编号与删除文件修复（`memory add` ADR 编号按已有最大编号+1、`change-context` git 差异含删除文件），v0.8.9 为死代码可见性与报告字节数修复（死代码有效可见性按最外层类型可见性降级、`report --html` 的 `bytes` 按 UTF-8 字节数），v0.8.10 为子进程超时与覆盖率会话修复（`Git.run` 与 `Installer` 版本探测先读输出再 waitFor 导致超时不生效，改为并发读流后按超时强制终止；`JaCoCoXml` 的 `<sessioninfo>` 此前被忽略导致 `Report.sessions` 恒空），v0.8.11 为静态托管与命令输出修复（静态文件路径二次解码导致文件名含 `+`/`%` 的页面 404；`memory search` 无库兜底遍历目录流未关闭且遇到 `*.md` 目录崩溃；`change-context --markdown` 就地重排 `changedSymbols` 改变 JSON 输出顺序），v0.8.12 为参数、workspace 路径与扫描口径修复（布尔旗标 `--flag=true/false` 被当成未知选项；`workspace add` 未拒绝路径中段的 `..`；`临时产物` 等目录在单仓索引/文档重建中未跳过），v0.8.13 为记忆文件过滤与命令退出码修复（`memory list/show/findAdr/add` 未过滤名为 `*.md` 的目录；`sync` 失败与 `install` 冲突仍返回退出码 0），v0.8.14 为 ADR 编码与 workspace 状态修复（GBK 编码 ADR 在 `memory` 子命令读取失败；`workspace status` 把已 `exclude` 的仓库仍列为 `unlisted`；`Workspace.withoutRepo(null, ...)` NPE），v0.8.15 为 MCP 参数容错与 ADR 规范化修复（MCP `ToolArgs` 把 `"yes"`/`"1"`/`"on"` 静默判为 false、字符串浮点 `"8.0"` 被当非法整数；`memory add` 标题换行只替换 frontmatter、`--symbols` 未去空白且保留空项），v0.8.16 为 CLI 参数口径与文档索引修复（`--include-implementations` 校验只认 true/false 与 Args 口径不一致；`memory` 未传 `--db` 时忽略 `--repo` 的默认库；`rebuildDocuments` 只按 UTF-8 读 Markdown/ADR 导致 GBK 文档被静默跳过），v0.8.17 为 MCP schema 与参数校验修复（`change-context` schema 缺 `head` 导致 stdio 拒绝该参数；`serve` 的 `PORT` 环境变量未校验；`**/X` 排除模式匹配不到根目录文件），v0.8.18 为 MCP 参数校验与 workspace 深度修复（HTTP `tools/call` 补齐 inputSchema 校验、`ToolArgs.intValue` 拒绝小数/越界 Number、`workspace` 显式 `--depth` 优先于 `--deep`），v0.8.19 为 CLI 参数规格与 HTTP 参数校验修复（缺值选项静默回退默认值、`test-impact select` 白名单漏选项、嵌套 workspace 重复 init 误报未发现、HTTP `arguments` 非对象/数组元素/null 未校验），v0.8.20 为基准任务参数与 HTTP 查询参数修复（bench 任务级 `compact`/`maxTokens` 被忽略、任务参数 Number 截断/布尔静默 false；HTTP 布尔与 `format` 查询参数非法值静默回退；CLI `--db=`/`--out=` 空值落到当前目录），v0.8.21 为 CLI 空值选项、HTTP 查询编码与 JSON 解析修复（`--repo=`/`--web=`/`--mode=` 等空值静默回退默认或落到当前目录；HTTP 查询参数非法 percent 编码被静默跳过；`change-context` 误伤含 `..` 的合法文件名；`MiniJson` 接受 `01/1./.5` 等非法 JSON 数字与未转义控制字符），v0.8.22 为 CLI 空值与 MCP HTTP JSON-RPC 修复（`--coverage=`/`--test=`/`--min-exact-ratio=`/`--java=`/`--jar=` 空值静默回退；`index ""` 索引当前目录；MCP HTTP 缺会话请求返回 200、`id:null` 被当通知、无会话通知回错误包）。
 
+## [0.8.29] - 2026-12-30
+
+v0.8.29 = **解析失败/恢复自动全量重建**：v0.8.24 清理解析失败文件旧符号后，若已正常索引的文件变为语法错误，未变调用方指向该文件的边被剪除且不会重新解析；修复语法错误后也因调用方未变而无法重建边。现增量索引检测到「正常→失败」或「`parse_ok=0`→恢复解析」时自动触发一次全量重建，保证所有文件重新解析：坏文件期间未变文件记录未解析引用，修复后调用边恢复。**213 项测试全绿（0 失败、0 跳过）**，Schema 仍 v5，无新命令/表结构变更。
+
+### 修复
+
+- `GraphStore.parseFailedPaths()`：查询 `parse_ok=0` 的文件路径集合。
+- `ProjectIndexer`：解析循环中检测到「此前正常解析的文件变为语法错误」或「此前解析失败的文件恢复解析」时返回 `Attempt(null, true)`，由外层自动全量重建（日志改为「workspace 冲突隔离范围或解析失败状态发生变化，自动全量重建图谱」）。
+- 未修正的坏文件再次索引仍按哈希跳过；首次索引的新坏文件仍只记录 `parse_ok=0` 不触发重建。
+
+### 测试
+
+- 增强 `ProjectIndexerTest.parseFailureRemovesStaleSymbolsOfPreviouslyIndexedFile`：破坏 `OrderService.java` 触发全量重建（`parseFailures=1`、`filesIndexed=9`、旧符号清理、无悬空边）→ 恢复源码再次触发全量重建（`parseFailures=0`、`filesIndexed=10`、`OrderController#createOrder` 调用边恢复）→ 第四次索引 10 文件未变。
+- 全量 **213 项，0 失败，0 跳过**（`PATH` 含 PortableGit 时 git 相关用例实跑）；`BenchTest` 版本断言与 `mcp_probe.py` 同步 0.8.29。
+
+### 构建
+
+- `mvn test`：**213 项，0 失败，0 跳过**；`mvn -DskipTests package`：jar 40,582,094 B（md5 `3554e5aa4bcd366ca05d77c3d43b3c2b`）。
+- 发布 `dist/codegraph-mcp-0.8.29.zip` 与 `dist/codegraph-mcp-0.8.29-jre.zip`（sha256 见同目录 `.sha256` 与 `word/49`）；`testzip()` None、中文文件名 UTF-8 标志 OK、包内 jar MD5 与磁盘一致。
+- `scripts/mcp_probe.py`：**PROBE OK**（server version 0.8.29）。
+
+### 披露
+
+- 正常→语法错误、`parse_ok=0`→恢复会各触发一次全量重建（大仓耗时接近 `--full`）；新增/删除文件仍走增量路径，未变文件的未解析引用不会因新增文件自动重解析（已知限制）。
+- 未修限制沿用：`GET /mcp` 无 SSE；FTS5 unicode61 无中文分词（靠 LIKE 兜底）；跨仓按 FQN 冲突类型 canonical 优先；M-14 GLM-4.7-Flash 多轮 A/B 待 `ZHIPUAI_API_KEY`。
+
 ## [0.8.28] - 2026-12-30
 
 v0.8.28 = **serve 空 CORS 来源修复**：`serve --cors=` / `--cors ""` 显式空值此前通过校验，传入 `HttpServerRunner` 后被当作空串并回退为 `*`（允许任意来源），与用户显式限制来源的意图相反；现报「参数 --cors 不能为空」（退出码 2），省略 `--cors` 仍默认 `*`。**213 项测试全绿（0 失败、0 跳过）**，Schema 仍 v5，无新命令/表结构变更。

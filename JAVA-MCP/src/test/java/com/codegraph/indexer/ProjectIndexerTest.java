@@ -162,17 +162,31 @@ class ProjectIndexerTest {
         IndexResult first = indexer.index(repo, db, false);
         assertEquals(0, first.parseFailures());
 
-        Files.writeString(repo.resolve("src/main/java/com/acme/shop/util/Ids.java"),
-                "package com.acme.shop.util; public class Ids { void oops( { }", StandardCharsets.UTF_8);
+        Path service = repo.resolve("src/main/java/com/acme/shop/service/OrderService.java");
+        String original = Files.readString(service, StandardCharsets.UTF_8);
+        Files.writeString(service, "package com.acme.shop.service; public class OrderService { void oops( { }", StandardCharsets.UTF_8);
         IndexResult broken = indexer.index(repo, db, false);
+        // v0.8.29：正常→失败会触发一次全量重建，保证未变文件重新解析（旧边被清理并记录未解析引用）
         assertEquals(1, broken.parseFailures());
-        assertEquals(0, broken.filesIndexed());
-        assertEquals(9, broken.filesUnchanged());
+        assertEquals(9, broken.filesIndexed());
+        assertEquals(0, broken.filesUnchanged());
         try (Database d = Database.open(db)) {
             GraphStore store = new GraphStore(d);
-            assertTrue(store.findByKeys(List.of("com.acme.shop.util.Ids")).isEmpty(),
+            assertTrue(store.findByKeys(List.of("com.acme.shop.service.OrderService")).isEmpty(),
                     "解析失败文件的旧符号应被清理");
             assertEquals(0, store.stats().danglingEdges());
+        }
+        // 修复语法错误：失败→恢复同样触发全量重建，未变调用方到 OrderService 的边应恢复
+        Files.writeString(service, original, StandardCharsets.UTF_8);
+        IndexResult fixed = indexer.index(repo, db, false);
+        assertEquals(0, fixed.parseFailures());
+        assertEquals(10, fixed.filesIndexed());
+        assertEquals(0, fixed.filesUnchanged());
+        try (Database d = Database.open(db)) {
+            GraphQueryService svc = new GraphQueryService(new GraphStore(d), db.toString());
+            Set<String> callers = callerKeys(svc.callers("OrderService#placeOrder", 1, 50));
+            assertTrue(callers.contains("com.acme.shop.web.OrderController#createOrder(String,double)"),
+                    "恢复后调用边应重建: callers=" + callers);
         }
         IndexResult again = indexer.index(repo, db, false);
         assertEquals(0, again.parseFailures());

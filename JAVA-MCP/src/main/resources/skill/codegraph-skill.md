@@ -123,8 +123,9 @@
 - **v0.8.26 workspace 空目录参数修复**：`workspace init/list/status/add/remove/exclude/unexclude` 显式空 workspace 目录参数（如 `workspace init ""`、`workspace remove repo ""`）报「workspace 目录不能为空」（退出码 2），不再回退当前目录；省略参数仍默认当前目录。
 - **v0.8.27 change 空文件列表修复**：`change --files ","`/`" , , "`（仅逗号分隔符）与 HTTP `/api/change-context?files=`/`?files=,` 报「不能为空或仅包含分隔符」（HTTP 400），不再静默退回 git 工作区模式。
 - **v0.8.28 serve 空 CORS 来源修复**：`serve --cors=`/`--cors ""` 显式空值报「参数 --cors 不能为空」（退出码 2），不再被 `HttpServerRunner` 当成 `*`（允许任意来源）；省略 `--cors` 仍默认 `*`。
+- **v0.8.29 解析失败/恢复自动全量重建**：增量索引检测到「之前正常解析的文件变为语法错误」或「之前 `parse_ok=0` 的文件恢复解析」时自动触发一次全量重建，确保未变文件重新解析：坏文件旧符号/旧边被清理并记录未解析引用，修复后调用方指向恢复符号的边能重建（此前只做单文件清理/恢复，未变调用方的边永久丢失）。
 
-## 边界与限制（v0.8.28：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.29：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。
@@ -153,6 +154,7 @@
 - workspace 空目录参数边界（v0.8.26）：显式空/纯空白 workspace 目录参数报「workspace 目录不能为空」（退出码 2）；完全省略目录参数仍默认当前目录；
 - change 文件列表边界（v0.8.27）：`--files` 仅支持逗号分隔；显式传空项/仅分隔符（`","`/`" , , "`）与 HTTP `files=`/`files=,` 报错（CLI 退出码 2 / HTTP 400）；完全省略 `--files` 仍按 git 工作区/提交区间模式；
 - serve CORS 来源边界（v0.8.28）：`--cors` 显式空/纯空白报「参数 --cors 不能为空」（退出码 2），不再落入 `*`；省略 `--cors` 或环境变量为空时仍默认 `*`；
+- 解析失败/恢复重建边界（v0.8.29）：正常→语法错误、`parse_ok=0`→恢复解析都会触发一次全量重建（文件数较多时耗时接近 `--full`）；仍按哈希跳过未变化坏文件；新增文件/删除文件仍为增量路径（未变文件的未解析引用不会因新增文件自动重解析）；
 - P2 精确解析模式（v0.5，v0.8.1 起 JDT 源码根不再受 128 限制）：`--resolver jdt` 用内嵌 Eclipse JDT 逐文件绑定解析（`EXACT`、`resolver=jdt`，索引更慢、fat jar 更大）；`--resolver scip` 导入 scip-java 的 `index.scip`（`resolver=scip`，未覆盖处回退 Symbol Solver、不回退启发式）。JDT 不可用或 SCIP 文件缺失/损坏时自动回退 `auto`，并在 `index` 输出的 `precise.fallback` 记录原因，不会静默失败。
 - P2 JaCoCo 覆盖率（v0.5）：`coverage import <jacoco.xml> [--test <TestClass|Class#method>] [--reset]` 落库（表 `coverage_methods`，schema v4）；按符号 key 存方法级覆盖，映射不到的方法计入 `unmatched` 不硬凑。**普通聚合报告无法把覆盖归因到具体测试**——只有按测试拆分的报告（目录内文件名解析为测试标签，或 `label=path`）才能标 `coverage`/`both` 并关闭 `runAllFallback`；聚合覆盖率只提升整体 confidence。覆盖率对应某次执行，代码改动后可能过期；`--shadow` 用于先观察建议集与全量集的差异。
 - `change-context` 默认看工作区与 HEAD 的差异（含未跟踪的新 `.java`）；`base` 给出时看 `base...head` 的已提交差异；`files` 给出时整文件视为改动，不依赖 git。

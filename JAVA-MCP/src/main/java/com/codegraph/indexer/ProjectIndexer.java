@@ -91,7 +91,7 @@ public final class ProjectIndexer {
         if (attempt.retryFull()) {
             // v0.7.3：workspace 冲突隔离范围变化（新增/消除跨仓冲突或清单变更），需要全量重建以统一符号 key 口径；
             // 上一次尝试的锁与数据库连接已在 indexOnce 内关闭，这里重新进入不会自锁
-            log.info("workspace 冲突隔离范围发生变化，自动全量重建图谱");
+            log.info("workspace 冲突隔离范围或解析失败状态发生变化，自动全量重建图谱");
             attempt = indexOnce(repoRoot, dbPath, true, requestedMode, classpath, scipFile);
         }
         return attempt.result();
@@ -153,6 +153,8 @@ public final class ProjectIndexer {
                 store.clearAll();
             }
             Map<String, FileRecord> existing = full ? Map.of() : store.loadFiles();
+            // v0.8.29：上次解析失败的文件集合（用于检测「正常→失败」或「失败→恢复」需要全量重建）
+            Set<String> previouslyFailed = full ? Set.of() : store.parseFailedPaths();
             // v0.7.2：存在 workspace 清单时只索引清单内仓库（并应用 exclude 模式）
             Workspace.Manifest wsManifest = Workspace.read(root).orElse(null);
             List<Path> files = Workspace.filterScoped(root, SourceScanner.scan(root), wsManifest);
@@ -275,9 +277,17 @@ public final class ProjectIndexer {
             for (Pending p : changed) {
                 try {
                     ParsedFile pf = analyzer.analyze(root, p.path);
+                    if (!full && previouslyFailed.contains(p.rel)) {
+                        // v0.8.29：此前解析失败的文件恢复解析，失败时已清理旧符号并剪除其他文件的边，需全量重建恢复引用
+                        return new Attempt(null, true);
+                    }
                     parsed.add(pf);
                     pendingByRel.put(pf.path(), p);
                 } catch (ParseFailureException e) {
+                    if (!full && existing.containsKey(p.rel) && !previouslyFailed.contains(p.rel)) {
+                        // v0.8.29：此前正常解析的文件变为语法错误，清理旧符号会影响未变文件的边/未解析引用，需全量重建保持一致
+                        return new Attempt(null, true);
+                    }
                     parseFailures++;
                     log.warn("解析失败 {}: {}", p.rel, e.getMessage());
                     // 记录哈希避免每次重试；后续文件修正后哈希变化会重新解析
