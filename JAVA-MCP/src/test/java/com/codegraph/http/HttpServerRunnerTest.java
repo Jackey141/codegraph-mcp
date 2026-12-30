@@ -173,6 +173,20 @@ class HttpServerRunnerTest {
     }
 
     @Test
+    void booleanAndEnumQueryParamsUseSharedLiteralRules() throws Exception {
+        // 回归（v0.8.20）：布尔查询参数此前只认 "true"/"false" 且非法值静默回退（source=0 仍返回源码、shadow=1 仍 false），format 非法值静默按 markdown 返回
+        assertEquals(200, get("/api/explore?q=OrderService&source=0").statusCode());
+        assertEquals(200, get("/api/explore?q=OrderService&source=yes").statusCode());
+        assertEquals(400, get("/api/explore?q=OrderService&source=maybe").statusCode());
+        assertEquals(200, get("/api/affected-tests?symbol=placeOrder&shadow=1").statusCode());
+        assertEquals(400, get("/api/affected-tests?symbol=placeOrder&shadow=maybe").statusCode());
+        assertEquals(200, get("/api/change-context?files=src/main/java/com/acme/shop/service/OrderService.java&compact=yes&markdown=1").statusCode());
+        assertEquals(400, get("/api/change-context?files=src/main/java/com/acme/shop/service/OrderService.java&compact=maybe").statusCode());
+        assertEquals(400, get("/api/report?format=bogus").statusCode());
+        assertEquals(200, get("/api/report?format=markdown&check=no").statusCode());
+    }
+
+    @Test
     void alignedRestEndpointsAreReadOnlyAndValidated() throws Exception {
         assertEquals(200, get("/api/coverage").statusCode());
         assertEquals(200, get("/api/doctor").statusCode());

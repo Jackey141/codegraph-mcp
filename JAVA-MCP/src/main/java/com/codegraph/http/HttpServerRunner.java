@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpServerRunner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(HttpServerRunner.class);
-    private static final String VERSION = "0.8.19";
+    private static final String VERSION = "0.8.20";
     private static final Set<EdgeKind> ALL_KINDS = Set.of(EdgeKind.values());
     private static final int MAX_API_PER_MINUTE = 120;
     private static final int MAX_QUERY_LEN = 200;
@@ -241,7 +241,7 @@ public final class HttpServerRunner implements AutoCloseable {
             case "/api/explore" -> {
                 String query = limitQuery(required(q, "q"));
                 int limit = CommandSpec.checkedInt("limit", q.get("limit"), 8, 1, 30);
-                boolean source = !"false".equalsIgnoreCase(q.get("source"));
+                boolean source = boolQuery(q, "source", true);
                 String detail = q.getOrDefault("detail", "normal");
                 String mode = q.getOrDefault("mode", "auto");
                 Object out;
@@ -274,7 +274,7 @@ public final class HttpServerRunner implements AutoCloseable {
                 String symbol = limitQuery(required(q, "symbol"));
                 int depth = CommandSpec.checkedInt("depth", q.get("depth"), 3, 1, 5);
                 int limit = CommandSpec.checkedInt("limit", q.get("limit"), 30, 1, 100);
-                boolean shadow = "true".equalsIgnoreCase(q.get("shadow"));
+                boolean shadow = boolQuery(q, "shadow", false);
                 Object out;
                 synchronized (queryLock) {
                     out = service.affectedTests(symbol, depth, limit, 8000, false, true, null, shadow);
@@ -286,7 +286,7 @@ public final class HttpServerRunner implements AutoCloseable {
                 String symbol = limitQuery(required(q, "symbol"));
                 int depth = CommandSpec.checkedInt("depth", q.get("depth"), 4, 1, 5);
                 int limit = CommandSpec.checkedInt("limit", q.get("limit"), 30, 1, 100);
-                boolean shadow = "true".equalsIgnoreCase(q.get("shadow"));
+                boolean shadow = boolQuery(q, "shadow", false);
                 String cov = q.get("coverage");
                 if (cov != null && !cov.isBlank() && !"@stored".equals(cov)) {
                     throw new IllegalArgumentException("HTTP 只读接口仅支持 coverage=@stored（库内已导入的覆盖率）");
@@ -308,20 +308,25 @@ public final class HttpServerRunner implements AutoCloseable {
                         }
                     }
                 }
+                boolean compact = boolQuery(q, "compact", false);
+                boolean markdown = boolQuery(q, "markdown", false);
                 java.util.Map<String, Object> res = syncCall(() -> changeService.changeContext(
-                        q.getOrDefault("base", ""), q.getOrDefault("head", ""), files, 8000,
-                        "true".equalsIgnoreCase(q.get("compact")), "true".equalsIgnoreCase(q.get("markdown"))));
+                        q.getOrDefault("base", ""), q.getOrDefault("head", ""), files, 8000, compact, markdown));
                 sendQueryResult(ex, res);
             }
             case "/api/report" -> {
                 java.util.Map<String, Object> res = syncCall(() -> analysis.report(
                         CommandSpec.checkedInt("limit", q.get("limit"), 10, 1, 100),
-                        "true".equalsIgnoreCase(q.get("check")),
+                        boolQuery(q, "check", false),
                         CommandSpec.checkedInt("maxCycles", q.get("maxCycles"), 3, 0, 100),
                         CommandSpec.checkedDouble("minExactRatio", q.get("minExactRatio"), 0.8, 0, 1),
                         CommandSpec.checkedInt("maxUnresolved", q.get("maxUnresolved"), 100, 0, 100000),
                         CommandSpec.checkedInt("maxComplexity", q.get("maxComplexity"), 25, 0, 1000)));
                 String fmt = q.getOrDefault("format", "");
+                if (!fmt.isBlank() && !"json".equalsIgnoreCase(fmt) && !"html".equalsIgnoreCase(fmt)
+                        && !"markdown".equalsIgnoreCase(fmt)) {
+                    throw new IllegalArgumentException("参数 format 仅支持 json | html | markdown，实际为: " + fmt);
+                }
                 if ("json".equalsIgnoreCase(fmt)) {
                     sendJson(ex, 200, res);
                 } else if ("html".equalsIgnoreCase(fmt)) {
@@ -657,6 +662,19 @@ public final class HttpServerRunner implements AutoCloseable {
             }
         }
         return out;
+    }
+
+    /** v0.8.20：布尔查询参数与 CLI/MCP 同口径（true/false/1/0/yes/no/on/off），非法值 400 而非静默回退。 */
+    private static boolean boolQuery(Map<String, String> q, String key, boolean def) {
+        String raw = q.get(key);
+        if (raw == null || raw.isBlank()) {
+            return def;
+        }
+        return switch (raw.trim().toLowerCase(java.util.Locale.ROOT)) {
+            case "true", "1", "yes", "on" -> true;
+            case "false", "0", "no", "off" -> false;
+            default -> throw new IllegalArgumentException("参数 " + key + " 需要是布尔值，实际为: " + raw);
+        };
     }
 
     private static String required(Map<String, String> q, String key) {

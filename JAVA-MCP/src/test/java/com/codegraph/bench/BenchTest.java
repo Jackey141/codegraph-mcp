@@ -50,7 +50,7 @@ class BenchTest {
     @Test
     void runsAllToolsAndReportsLatencyBytesAndTokens() throws Exception {
         Map<String, Object> res = Bench.run(db, tasks, 3, 4000, false);
-        assertEquals("0.8.19", res.get("version"));
+        assertEquals("0.8.20", res.get("version"));
         Map<String, Object> mem = (Map<String, Object>) res.get("memory");
         assertNotNull(mem, "应包含 memory 块");
         assertTrue(((Number) mem.get("peakHeapUsedBytes")).longValue() > 0);
@@ -116,6 +116,44 @@ class BenchTest {
         assertTrue(ex2.getMessage().contains("query"), ex2.getMessage());
 
         assertThrows(IllegalArgumentException.class, () -> Bench.run(tmp.resolve("nope.db"), tasks, 1, 4000, false));
+    }
+
+    @Test
+    void taskLevelCompactOverrideIsHonored() throws Exception {
+        // 回归（v0.8.20）：Bench.dispatch 始终用全局 compact，任务集里标了 compact:true 的 change-context 实际未精简
+        Path t = tmp.resolve("compact.json");
+        Files.writeString(t, """
+                {
+                  "tasks": [
+                    {"name": "change full", "tool": "change-context", "files": ["src/main/java/com/acme/shop/service/PricingCalculator.java"], "compact": false},
+                    {"name": "change compact", "tool": "change-context", "files": ["src/main/java/com/acme/shop/service/PricingCalculator.java"], "compact": true}
+                  ]
+                }
+                """, StandardCharsets.UTF_8);
+        Map<String, Object> res = Bench.run(db, t, 1, 4000, false);
+        List<Map<String, Object>> list = list(res.get("tasks"));
+        int fullBytes = ((Number) list.get(0).get("bytes")).intValue();
+        int compactBytes = ((Number) list.get(1).get("bytes")).intValue();
+        assertTrue(compactBytes < fullBytes, "任务级 compact:true 应生效: full=" + fullBytes + " compact=" + compactBytes);
+    }
+
+    @Test
+    void rejectsFractionalOrInvalidTaskArgumentTypes() throws Exception {
+        // 回归（v0.8.20）：任务参数 Number 此前直接 intValue() 截断/环绕，布尔字符串非法值静默 false
+        Path frac = tmp.resolve("frac.json");
+        Files.writeString(frac, "{\"tasks\": [{\"tool\": \"explore\", \"query\": \"placeOrder\", \"limit\": 8.5}]}", StandardCharsets.UTF_8);
+        IllegalArgumentException e1 = assertThrows(IllegalArgumentException.class, () -> Bench.run(db, frac, 1, 4000, false));
+        assertTrue(e1.getMessage().contains("需要是整数"), e1.getMessage());
+
+        Path overflow = tmp.resolve("overflow.json");
+        Files.writeString(overflow, "{\"tasks\": [{\"tool\": \"explore\", \"query\": \"placeOrder\", \"limit\": 2147483648}]}", StandardCharsets.UTF_8);
+        IllegalArgumentException e2 = assertThrows(IllegalArgumentException.class, () -> Bench.run(db, overflow, 1, 4000, false));
+        assertTrue(e2.getMessage().contains("需要是整数"), e2.getMessage());
+
+        Path badBool = tmp.resolve("badbool.json");
+        Files.writeString(badBool, "{\"tasks\": [{\"tool\": \"explore\", \"query\": \"placeOrder\", \"compact\": \"maybe\"}]}", StandardCharsets.UTF_8);
+        IllegalArgumentException e3 = assertThrows(IllegalArgumentException.class, () -> Bench.run(db, badBool, 1, 4000, false));
+        assertTrue(e3.getMessage().contains("需要是布尔值"), e3.getMessage());
     }
 
     @Test

@@ -139,6 +139,20 @@ class CommandSpecTest {
     }
 
     @Test
+    void blankDbAndOutOptionsAreRejected() {
+        // 回归（v0.8.20）：--db= / --out= 空值此前落到当前目录，分别报「图谱库不存在: <目录>」或写目录失败
+        for (String[] argv : new String[][]{
+                {"explore", "q", "--db="},
+                {"stats", "--db", ""},
+                {"report", "--out="},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> CommandSpec.validate(argv[0], Args.parse(argv, 1)), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("不能为空"), e.getMessage());
+        }
+    }
+
+    @Test
     void commandHelpPrintsUsageForKnownCommand() throws Exception {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

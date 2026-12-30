@@ -24,7 +24,7 @@ import java.util.Map;
  */
 public final class Doctor {
 
-    public static final String VERSION = "0.8.19";
+    public static final String VERSION = "0.8.20";
 
     public Map<String, Object> check(Path repoOption, Path dbPath) {
         List<Map<String, Object>> checks = new ArrayList<>();

@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Supplier;
 
@@ -37,7 +38,7 @@ import java.util.function.Supplier;
  */
 public final class Bench {
 
-    public static final String VERSION = "0.8.19";
+    public static final String VERSION = "0.8.20";
     private static final int MIN_RUNS = 1;
     private static final int MAX_RUNS = 200;
 
@@ -153,18 +154,21 @@ public final class Bench {
 
     static Map<String, Object> dispatch(Task t, GraphQueryService svc, ChangeContextService ccs,
                                         FreshnessManager fm, int maxTokens, boolean compact) {
+        // v0.8.20：任务级 maxTokens/compact 覆盖全局默认（此前始终使用全局值，任务集里标了 compact:true 的 change-context 实际未精简）
+        int taskMaxTokens = intArg(t.args, "maxTokens", maxTokens);
+        boolean taskCompact = boolArg(t.args, "compact", compact);
         return switch (t.tool) {
             case "explore" -> svc.explore(str(t.args, "query"), intArg(t.args, "limit", 8),
                     boolArg(t.args, "includeSource", true), strOr(t.args, "detail", "normal"),
-                    strOr(t.args, "mode", "auto"), maxTokens, compact);
+                    strOr(t.args, "mode", "auto"), taskMaxTokens, taskCompact);
             case "callers" -> svc.callers(str(t.args, "symbol"), intArg(t.args, "depth", 1),
-                    intArg(t.args, "limit", 50), maxTokens, compact);
+                    intArg(t.args, "limit", 50), taskMaxTokens, taskCompact);
             case "impact" -> svc.impact(str(t.args, "symbol"), intArg(t.args, "depth", 3),
-                    intArg(t.args, "limit", 100), maxTokens, compact);
+                    intArg(t.args, "limit", 100), taskMaxTokens, taskCompact);
             case "affected-tests" -> svc.affectedTests(str(t.args, "symbol"), intArg(t.args, "depth", 4),
-                    intArg(t.args, "limit", 100), maxTokens, compact);
+                    intArg(t.args, "limit", 100), taskMaxTokens, taskCompact);
             case "change-context" -> ccs.changeContext(strOr(t.args, "base", ""), strOr(t.args, "head", ""),
-                    strList(t.args.get("files")), maxTokens, compact, "markdown".equalsIgnoreCase(strOr(t.args, "format", "json")));
+                    strList(t.args.get("files")), taskMaxTokens, taskCompact, "markdown".equalsIgnoreCase(strOr(t.args, "format", "json")));
             case "index-status" -> fm.status();
             case "stats" -> svc.stats();
             default -> throw new IllegalArgumentException("bench 不支持的工具: " + t.tool
@@ -234,10 +238,21 @@ public final class Bench {
         if (v == null) {
             return def;
         }
-        if (v instanceof Number n) {
-            return n.intValue();
+        // v0.8.20：与 MCP ToolArgs 同口径——Number 不再直接 intValue() 截断/环绕，小数/越界报中文错误
+        String s = String.valueOf(v).trim();
+        try {
+            return Integer.parseInt(s);
+        } catch (NumberFormatException e) {
+            try {
+                double d = Double.parseDouble(s);
+                if (Double.isFinite(d) && d == Math.rint(d) && d >= Integer.MIN_VALUE && d <= Integer.MAX_VALUE) {
+                    return (int) d;
+                }
+            } catch (NumberFormatException ignored) {
+                // 落到统一报错
+            }
+            throw new IllegalArgumentException("bench 任务参数 " + key + " 需要是整数，实际为: " + v);
         }
-        return Integer.parseInt(String.valueOf(v));
     }
 
     private static boolean boolArg(Map<String, Object> a, String key, boolean def) {
@@ -248,7 +263,13 @@ public final class Bench {
         if (v instanceof Boolean b) {
             return b;
         }
-        return Boolean.parseBoolean(String.valueOf(v));
+        // v0.8.20：布尔字面量口径与 CLI/MCP 一致（此前 "yes"/"1"/"on" 被 Boolean.parseBoolean 静默判 false）
+        String s = String.valueOf(v).trim().toLowerCase(Locale.ROOT);
+        return switch (s) {
+            case "true", "1", "yes", "on" -> true;
+            case "false", "0", "no", "off" -> false;
+            default -> throw new IllegalArgumentException("bench 任务参数 " + key + " 需要是布尔值，实际为: " + v);
+        };
     }
 
     private static List<String> strList(Object o) {

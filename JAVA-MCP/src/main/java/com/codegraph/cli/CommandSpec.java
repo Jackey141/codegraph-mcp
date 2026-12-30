@@ -117,6 +117,17 @@ public final class CommandSpec {
                 throw new IllegalArgumentException("未知选项 --" + f + "（" + cmd + " 可用选项: " + allowedOptions + "）");
             }
         }
+        // v0.8.20：空值选项（--db= / --out=）此前落到当前目录，分别报「图谱库不存在: <目录>」或写目录失败
+        a.option("db").ifPresent(v -> {
+            if (v.isBlank()) {
+                throw new IllegalArgumentException("参数 --db 不能为空");
+            }
+        });
+        a.option("out").ifPresent(v -> {
+            if (v.isBlank()) {
+                throw new IllegalArgumentException("参数 --out 不能为空");
+            }
+        });
         checkedInt(a, "max-tokens", 100, 100000);
         checkedInt(a, "depth", 0, 10);
         checkedInt(a, "limit", 1, 1000);
