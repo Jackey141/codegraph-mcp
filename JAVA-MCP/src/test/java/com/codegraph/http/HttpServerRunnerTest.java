@@ -222,6 +222,14 @@ class HttpServerRunnerTest {
         // v0.8.27：files= 空值或 files=, 此前静默退回 git 工作区模式
         assertEquals(400, get("/api/change-context?files=").statusCode());
         assertEquals(400, get("/api/change-context?files=,").statusCode());
+        // 回归（v0.8.31）：显式空布尔查询参数与 change-context 空 base/head 此前静默回退默认
+        assertEquals(400, get("/api/explore?q=OrderService&source=").statusCode());
+        assertEquals(400, get("/api/affected-tests?symbol=placeOrder&shadow=").statusCode());
+        assertEquals(400, get("/api/change-context?files=src/main/java/com/acme/shop/service/OrderService.java&compact=").statusCode());
+        assertEquals(400, get("/api/change-context?files=src/main/java/com/acme/shop/service/OrderService.java&markdown=").statusCode());
+        assertEquals(400, get("/api/report?check=").statusCode());
+        assertEquals(400, get("/api/change-context?files=src/main/java/com/acme/shop/service/OrderService.java&base=").statusCode());
+        assertEquals(400, get("/api/change-context?files=src/main/java/com/acme/shop/service/OrderService.java&head=").statusCode());
     }
 
     @Test

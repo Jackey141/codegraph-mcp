@@ -216,6 +216,28 @@ class CommandSpecTest {
     }
 
     @Test
+    void blankChangeRefsAreRejectedAndWatchZeroPollsAllowed() {
+        // 回归（v0.8.31）：change --base=/--head= 此前静默回退 HEAD / working-tree；watch --max-polls 0 表示不限次数却被拒
+        for (String[] argv : new String[][]{
+                {"change", "--base="},
+                {"change", "--base", "  "},
+                {"change", "--head="},
+                {"change", "--base=HEAD", "--head="},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> CommandSpec.validate("change", Args.parse(argv, 1)), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("不能为空"), e.getMessage());
+        }
+        CommandSpec.validate("watch", Args.parse(new String[]{"watch", "--max-polls", "0"}, 1));
+        CommandSpec.validate("watch", Args.parse(new String[]{"watch", "--max-polls", "100000"}, 1));
+        for (String bad : new String[]{"-1", "100001"}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> CommandSpec.validate("watch", Args.parse(new String[]{"watch", "--max-polls", bad}, 1)));
+            assertTrue(e.getMessage().contains("max-polls"), e.getMessage());
+        }
+    }
+
+    @Test
     void commandHelpPrintsUsageForKnownCommand() throws Exception {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

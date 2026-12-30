@@ -25,7 +25,7 @@ public final class CommandSpec {
     private static final Set<String> NON_BLANK_OPTIONS = Set.of(
             "repo", "web", "host", "mode", "detail", "resolver", "files", "scip", "file", "path",
             "client", "rules-file", "tasks", "coverage", "test", "min-exact-ratio", "java", "jar",
-            "cors", "token");
+            "cors", "token", "base", "head");
 
     private record Spec(String usage, Set<String> options, Set<String> flags) {
     }
@@ -145,7 +145,8 @@ public final class CommandSpec {
         checkedInt(a, "limit", 1, 1000);
         checkedInt(a, "runs", 1, 100);
         checkedInt(a, "interval", 50, 3600000);
-        checkedInt(a, "max-polls", 1, 100000);
+        // v0.8.31：Main.watch 默认 0 且 Watcher.run(0) 表示不限轮询次数，此前下界 1 导致 --max-polls 0 被拒
+        checkedInt(a, "max-polls", 0, 100000);
         checkedInt(a, "min-size", 2, 100);
         checkedInt(a, "max-cycles", 0, 100);
         checkedInt(a, "max-unresolved", 0, 100000);
@@ -169,7 +170,7 @@ public final class CommandSpec {
         }
         System.out.println("用法: codegraph " + s.usage);
         System.out.println("通用: --db <file> 指定图谱库（默认当前目录 .codegraph/graph.db）；--help 查看本命令帮助");
-        System.out.println("数值范围: --max-tokens 100..100000  --depth 0..10  --limit 1..1000  --interval 50..3600000  --max-polls 1..100000");
+        System.out.println("数值范围: --max-tokens 100..100000  --depth 0..10  --limit 1..1000  --interval 50..3600000  --max-polls 0..100000（0=不限次数）");
         return true;
     }
 

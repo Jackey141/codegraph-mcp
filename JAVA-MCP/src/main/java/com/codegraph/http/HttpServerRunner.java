@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpServerRunner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(HttpServerRunner.class);
-    private static final String VERSION = "0.8.30";
+    private static final String VERSION = "0.8.31";
     private static final Set<EdgeKind> ALL_KINDS = Set.of(EdgeKind.values());
     private static final int MAX_API_PER_MINUTE = 120;
     private static final int MAX_QUERY_LEN = 200;
@@ -329,10 +329,19 @@ public final class HttpServerRunner implements AutoCloseable {
                         throw new IllegalArgumentException("参数 files 不能为空或仅包含分隔符（逗号分隔文件路径）");
                     }
                 }
+                // v0.8.31：显式空 base/head 此前静默退回默认 ref（HEAD / working-tree），与 ?files= 空值口径不一致
+                String base = q.containsKey("base") ? q.get("base") : "";
+                if (q.containsKey("base") && (base == null || base.isBlank())) {
+                    throw new IllegalArgumentException("参数 base 不能为空");
+                }
+                String head = q.containsKey("head") ? q.get("head") : "";
+                if (q.containsKey("head") && (head == null || head.isBlank())) {
+                    throw new IllegalArgumentException("参数 head 不能为空");
+                }
                 boolean compact = boolQuery(q, "compact", false);
                 boolean markdown = boolQuery(q, "markdown", false);
                 java.util.Map<String, Object> res = syncCall(() -> changeService.changeContext(
-                        q.getOrDefault("base", ""), q.getOrDefault("head", ""), files, 8000, compact, markdown));
+                        base == null ? "" : base.trim(), head == null ? "" : head.trim(), files, 8000, compact, markdown));
                 sendQueryResult(ex, res);
             }
             case "/api/report" -> {
@@ -690,12 +699,16 @@ public final class HttpServerRunner implements AutoCloseable {
         return out;
     }
 
-    /** v0.8.20：布尔查询参数与 CLI/MCP 同口径（true/false/1/0/yes/no/on/off），非法值 400 而非静默回退。 */
+    /** v0.8.31：显式空布尔查询参数报「不能为空」，与 ?mode= / ?detail= / ?format= 空值口径一致。 */
     private static boolean boolQuery(Map<String, String> q, String key, boolean def) {
         String raw = q.get(key);
-        if (raw == null || raw.isBlank()) {
+        if (raw == null) {
             return def;
         }
+        if (raw.isBlank()) {
+            throw new IllegalArgumentException("参数 " + key + " 不能为空");
+        }
+        // v0.8.20：布尔查询参数与 CLI/MCP 同口径（true/false/1/0/yes/no/on/off），非法值 400 而非静默回退
         return switch (raw.trim().toLowerCase(java.util.Locale.ROOT)) {
             case "true", "1", "yes", "on" -> true;
             case "false", "0", "no", "off" -> false;
