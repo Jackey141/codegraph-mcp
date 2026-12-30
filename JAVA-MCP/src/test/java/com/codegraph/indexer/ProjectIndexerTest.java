@@ -154,6 +154,32 @@ class ProjectIndexerTest {
     }
 
     @Test
+    void parseFailureRemovesStaleSymbolsOfPreviouslyIndexedFile() throws Exception {
+        Path repo = tmp.resolve("broken-after-ok");
+        copyDir(FIXTURE, repo, ".codegraph");
+        Path db = tmp.resolve("graph-broken.db");
+        ProjectIndexer indexer = new ProjectIndexer();
+        IndexResult first = indexer.index(repo, db, false);
+        assertEquals(0, first.parseFailures());
+
+        Files.writeString(repo.resolve("src/main/java/com/acme/shop/util/Ids.java"),
+                "package com.acme.shop.util; public class Ids { void oops( { }", StandardCharsets.UTF_8);
+        IndexResult broken = indexer.index(repo, db, false);
+        assertEquals(1, broken.parseFailures());
+        assertEquals(0, broken.filesIndexed());
+        assertEquals(9, broken.filesUnchanged());
+        try (Database d = Database.open(db)) {
+            GraphStore store = new GraphStore(d);
+            assertTrue(store.findByKeys(List.of("com.acme.shop.util.Ids")).isEmpty(),
+                    "解析失败文件的旧符号应被清理");
+            assertEquals(0, store.stats().danglingEdges());
+        }
+        IndexResult again = indexer.index(repo, db, false);
+        assertEquals(0, again.parseFailures());
+        assertEquals(10, again.filesUnchanged());
+    }
+
+    @Test
     void edgesCarryTierResolverAndUnresolvedRefsAreRecorded() throws Exception {
         Path db = tmp.resolve("tier.db");
         // fast 模式：保留 P0-1 的启发式口径（EXACT 仅继承/实现；调用多为 INFERRED/HEURISTIC/NAME_ONLY）

@@ -149,9 +149,10 @@ public final class GraphStore {
         });
     }
 
-    /** 仅记录文件（解析失败的文件也记录哈希，避免每次重试）；parse_ok=0 表示该文件未能解析。 */
+    /** 记录解析失败的文件（parse_ok=0）并清理其旧符号/边/未解析引用/注解，避免增量索引保留过期数据。 */
     public void upsertFileOnly(FileRecord file) {
         inTransaction(() -> {
+            deleteFileRows(file.path());
             upsertFileRow(file, false);
             try (PreparedStatement ps = conn.prepareStatement("UPDATE files SET parse_ok = 0 WHERE path = ?")) {
                 ps.setString(1, file.path());
