@@ -12,7 +12,7 @@
 #
 #  用法：
 #    bash scripts/release.sh            # 用当前 target/codegraph-mcp.jar 打包
-#    bash scripts/release.sh 0.8.31     # 指定版本号
+#    bash scripts/release.sh 0.8.32     # 指定版本号
 #
 #  说明：不跑测试、不重新构建（缺 jar 时会自动跳过测试构建一次）；发布前请先
 #  `bash scripts/build.sh package` 跑全量测试并产出最新 jar。

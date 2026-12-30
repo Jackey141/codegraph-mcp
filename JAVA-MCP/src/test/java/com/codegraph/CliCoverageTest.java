@@ -256,6 +256,21 @@ class CliCoverageTest {
         }
     }
 
+    @Test
+    void reportOutDirectoryIsRejectedWithChineseMessage(@TempDir Path tmp) throws Exception {
+        // 回归（v0.8.32）：--out 指向目录此前抛英文 AccessDeniedException，现给中文参数错误（退出码 2）
+        Path db = tmp.resolve("graph.db");
+        new ProjectIndexer().index(FIXTURE, db, false);
+        for (String[] argv : new String[][]{
+                {"report", "--out", tmp.toString(), "--db", db.toString()},
+                {"report", "--html", "--out", tmp.toString(), "--db", db.toString()},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> Main.run(argv), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("输出路径是目录"), e.getMessage());
+        }
+    }
+
     private static Map<String, Object> map(Object o) {
         return (Map<String, Object>) o;
     }

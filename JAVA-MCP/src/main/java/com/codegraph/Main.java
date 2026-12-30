@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.31";
+    private static final String VERSION = "0.8.32";
 
     private Main() {
     }
@@ -634,13 +634,9 @@ public final class Main {
                 List<Object> checks = res.get("checks") instanceof List<?> l ? (List<Object>) l : List.of();
                 String html = DependencyGraphHtml.render(graph, ov, checks, ok,
                         java.time.OffsetDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString());
-                Path out = a.option("out").map(p -> Paths.get(p).toAbsolutePath().normalize())
-                        .orElseGet(() -> Paths.get("codegraph-report.html").toAbsolutePath().normalize());
-                if (out.getParent() != null) {
-                    Files.createDirectories(out.getParent());
-                }
+                Path out = reportOutput(a, true);
                 byte[] htmlBytes = html.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-                Files.write(out, htmlBytes);
+                writeReport(out, htmlBytes);
                 CliSupport.printJson(Json.obj("file", out.toString().replace('\\', '/'), "bytes", htmlBytes.length,
                         "nodes", graph.get("nodeCount"), "edges", graph.get("edgeCount"),
                         "totalTypes", graph.get("totalTypes"), "truncated", graph.get("truncated"),
@@ -649,11 +645,7 @@ public final class Main {
             }
             String md = String.valueOf(res.get("markdown"));
             if (a.option("out").isPresent()) {
-                Path out = Paths.get(a.option("out").get()).toAbsolutePath().normalize();
-                if (out.getParent() != null) {
-                    Files.createDirectories(out.getParent());
-                }
-                Files.writeString(out, md);
+                writeReport(reportOutput(a, false), md.getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
             if (a.flag("json")) {
                 CliSupport.printJson(res);
@@ -661,6 +653,30 @@ public final class Main {
                 System.out.println(md);
             }
             return check && !ok ? 1 : 0;
+        }
+    }
+
+    /** v0.8.32：--out 指向目录或不可写位置时给中文参数错误（此前抛英文 AccessDeniedException）。 */
+    private static Path reportOutput(Args a, boolean htmlMode) {
+        Path out = a.option("out").map(p -> Paths.get(p).toAbsolutePath().normalize())
+                .orElseGet(() -> htmlMode ? Paths.get("codegraph-report.html").toAbsolutePath().normalize() : null);
+        if (out == null) {
+            return null;
+        }
+        if (Files.isDirectory(out)) {
+            throw new IllegalArgumentException("输出路径是目录，请指定文件名（--out <file>）: " + CliSupport.dbDisplay(out));
+        }
+        return out;
+    }
+
+    private static void writeReport(Path out, byte[] bytes) {
+        try {
+            if (out.getParent() != null) {
+                Files.createDirectories(out.getParent());
+            }
+            Files.write(out, bytes);
+        } catch (java.io.IOException e) {
+            throw new IllegalArgumentException("写入报告失败: " + CliSupport.dbDisplay(out) + "（" + e.getMessage() + "）", e);
         }
     }
 

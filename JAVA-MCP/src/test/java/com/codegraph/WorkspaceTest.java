@@ -502,6 +502,21 @@ class WorkspaceTest {
     }
 
     @Test
+    void globQuestionMarkBraceAndBracketPatternsAreHonored() {
+        // 回归（v0.8.32）：matchPattern 此前只按 '*' 识别 glob，? / [...] / {...} 模式被一律追加 "/**" 而永不命中；
+        // 同时 **/dir 此前匹配不到目录路径本身，导致 workspace status.unlisted 仍把排除目录列出来
+        assertTrue(Workspace.isExcluded("src/TestA.java", List.of("src/Test?.java")));
+        assertFalse(Workspace.isExcluded("src/TestAB.java", List.of("src/Test?.java")));
+        assertTrue(Workspace.isExcluded("src/A.java", List.of("src/[AB].java")));
+        assertTrue(Workspace.isExcluded("src/B.java", List.of("src/[AB].java")));
+        assertFalse(Workspace.isExcluded("src/C.java", List.of("src/[AB].java")));
+        assertTrue(Workspace.isExcluded("src/Foo.java", List.of("src/{Foo,Bar}.java")));
+        assertTrue(Workspace.isExcluded("appb/legacy", List.of("**/legacy")));
+        assertTrue(Workspace.isExcluded("appb/legacy/Util.java", List.of("**/legacy")));
+        assertFalse(Workspace.isExcluded("appb/other/Util.java", List.of("**/legacy")));
+    }
+
+    @Test
     void explicitDepthOverridesDeepFlag() {
         // 回归（v0.8.18）：--deep 此前无条件覆盖显式 --depth N（如 --depth 5 --deep 被静默降为 3）
         assertEquals(5, Main.workspaceDepth(

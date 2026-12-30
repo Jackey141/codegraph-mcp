@@ -248,12 +248,19 @@ public final class Workspace {
             return false;
         }
         String base = pat.endsWith("/**") ? pat.substring(0, pat.length() - 3) : pat;
-        if (rel.equals(base) || rel.startsWith(base + "/")) {
+        if (!base.isEmpty() && (rel.equals(base) || rel.startsWith(base + "/"))) {
             return true;
         }
         try {
-            String g = pat.endsWith("/**") || !pat.contains("*") ? pat + "/**" : pat;
-            return FileSystems.getDefault().getPathMatcher("glob:" + g).matches(relP);
+            // v0.8.32：JDK glob 支持 ? / [...] / {...} 等元字符，此前只按 '*' 判断并把非 '*' 模式一律追加 "/**"，
+            // 导致 src/Test?.java 之类模式永远匹配不到文件；改为先按模式本身匹配，再补一次 pat+"/**" 覆盖目录子树
+            // （同时使 **/legacy 这类目录通配能命中 workspace status.unlisted 中的目录路径）。
+            java.nio.file.PathMatcher m = FileSystems.getDefault().getPathMatcher("glob:" + pat);
+            if (m.matches(relP)) {
+                return true;
+            }
+            return !pat.endsWith("/**")
+                    && FileSystems.getDefault().getPathMatcher("glob:" + pat + "/**").matches(relP);
         } catch (RuntimeException ignored) {
             // 非法 glob：忽略该模式
             return false;
