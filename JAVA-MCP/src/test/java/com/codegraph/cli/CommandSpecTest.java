@@ -238,6 +238,23 @@ class CommandSpecTest {
     }
 
     @Test
+    void blankCyclesKindIsRejected() {
+        // 回归（v0.8.36）：cycles --kind= 此前通过白名单落到 AnalysisService 报「--kind 仅支持...，实际为: 」空值文案
+        for (String[] argv : new String[][]{
+                {"cycles", "--kind="},
+                {"cycles", "--kind", "  "},
+                {"cycles", "--kind=all", "--kind="},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> CommandSpec.validate("cycles", Args.parse(argv, 1)), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("--kind") && e.getMessage().contains("不能为空"), e.getMessage());
+        }
+        // 合法值与非空非法值仍由 AnalysisService 校验（CommandSpec 不拦截枚举值）
+        CommandSpec.validate("cycles", Args.parse(new String[]{"cycles", "--kind", "types"}, 1));
+        CommandSpec.validate("cycles", Args.parse(new String[]{"cycles", "--kind=bogus"}, 1));
+    }
+
+    @Test
     void commandHelpPrintsUsageForKnownCommand() throws Exception {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

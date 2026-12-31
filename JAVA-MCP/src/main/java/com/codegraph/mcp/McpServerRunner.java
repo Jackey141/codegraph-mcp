@@ -44,7 +44,7 @@ public final class McpServerRunner {
 
     private static final Logger log = LoggerFactory.getLogger(McpServerRunner.class);
 
-    static final String VERSION = "0.8.35";
+    static final String VERSION = "0.8.36";
     private static final String SKILL_URI = "codegraph://skill";
     private static final String SKILL_CLASSPATH = "/skill/codegraph-skill.md";
     private static final int DEFAULT_MAX_TOKENS = 4000;
@@ -236,11 +236,9 @@ public final class McpServerRunner {
             try {
                 autoCatchUp(freshness);
                 ToolArgs a = new ToolArgs(request.arguments());
-                String coverage = null;
-                Map<String, Object> rawArgs = request.arguments();
-                if (rawArgs != null && rawArgs.containsKey("coverage") && rawArgs.get("coverage") != null) {
-                    coverage = String.valueOf(rawArgs.get("coverage")).trim();
-                }
+                // v0.8.36：显式空白 coverage 此前被 String.valueOf().trim() 变成 ""，而 "" 在 CoverageLoader 里
+                // 表示「读取库内已导入覆盖率（@stored）」，静默改变语义；CLI --coverage=/REST ?coverage= 均已报空值错误
+                String coverage = a.nonBlankOrNull("coverage", "不传=纯静态；可传 @stored 或报告路径/目录");
                 return ok(service.affectedTests(a.requireString("symbol"), a.intValue("depth", 4), a.intValue("limit", 100),
                         a.intValue("maxTokens", DEFAULT_MAX_TOKENS), a.boolValue("compact", false),
                         a.boolValue("includeImplementations", true), coverage, a.boolValue("shadow", false)));
@@ -275,7 +273,9 @@ public final class McpServerRunner {
                 autoCatchUp(freshness);
                 ToolArgs a = new ToolArgs(request.arguments());
                 String format = a.stringValue("format", "json");
-                return ok(changeService.changeContext(a.stringValue("base", ""), a.stringValue("head", ""), a.stringList("files"),
+                // v0.8.36：base/head 显式空白与 files 显式空数组此前静默退回缺省（git 工作区模式），与 CLI/REST 空值口径不一致
+                return ok(changeService.changeContext(a.nonBlankOr("base", ""), a.nonBlankOr("head", ""),
+                        a.nonEmptyListWhenPresent("files"),
                         a.intValue("maxTokens", DEFAULT_MAX_TOKENS), a.boolValue("compact", false), "markdown".equalsIgnoreCase(format)));
             } catch (IllegalArgumentException e) {
                 return error(e.getMessage());

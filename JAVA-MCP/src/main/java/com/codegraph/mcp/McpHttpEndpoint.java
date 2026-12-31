@@ -505,17 +505,17 @@ public final class McpHttpEndpoint {
                         a.boolValue("includeImplementations", true));
             case "affected-tests": {
                 autoCatchUp();
-                String coverage = null;
-                if (arguments != null && arguments.get("coverage") != null) {
-                    coverage = String.valueOf(arguments.get("coverage")).trim();
-                }
+                // v0.8.36：显式空白 coverage 此前静默变成 @stored（与 CLI --coverage=/REST ?coverage= 空值报错口径不一致）
+                String coverage = a.nonBlankOrNull("coverage", "不传=纯静态；可传 @stored 或报告路径/目录");
                 return service.affectedTests(a.requireString("symbol"), a.intValue("depth", 4), a.intValue("limit", 100),
                         a.intValue("maxTokens", DEFAULT_MAX_TOKENS), a.boolValue("compact", false),
                         a.boolValue("includeImplementations", true), coverage, a.boolValue("shadow", false));
             }
             case "change-context":
                 autoCatchUp();
-                return changeService.changeContext(a.stringValue("base", ""), a.stringValue("head", ""), a.stringList("files"),
+                // v0.8.36：base/head 显式空白与 files 显式空数组此前静默退回缺省（git 工作区模式）
+                return changeService.changeContext(a.nonBlankOr("base", ""), a.nonBlankOr("head", ""),
+                        a.nonEmptyListWhenPresent("files"),
                         a.intValue("maxTokens", DEFAULT_MAX_TOKENS), a.boolValue("compact", false),
                         "markdown".equalsIgnoreCase(a.stringValue("format", "json")));
             case "index-status": {

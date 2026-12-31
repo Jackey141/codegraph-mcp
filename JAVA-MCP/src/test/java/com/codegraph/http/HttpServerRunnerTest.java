@@ -233,6 +233,26 @@ class HttpServerRunnerTest {
     }
 
     @Test
+    void cyclesBlankAndInvalidKindUseNeutralMessages() throws Exception {
+        // 回归（v0.8.36）：/api/analysis/cycles?kind= 此前返回「--kind 仅支持...，实际为: 」空值文案（沿用 CLI 措辞）
+        HttpResponse<String> blank = get("/api/analysis/cycles?kind=");
+        assertEquals(400, blank.statusCode(), blank.body());
+        Map<String, Object> blankBody = parse(blank.body());
+        assertTrue(String.valueOf(blankBody.get("error")).contains("参数 kind 不能为空"), blank.body());
+        HttpResponse<String> bad = get("/api/analysis/cycles?kind=bogus");
+        assertEquals(400, bad.statusCode(), bad.body());
+        String badMsg = String.valueOf(parse(bad.body()).get("error"));
+        assertTrue(badMsg.contains("参数 kind 仅支持 calls | types | all"), bad.body());
+        assertFalse(badMsg.contains("--kind"), "HTTP 错误消息不应沿用 CLI 的 --kind 措辞: " + badMsg);
+        // 合法值（含大小写/空白）仍正常
+        for (String kind : List.of("calls", "types", "all", "CALLS")) {
+            HttpResponse<String> ok = get("/api/analysis/cycles?kind=" + kind);
+            assertEquals(200, ok.statusCode(), kind + " -> " + ok.body());
+            assertEquals(kind.toLowerCase(), parse(ok.body()).get("kind"), ok.body());
+        }
+    }
+
+    @Test
     void malformedPercentEncodingInQueryIsRejected() {
         // 回归（v0.8.21）：非法 percent 编码此前被静默跳过（?mode=%ZZ 回退默认值）
         IllegalArgumentException e = assertThrows(IllegalArgumentException.class,

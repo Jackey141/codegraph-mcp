@@ -252,4 +252,40 @@ class McpHttpEndpointTest {
         Map<String, Object> r = map(parse(init.body()).get("result"));
         assertEquals("codegraph-mcp", map(r.get("serverInfo")).get("name"), init.body());
     }
+
+    @Test
+    void blankToolArgumentsAreRejectedInsteadOfFallingBackToDefaults() throws Exception {
+        // 回归（v0.8.36）：tools/call 显式空白/空数组此前被当作缺省：
+        // coverage="" 静默变成 @stored；base/head="" 静默看工作区；files=[] 静默退回 git 工作区模式
+        HttpResponse<String> init = post("{\"jsonrpc\":\"2.0\",\"id\":9100,\"method\":\"initialize\",\"params\":{}}", null, TOKEN);
+        assertEquals(200, init.statusCode(), init.body());
+        String sid = init.headers().firstValue("Mcp-Session-Id").orElse(null);
+        assertNotNull(sid);
+
+        String[][] cases = {
+                {"affected-tests", "{\"symbol\":\"PricingCalculator#calculate\",\"coverage\":\"  \"}", "参数 coverage 不能为空"},
+                {"change-context", "{\"base\":\"  \"}", "参数 base 不能为空"},
+                {"change-context", "{\"head\":\"\"}", "参数 head 不能为空"},
+                {"change-context", "{\"files\":[]}", "参数 files 不能为空"},
+                {"change-context", "{\"files\":[\"\",\"  \"]}", "参数 files 不能为空"}
+        };
+        for (int i = 0; i < cases.length; i++) {
+            HttpResponse<String> bad = post("{\"jsonrpc\":\"2.0\",\"id\":" + (9110 + i) + ",\"method\":\"tools/call\","
+                    + "\"params\":{\"name\":\"" + cases[i][0] + "\",\"arguments\":" + cases[i][1] + "}}", sid, TOKEN);
+            assertEquals(200, bad.statusCode(), bad.body());
+            Map<String, Object> br = map(parse(bad.body()).get("result"));
+            assertEquals(Boolean.TRUE, br.get("isError"), "应触发空值参数错误: " + cases[i][1] + " -> " + bad.body());
+            String text = String.valueOf(map(((List<?>) br.get("content")).get(0)).get("text"));
+            assertTrue(text.contains(cases[i][2]), cases[i][1] + " -> " + text);
+        }
+        // 省略 coverage / 合法 files 仍正常（缺省不被误伤）
+        HttpResponse<String> okFiles = post("{\"jsonrpc\":\"2.0\",\"id\":9120,\"method\":\"tools/call\","
+                + "\"params\":{\"name\":\"change-context\",\"arguments\":{\"files\":[\"src/main/java/com/acme/shop/service/PricingCalculator.java\"]}}}",
+                sid, TOKEN);
+        assertEquals(Boolean.FALSE, map(parse(okFiles.body()).get("result")).get("isError"), okFiles.body());
+        HttpResponse<String> okStatic = post("{\"jsonrpc\":\"2.0\",\"id\":9121,\"method\":\"tools/call\","
+                + "\"params\":{\"name\":\"affected-tests\",\"arguments\":{\"symbol\":\"PricingCalculator#calculate\"}}}",
+                sid, TOKEN);
+        assertEquals(Boolean.FALSE, map(parse(okStatic.body()).get("result")).get("isError"), okStatic.body());
+    }
 }

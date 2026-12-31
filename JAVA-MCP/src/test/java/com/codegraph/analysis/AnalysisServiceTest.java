@@ -17,6 +17,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -237,6 +238,24 @@ class AnalysisServiceTest {
             assertTrue(keys.contains("demo.Hidden#unusedPub()"), "包级私有类的死 public 方法应进入默认候选: " + keys);
             assertFalse(keys.contains("demo.Hidden#used()"), keys.toString());
             assertFalse(keys.contains("demo.Helper#run()"), keys.toString());
+        }
+    }
+
+    @Test
+    void cyclesBlankKindIsRejectedWithNeutralMessage() throws Exception {
+        // 回归（v0.8.36）：空白 kind 此前报「--kind 仅支持...，实际为: 」空值文案；非法值文案只写 CLI 的 --kind
+        Path repo = writeRepo();
+        Path db = tmp.resolve("cycles-kind.db");
+        new ProjectIndexer().index(repo, db, false);
+        try (Database d = Database.open(db)) {
+            AnalysisService svc = new AnalysisService(new GraphStore(d), db.toString());
+            IllegalArgumentException blank = assertThrows(IllegalArgumentException.class, () -> svc.cycles("  ", 2, 10));
+            assertTrue(blank.getMessage().contains("参数 kind 不能为空"), blank.getMessage());
+            IllegalArgumentException bad = assertThrows(IllegalArgumentException.class, () -> svc.cycles("bogus", 2, 10));
+            assertTrue(bad.getMessage().contains("参数 kind 仅支持 calls | types | all"), bad.getMessage());
+            assertFalse(bad.getMessage().contains("--kind"), bad.getMessage());
+            assertEquals("calls", svc.cycles(null, 2, 10).get("kind"), "缺省 kind 应为 calls");
+            assertEquals("types", svc.cycles(" TYPES ", 2, 10).get("kind"), "kind 应去空白并小写归一");
         }
     }
 

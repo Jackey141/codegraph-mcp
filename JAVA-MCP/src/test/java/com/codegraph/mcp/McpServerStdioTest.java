@@ -134,6 +134,12 @@ class McpServerStdioTest {
             CallToolResult affectedBadCov = client.callTool(new CallToolRequest("affected-tests",
                     Map.of("symbol", "PricingCalculator#calculate", "coverage", "no-such-jacoco.xml")));
             assertEquals(Boolean.TRUE, affectedBadCov.isError(), "不存在的覆盖率文件应返回工具级错误");
+            // 回归（v0.8.36）：显式空白 coverage 此前被当成 "" → 静默使用库内已导入覆盖率（@stored），与 CLI/REST 空值口径不一致
+            CallToolResult affectedBlankCov = client.callTool(new CallToolRequest("affected-tests",
+                    Map.of("symbol", "PricingCalculator#calculate", "coverage", "  ")));
+            assertEquals(Boolean.TRUE, affectedBlankCov.isError(), "空白 coverage 应返回工具级错误");
+            assertTrue(((TextContent) affectedBlankCov.content().get(0)).text().contains("参数 coverage 不能为空"),
+                    ((TextContent) affectedBlankCov.content().get(0)).text());
 
             // tools/call: explore
             CallToolResult explore = client.callTool(new CallToolRequest("explore", Map.of("query", "placeOrder", "limit", 3, "includeSource", false)));
@@ -190,6 +196,19 @@ class McpServerStdioTest {
             assertTrue(changeText.contains("PricingCalculator#calculate"), changeText);
             assertTrue(changeText.contains("\"minimalReadSet\""), changeText);
             assertTrue(changeText.contains("\"riskSummary\""), changeText);
+            // 回归（v0.8.36）：base/head 显式空白与 files 显式空数组此前静默退回缺省（git 工作区模式）
+            CallToolResult blankBase = client.callTool(new CallToolRequest("change-context", Map.of("base", "  ")));
+            assertEquals(Boolean.TRUE, blankBase.isError(), "空白 base 应返回工具级错误");
+            assertTrue(((TextContent) blankBase.content().get(0)).text().contains("参数 base 不能为空"),
+                    ((TextContent) blankBase.content().get(0)).text());
+            CallToolResult blankHead = client.callTool(new CallToolRequest("change-context", Map.of("head", "")));
+            assertEquals(Boolean.TRUE, blankHead.isError(), "空 head 应返回工具级错误");
+            assertTrue(((TextContent) blankHead.content().get(0)).text().contains("参数 head 不能为空"),
+                    ((TextContent) blankHead.content().get(0)).text());
+            CallToolResult blankFiles = client.callTool(new CallToolRequest("change-context", Map.of("files", List.of())));
+            assertEquals(Boolean.TRUE, blankFiles.isError(), "空 files 数组应返回工具级错误");
+            assertTrue(((TextContent) blankFiles.content().get(0)).text().contains("参数 files 不能为空"),
+                    ((TextContent) blankFiles.content().get(0)).text());
 
             // tools/call: index-status（P0-5）
             CallToolResult status = client.callTool(new CallToolRequest("index-status", Map.of()));

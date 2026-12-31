@@ -60,4 +60,35 @@ class ToolArgsTest {
             assertTrue(e.getMessage().contains("需要是整数"), e.getMessage());
         }
     }
+
+    @Test
+    void blankOptionalArgumentsAreRejectedOnlyWhenPresent() {
+        // 回归（v0.8.36）：base/head 显式空白与 coverage 显式空白/空白串、files 显式空数组，
+        // 此前被 stringValue/stringList 当成缺省，分别静默退回 git 工作区模式与 @stored 覆盖率
+        ToolArgs a = new ToolArgs(Map.of(
+                "base", "  ", "head", "", "coverage", " \t ", "files", java.util.List.of(" "),
+                "okBase", "main", "okCoverage", " @stored ", "okFiles", java.util.List.of("", " A.java ")));
+        // 缺省：返回默认值 / null / 空列表
+        assertEquals("def", a.nonBlankOr("missing", "def"));
+        assertEquals(null, a.nonBlankOrNull("missing", "hint"));
+        assertEquals(java.util.List.of(), a.nonEmptyListWhenPresent("missing"));
+        // 正常值：trim 后返回
+        assertEquals("main", a.nonBlankOr("okBase", ""));
+        assertEquals("@stored", a.nonBlankOrNull("okCoverage", ""));
+        assertEquals(java.util.List.of("A.java"), a.nonEmptyListWhenPresent("okFiles"));
+        // 显式空白 / 仅空白项：抛参数错误并带参数名
+        for (String k : new String[]{"base", "head"}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> a.nonBlankOr(k, ""));
+            assertTrue(e.getMessage().contains("参数 " + k + " 不能为空"), e.getMessage());
+        }
+        IllegalArgumentException cov = assertThrows(IllegalArgumentException.class,
+                () -> a.nonBlankOrNull("coverage", "不传=纯静态"));
+        assertTrue(cov.getMessage().contains("参数 coverage 不能为空") && cov.getMessage().contains("不传=纯静态"), cov.getMessage());
+        IllegalArgumentException files = assertThrows(IllegalArgumentException.class,
+                () -> a.nonEmptyListWhenPresent("files"));
+        assertTrue(files.getMessage().contains("参数 files 不能为空"), files.getMessage());
+        // 空数组同样报错
+        ToolArgs empty = new ToolArgs(Map.of("files", java.util.List.of()));
+        assertThrows(IllegalArgumentException.class, () -> empty.nonEmptyListWhenPresent("files"));
+    }
 }

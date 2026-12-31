@@ -25,7 +25,7 @@ public final class CommandSpec {
     private static final Set<String> NON_BLANK_OPTIONS = Set.of(
             "repo", "web", "host", "mode", "detail", "resolver", "files", "scip", "file", "path",
             "client", "rules-file", "tasks", "coverage", "test", "min-exact-ratio", "java", "jar",
-            "cors", "token", "base", "head");
+            "cors", "token", "base", "head", "kind");
 
     private record Spec(String usage, Set<String> options, Set<String> flags) {
     }

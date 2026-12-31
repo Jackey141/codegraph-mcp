@@ -64,11 +64,16 @@ public final class AnalysisService {
     public Map<String, Object> cycles(String kind, int minSize, int limit) {
         int min = Math.max(1, minSize);
         int lim = Math.max(1, limit);
-        String k = kind == null ? "calls" : kind.toLowerCase();
+        // v0.8.36：空白 kind（CLI --kind= / HTTP ?kind=）此前落到「--kind 仅支持...，实际为: 」空值文案；
+        // 现单独报「不能为空」，并把非法值文案改为三端通用的「参数 kind」措辞（不再只写 CLI 的 --kind）
+        if (kind != null && kind.isBlank()) {
+            throw new IllegalArgumentException("参数 kind 不能为空（仅支持 calls | types | all）");
+        }
+        String k = kind == null ? "calls" : kind.trim().toLowerCase();
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("kind", k);
         if (!k.equals("calls") && !k.equals("types") && !k.equals("all")) {
-            throw new IllegalArgumentException("--kind 仅支持 calls | types | all，实际为: " + kind);
+            throw new IllegalArgumentException("参数 kind 仅支持 calls | types | all，实际为: " + kind);
         }
         if (k.equals("calls") || k.equals("all")) {
             out.put("calls", cycleSection(Set.of(EdgeKind.CALLS), min, lim));
