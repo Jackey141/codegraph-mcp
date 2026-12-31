@@ -348,6 +348,23 @@ class InstallerTest {
         assertEquals("java", map(map(root.get("mcpServers")).get("codegraph")).get("command"));
     }
 
+    /** v0.8.39：客户端配置/规则文件路径已存在但是目录时 fail fast。 */
+    @Test
+    void installRejectsDirectoryConfigOrRulesTarget() throws Exception {
+        Path configDir = repo.resolve(".mcp.json");
+        java.nio.file.Files.createDirectories(configDir);
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> new Installer().install(options()));
+        assertTrue(e.getMessage().contains("客户端配置路径已是目录"), e.getMessage());
+
+        java.nio.file.Files.deleteIfExists(configDir);
+        Path rulesDir = repo.resolve("AGENTS.md");
+        java.nio.file.Files.createDirectories(rulesDir);
+        Installer.Options o = options();
+        o.writeRules = true;
+        e = assertThrows(IllegalArgumentException.class, () -> new Installer().install(o));
+        assertTrue(e.getMessage().contains("规则文件路径已是目录"), e.getMessage());
+    }
+
     /** v0.8.38：--db 显式指向目录（存在但非普通文件）时报错；不存在仍允许（dbExists=false + hint）。 */
     @Test
     void installRejectsDirectoryDbButAllowsMissingDb() throws Exception {

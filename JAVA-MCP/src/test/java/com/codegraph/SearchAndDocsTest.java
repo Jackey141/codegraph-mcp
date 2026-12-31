@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -349,6 +350,25 @@ class SearchAndDocsTest {
         assertTrue(missing.getMessage().contains("未找到 ADR"), missing.getMessage());
         String show = runMain("memory", "show", "0002", "--repo", repo.toString());
         assertTrue(show.contains("Real ADR"), show);
+    }
+
+    @Test
+    void memoryRejectsMissingRepoAndConflictingContentFile() throws Exception {
+        // v0.8.39：--repo 不存在时显式报错（此前 search 抛裸 NoSuchFileException、add 静默创建目录树写入 ADR）
+        Path missing = tmp.resolve("no-such-repo");
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> Main.run(new String[]{"memory", "list", "--repo", missing.toString()}));
+        assertTrue(e.getMessage().contains("仓库目录不存在"), e.getMessage());
+        e = assertThrows(IllegalArgumentException.class,
+                () -> Main.run(new String[]{"memory", "add", "t", "--content", "c", "--repo", missing.toString()}));
+        assertTrue(e.getMessage().contains("仓库目录不存在"), e.getMessage());
+
+        Path repo = writeDemoRepo();
+        // v0.8.39：--content 与 --file 同时给出时报错（此前非空白 --content 静默忽略 --file）
+        e = assertThrows(IllegalArgumentException.class, () -> Main.run(new String[]{"memory", "add", "title",
+                "--content", "body", "--file", repo.resolve("README.md").toString(), "--repo", repo.toString()}));
+        assertTrue(e.getMessage().contains("二选一"), e.getMessage());
+        assertFalse(Files.exists(repo.resolve(".codegraph").resolve("adr")), "报错时不应创建 .codegraph/adr");
     }
 
     @Test

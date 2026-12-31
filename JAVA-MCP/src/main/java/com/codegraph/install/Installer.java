@@ -102,6 +102,11 @@ public final class Installer {
         Client client = o.client == null ? Client.PROJECT : o.client;
         Path configFile = repo.resolve(client.relPath).normalize();
         ensureInside(repo, configFile, "客户端配置");
+        // v0.8.39：配置路径已存在但是目录（如手工误建 .mcp.json/ 目录）时 fail fast（此前写入阶段才抛 IOException）
+        if (Files.exists(configFile) && !Files.isRegularFile(configFile)) {
+            throw new IllegalArgumentException("客户端配置路径已是目录，无法写入: " + display(configFile)
+                    + "；请删除或改名该目录后重试 install");
+        }
 
         Path dbPath = resolveDb(repo, o.db);
         String displayDb = display(dbPath);
@@ -173,6 +178,11 @@ public final class Installer {
         Map<String, Object> rules = new LinkedHashMap<>();
         if (o.writeRules) {
             Path target = resolveRulesTarget(repo, o.rulesFile);
+            // v0.8.39：规则文件路径已存在但是目录时显式报错（此前写入阶段才抛 IOException）
+            if (Files.exists(target) && !Files.isRegularFile(target)) {
+                throw new IllegalArgumentException("规则文件路径已是目录，无法写入: " + display(target)
+                        + "；请用 --rules-file 指定文件路径，或删除该目录后重试");
+            }
             rules.put("target", display(target));
             if (o.dryRun) {
                 String current = readText(target);

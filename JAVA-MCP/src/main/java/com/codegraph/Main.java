@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.38";
+    private static final String VERSION = "0.8.39";
 
     private Main() {
     }
@@ -724,6 +724,11 @@ public final class Main {
         String sub = a.positional(0, "list");
         Path repo = a.option("repo").map(p -> Paths.get(p).toAbsolutePath().normalize())
                 .orElseGet(() -> Paths.get("").toAbsolutePath().normalize());
+        // v0.8.39：--repo 必须是已存在的目录（此前 add 会静默创建目录树写入 ADR，list/show/search 对打错的路径返回空或裸 NoSuchFileException）
+        if (!Files.isDirectory(repo)) {
+            throw new IllegalArgumentException("仓库目录不存在: " + repo
+                    + "（memory 读写仓库内 .codegraph/adr；请传已存在的仓库目录）");
+        }
         Path adrDir = repo.resolve(".codegraph").resolve("adr");
         // v0.8.16：未显式 --db 时默认库随 --repo 定位（与 doctor 一致；此前固定当前目录 .codegraph/graph.db）
         Path db = a.option("db")
@@ -735,6 +740,10 @@ public final class Main {
                 if (title != null) {
                     // v0.8.15：标题换行折叠为空格，避免破坏 frontmatter 与 # 标题（此前只给 frontmatter 替换了 \n）
                     title = title.replaceAll("\\s*\\r?\\n\\s*", " ").trim();
+                }
+                // v0.8.39：--content 与 --file 同时给出时报错（此前非空白 --content 会静默忽略 --file）
+                if (a.option("content").isPresent() && a.option("file").isPresent()) {
+                    throw new IllegalArgumentException("参数 --content 与 --file 只能二选一（ADR 正文来源唯一）");
                 }
                 String content = a.stringOption("content", "");
                 if (content.isBlank() && a.option("file").isPresent()) {
