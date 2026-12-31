@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.37";
+    private static final String VERSION = "0.8.38";
 
     private Main() {
     }
@@ -740,7 +740,7 @@ public final class Main {
                 if (content.isBlank() && a.option("file").isPresent()) {
                     Path src = Paths.get(a.option("file").get()).toAbsolutePath().normalize();
                     if (!Files.isRegularFile(src)) {
-                        throw new IllegalArgumentException("--file 不存在: " + src);
+                        throw new IllegalArgumentException("--file 不存在或不是普通文件: " + src);
                     }
                     // v0.8.14：ADR/笔记与源码一样按 UTF-8→GBK 回退读取，避免 GBK 文件抛 MalformedInputException
                     content = Text.read(src);

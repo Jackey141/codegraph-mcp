@@ -20,8 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** P0-6 安装套件测试：幂等合并、冲突不覆盖、dry-run、卸载、规则围栏写入/移除。 */
 class InstallerTest {
 
-    private static final String FAKE_JAVA = "C:/fake/jdk/bin/java.exe";
-    private static final String FAKE_JAR = "C:/fake/target/codegraph-mcp.jar";
+    // v0.8.38：install 显式 --jar/--java（含路径分隔符）要求文件真实存在，夹具改为临时目录内真实文件
+    private String fakeJava;
+    private String fakeJar;
 
     @TempDir
     Path tmp;
@@ -34,13 +35,21 @@ class InstallerTest {
         repo = tmp.resolve("repo");
         Files.createDirectories(repo);
         configFile = repo.resolve(".mcp.json");
+        Path jar = tmp.resolve("codegraph-mcp.jar");
+        Files.writeString(jar, "jar-bytes", StandardCharsets.UTF_8);
+        Path javaExe = tmp.resolve("jdk").resolve("bin").resolve("java.exe");
+        Files.createDirectories(javaExe.getParent());
+        Files.writeString(javaExe, "exe-bytes", StandardCharsets.UTF_8);
+        // 断言与配置文件内容比较：Installer 输出统一用 / 分隔
+        fakeJava = javaExe.toString().replace('\\', '/');
+        fakeJar = jar.toString().replace('\\', '/');
     }
 
     private Installer.Options options() {
         Installer.Options o = new Installer.Options();
         o.repo = repo;
-        o.javaExe = FAKE_JAVA;
-        o.jar = FAKE_JAR;
+        o.javaExe = fakeJava;
+        o.jar = fakeJar;
         return o;
     }
 
@@ -57,9 +66,9 @@ class InstallerTest {
 
         Map<String, Object> root = map(MiniJson.parse(Files.readString(configFile, StandardCharsets.UTF_8)));
         Map<String, Object> entry = map(map(root.get("mcpServers")).get("codegraph"));
-        assertEquals(FAKE_JAVA, entry.get("command"));
+        assertEquals(fakeJava, entry.get("command"));
         String dbDisplay = repo.resolve(".codegraph").resolve("graph.db").toString().replace('\\', '/');
-        assertEquals(List.of("-jar", FAKE_JAR, "mcp", "--db", dbDisplay), entry.get("args"));
+        assertEquals(List.of("-jar", fakeJar, "mcp", "--db", dbDisplay), entry.get("args"));
         assertNull(root.get("_comment"), "不应凭空添加额外字段");
 
         String before = Files.readString(configFile, StandardCharsets.UTF_8);
@@ -122,7 +131,7 @@ class InstallerTest {
         assertEquals("updated", res2.get("action"), res2.toString());
         assertEquals(Boolean.TRUE, res2.get("written"));
         Map<String, Object> root = map(MiniJson.parse(Files.readString(configFile, StandardCharsets.UTF_8)));
-        assertEquals(FAKE_JAVA, map(map(root.get("mcpServers")).get("codegraph")).get("command"));
+        assertEquals(fakeJava, map(map(root.get("mcpServers")).get("codegraph")).get("command"));
     }
 
     @Test
@@ -285,7 +294,7 @@ class InstallerTest {
         Map<String, Object> vr = map(MiniJson.parse(Files.readString(v, StandardCharsets.UTF_8)));
         Map<String, Object> entry = map(map(vr.get("servers")).get("codegraph"));
         assertEquals("stdio", entry.get("type"));
-        assertEquals(FAKE_JAVA, entry.get("command"));
+        assertEquals(fakeJava, entry.get("command"));
         assertFalse(vr.containsKey("mcpServers"), "vscode 用 servers 容器");
 
         // 非仓库内规则文件路径被拒绝
@@ -298,6 +307,62 @@ class InstallerTest {
 
         // 未知 client
         assertThrows(IllegalArgumentException.class, () -> Installer.Client.parse("claude-desktop"));
+    }
+
+    /** v0.8.38：显式 --jar 指向不存在的文件 / 非 .jar 文件时报错，不再静默写入坏配置。 */
+    @Test
+    void installRejectsMissingOrNonJarExplicitJarPath() throws Exception {
+        Installer.Options o = options();
+        o.jar = tmp.resolve("missing.jar").toString();
+        IllegalArgumentException missing = assertThrows(IllegalArgumentException.class, () -> new Installer().install(o));
+        assertTrue(missing.getMessage().contains("--jar") && missing.getMessage().contains("不存在"), missing.getMessage());
+
+        Path notJar = tmp.resolve("not-a-jar.txt");
+        Files.writeString(notJar, "text", StandardCharsets.UTF_8);
+        o.jar = notJar.toString();
+        IllegalArgumentException badSuffix = assertThrows(IllegalArgumentException.class, () -> new Installer().install(o));
+        assertTrue(badSuffix.getMessage().contains(".jar"), badSuffix.getMessage());
+
+        Path dir = tmp.resolve("jar-dir");
+        Files.createDirectories(dir);
+        o.jar = dir.toString();
+        assertThrows(IllegalArgumentException.class, () -> new Installer().install(o));
+
+        assertFalse(Files.exists(configFile), "报错时不应写入任何配置");
+    }
+
+    /** v0.8.38：显式 --java 为路径写法但文件不存在时报错；裸命令名（java）按 PATH 查找不校验。 */
+    @Test
+    void installRejectsPathLikeMissingJavaButAllowsBareCommand() throws Exception {
+        Installer.Options o = options();
+        o.javaExe = tmp.resolve("jdk").resolve("bin").resolve("missing-java.exe").toString();
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> new Installer().install(o));
+        assertTrue(e.getMessage().contains("--java") && e.getMessage().contains("不存在"), e.getMessage());
+        assertFalse(Files.exists(configFile), "报错时不应写入任何配置");
+
+        o.javaExe = "java";
+        Map<String, Object> res = new Installer().install(o);
+        assertEquals(Boolean.TRUE, res.get("ok"), res.toString());
+        assertTrue(Files.isRegularFile(configFile));
+        Map<String, Object> root = map(MiniJson.parse(Files.readString(configFile, StandardCharsets.UTF_8)));
+        assertEquals("java", map(map(root.get("mcpServers")).get("codegraph")).get("command"));
+    }
+
+    /** v0.8.38：--db 显式指向目录（存在但非普通文件）时报错；不存在仍允许（dbExists=false + hint）。 */
+    @Test
+    void installRejectsDirectoryDbButAllowsMissingDb() throws Exception {
+        Installer.Options o = options();
+        Path dbDir = tmp.resolve("db-dir");
+        Files.createDirectories(dbDir);
+        o.db = dbDir.toString();
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> new Installer().install(o));
+        assertTrue(e.getMessage().contains("--db") && e.getMessage().contains("目录"), e.getMessage());
+
+        o.db = tmp.resolve("fresh").resolve("graph.db").toString();
+        Map<String, Object> res = new Installer().install(o);
+        assertEquals(Boolean.FALSE, res.get("dbExists"));
+        assertTrue(Files.exists(configFile));
+        assertTrue(String.valueOf(res.get("hint")).contains("codegraph index"), String.valueOf(res.get("hint")));
     }
 
     @Test

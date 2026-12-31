@@ -607,15 +607,28 @@ public final class Installer {
 
     private static Path resolveDb(Path repo, String dbOption) {
         if (dbOption != null && !dbOption.isBlank()) {
-            return Paths.get(dbOption).toAbsolutePath().normalize();
+            Path p = Paths.get(dbOption).toAbsolutePath().normalize();
+            // v0.8.38：--db 显式指向目录等非普通文件时直接报错（不存在仍允许，dbExists=false + hint 提示先索引）
+            if (Files.exists(p) && !Files.isRegularFile(p)) {
+                throw new IllegalArgumentException("--db 需要指向图谱库文件（SQLite graph.db），实际为目录或特殊文件: "
+                        + display(p) + "；请传 .codegraph/graph.db 的实际路径，或省略 --db 用 <repo>/.codegraph/graph.db");
+            }
+            return p;
         }
         return repo.resolve(".codegraph").resolve("graph.db").toAbsolutePath().normalize();
     }
 
-    /** --java 优先；否则当前 JVM 可执行文件；都拿不到时退回 "java"。 */
+    /** --java 优先；否则当前 JVM 可执行文件；都拿不到时退回 "java"。
+     *  v0.8.38：显式 --java 为路径写法（含 / 或 \ 且非裸命令名）但文件不存在时报错，
+     *  避免把坏 command 静默写进配置；裸命令名（如 java）按 PATH 查找，不校验。 */
     static String resolveJava(String javaOption) {
         if (javaOption != null && !javaOption.isBlank()) {
-            return normalizeCommand(javaOption);
+            String trimmed = javaOption.trim();
+            if ((trimmed.contains("/") || trimmed.contains("\\")) && !Files.isRegularFile(Paths.get(trimmed))) {
+                throw new IllegalArgumentException("--java 指定的可执行文件不存在或不是普通文件: "
+                        + trimmed + "（请传 java 可执行文件的实际路径；裸命令名如 java 将按 PATH 查找，不校验）");
+            }
+            return normalizeCommand(trimmed);
         }
         Optional<String> cmd = ProcessHandle.current().info().command();
         if (cmd.isPresent() && !cmd.get().isBlank()) {
@@ -624,10 +637,20 @@ public final class Installer {
         return "java";
     }
 
-    /** --jar 优先；否则从自身 code source 推断（以 fat jar 运行时就是该 jar）；再退回常见构建路径。 */
+    /** --jar 优先；否则从自身 code source 推断（以 fat jar 运行时就是该 jar）；再退回常见构建路径。
+     *  v0.8.38：显式 --jar 会原样写进客户端配置的 java -jar 命令，指向不存在的文件或非 .jar 文件时
+     *  直接报错（此前静默写入，MCP client 启动必失败）。省略 --jar 的自动推断不校验（doctor 给 warn）。 */
     static Path resolveJar(String jarOption) {
         if (jarOption != null && !jarOption.isBlank()) {
-            return Paths.get(jarOption).toAbsolutePath().normalize();
+            Path p = Paths.get(jarOption).toAbsolutePath().normalize();
+            if (!Files.isRegularFile(p)) {
+                throw new IllegalArgumentException("--jar 指定的文件不存在或不是普通文件: "
+                        + display(p) + "（install 会把它写进客户端配置的 java -jar 命令；请传 fat jar 的实际路径，或省略 --jar 自动推断）");
+            }
+            if (!p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar")) {
+                throw new IllegalArgumentException("--jar 需要指向 .jar 文件（客户端以 java -jar 启动），实际为: " + display(p));
+            }
+            return p;
         }
         try {
             Path loc = Paths.get(Installer.class.getProtectionDomain().getCodeSource().getLocation().toURI())

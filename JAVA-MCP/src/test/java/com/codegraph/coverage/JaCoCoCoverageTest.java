@@ -306,6 +306,26 @@ class JaCoCoCoverageTest {
     }
 
     @Test
+    void importFileRejectsDirectoryWithExplicitMessage(@TempDir Path tmp) throws Exception {
+        // v0.8.38：目录（存在但非普通文件）此前报「覆盖率文件不存在」，文案误导；改为显式说明
+        Path dir = tmp.resolve("jacoco-dir");
+        try {
+            java.nio.file.Files.createDirectories(dir);
+        } catch (Exception e2) {
+            throw new RuntimeException(e2);
+        }
+        Path dbFile = tmp.resolve("dir.db");
+        new ProjectIndexer().index(FIXTURE, dbFile, false);
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> {
+                    try (Database dd = Database.open(dbFile)) {
+                        CoverageLoader.importFile(new GraphStore(dd), dir, "", false);
+                    }
+                });
+        assertTrue(e.getMessage().contains("不存在或不是普通文件"), e.getMessage());
+    }
+
+    @Test
     void invalidCoverageSpecFailsFast() {
         assertThrows(IllegalArgumentException.class, () -> svc.affectedTests("PricingCalculator.calculate", 4, 100,
                 0, false, true, COV_DIR.resolve("no-such.xml").toString(), false));

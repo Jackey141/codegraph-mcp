@@ -151,7 +151,7 @@ public final class CoverageLoader {
     public static Map<String, Object> importFile(GraphStore store, Path xml, String testLabel, boolean reset) {
         Path file = xml.toAbsolutePath().normalize();
         if (!Files.isRegularFile(file)) {
-            throw new IllegalArgumentException("覆盖率文件不存在: " + xml);
+            throw new IllegalArgumentException("覆盖率文件不存在或不是普通文件: " + xml);
         }
         JaCoCoXml.Report report;
         try {

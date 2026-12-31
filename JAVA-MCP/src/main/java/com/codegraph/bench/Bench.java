@@ -39,7 +39,7 @@ import java.util.function.Supplier;
  */
 public final class Bench {
 
-    public static final String VERSION = "0.8.37";
+    public static final String VERSION = "0.8.38";
     private static final int MIN_RUNS = 1;
     private static final int MAX_RUNS = 200;
 
@@ -185,7 +185,7 @@ public final class Bench {
     @SuppressWarnings("unchecked")
     static List<Task> loadTasks(Path tasksFile) throws Exception {
         if (tasksFile == null || !Files.isRegularFile(tasksFile)) {
-            throw new IllegalArgumentException("任务文件不存在: " + tasksFile
+            throw new IllegalArgumentException("任务文件不存在或不是普通文件: " + tasksFile
                     + "（示例见 JAVA-MCP/benchmarks/tasks/shop.json）");
         }
         // v0.8.35：任务文件统一编码回退（UTF-8→GBK）并剥离 BOM，与 workspace/install 配置同口径

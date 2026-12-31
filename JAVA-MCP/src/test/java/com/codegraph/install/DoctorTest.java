@@ -34,10 +34,13 @@ class DoctorTest {
         Path db = repo.resolve(".codegraph").resolve("graph.db");
         new ProjectIndexer().index(repo, db, true);
 
+        // v0.8.38：install 显式 --jar 校验文件真实存在，夹具改为临时目录内真实 jar（--java 用裸命令名，按 PATH 查找不校验）
+        Path jarFile = tmp.resolve("codegraph-mcp.jar");
+        Files.writeString(jarFile, "jar-bytes", StandardCharsets.UTF_8);
         Installer.Options o = new Installer.Options();
         o.repo = repo;
-        o.javaExe = "C:/fake/jdk/bin/java.exe";
-        o.jar = "C:/fake/target/codegraph-mcp.jar";
+        o.javaExe = "java";
+        o.jar = jarFile.toString();
         o.writeRules = true;
         new Installer().install(o);
 
