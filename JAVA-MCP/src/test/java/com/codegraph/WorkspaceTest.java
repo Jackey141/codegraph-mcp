@@ -534,4 +534,32 @@ class WorkspaceTest {
                         com.codegraph.cli.Args.parse(new String[]{"workspace", "init", "--depth", "9", "--deep"}, 1), 1));
         assertTrue(bad.getMessage().contains("--depth"), bad.getMessage());
     }
+
+    @Test
+    void gbkAndBomWorkspaceManifestAreStillRead() throws Exception {
+        // 回归（v0.8.35）：Workspace.read 固定按 UTF-8 读取且不剥 BOM，手工编辑的 GBK/BOM 清单解析失败被静默当成「无清单」
+        // 导致仓库范围与 exclude 全部失效（索引整个父目录 / 排除规则不生效）
+        String json = "{\"version\":1,\"repos\":[{\"name\":\"中文库\",\"path\":\"liba\"}],\"exclude\":[\"**/legacy\"]}\n";
+        Path gbkWs = tmp.resolve("ws-gbk-manifest");
+        Files.createDirectories(gbkWs.resolve(".codegraph"));
+        Files.write(gbkWs.resolve(".codegraph").resolve("workspace.json"),
+                json.getBytes(java.nio.charset.Charset.forName("GBK")));
+        Workspace.Manifest gbk = Workspace.read(gbkWs).orElseThrow(() -> new AssertionError("GBK 清单应被读取"));
+        assertEquals(1, gbk.repos().size(), gbk.toString());
+        assertEquals("中文库", gbk.repos().get(0).name(), gbk.toString());
+        assertEquals("liba", gbk.repos().get(0).path(), gbk.toString());
+        assertEquals(List.of("**/legacy"), gbk.excludes(), gbk.toString());
+
+        Path bomWs = tmp.resolve("ws-bom-manifest");
+        Files.createDirectories(bomWs.resolve(".codegraph"));
+        byte[] utf8 = json.getBytes(StandardCharsets.UTF_8);
+        byte[] withBom = new byte[utf8.length + 3];
+        withBom[0] = (byte) 0xEF;
+        withBom[1] = (byte) 0xBB;
+        withBom[2] = (byte) 0xBF;
+        System.arraycopy(utf8, 0, withBom, 3, utf8.length);
+        Files.write(bomWs.resolve(".codegraph").resolve("workspace.json"), withBom);
+        Workspace.Manifest bom = Workspace.read(bomWs).orElseThrow(() -> new AssertionError("带 BOM 的清单应被读取"));
+        assertEquals("中文库", bom.repos().get(0).name(), bom.toString());
+    }
 }

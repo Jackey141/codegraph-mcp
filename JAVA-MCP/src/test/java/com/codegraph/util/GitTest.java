@@ -36,6 +36,14 @@ class GitTest {
     }
 
     @Test
+    void decodesGbkOutputWithFallback() {
+        // 回归（v0.8.35）：runCommand 固定按 UTF-8 解码（无效字节变替换符），中文 Windows 下 git 的本地化报错会乱码
+        Git.Result r = Git.runCommand(helper("gbk"), null, 15000);
+        assertEquals(0, r.exitCode(), r.output());
+        assertEquals("中文输出", r.output());
+    }
+
+    @Test
     void timeoutKillsHungProcessAndReturnsPromptly() {
         long t0 = System.nanoTime();
         Git.Result r = Git.runCommand(helper("sleep", "30000"), null, 500L);

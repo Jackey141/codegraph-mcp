@@ -8,6 +8,7 @@ import com.codegraph.graph.GraphQueryService;
 import com.codegraph.graph.GraphStore;
 import com.codegraph.util.Json;
 import com.codegraph.util.MiniJson;
+import com.codegraph.util.Text;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.slf4j.Logger;
@@ -208,7 +209,8 @@ public final class McpHttpEndpoint {
         }
         Object parsed;
         try {
-            parsed = MiniJson.parse(new String(body, StandardCharsets.UTF_8));
+            // v0.8.35：容忍请求体开头的 UTF-8 BOM（此前 MiniJson 直接报「意外结束/键必须是字符串」→ 400）
+            parsed = MiniJson.parse(Text.stripBom(new String(body, StandardCharsets.UTF_8)));
         } catch (Exception e) {
             sendJson(ex, 400, Json.obj("error", "请求体不是合法 JSON: " + e.getMessage()));
             return;

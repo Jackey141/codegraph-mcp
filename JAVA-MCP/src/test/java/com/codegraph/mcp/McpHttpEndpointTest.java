@@ -243,4 +243,13 @@ class McpHttpEndpointTest {
         assertEquals(204, CLIENT.send(del, HttpResponse.BodyHandlers.ofString()).statusCode());
         assertEquals(404, post("{\"jsonrpc\":\"2.0\",\"id\":19,\"method\":\"tools/list\"}", sessionId, TOKEN).statusCode());
     }
+
+    @Test
+    void requestBodyWithUtf8BomIsAccepted() throws Exception {
+        // 回归（v0.8.35）：请求体带 UTF-8 BOM 时 MiniJson 直接失败返回 400（部分客户端/代理会带 BOM）
+        HttpResponse<String> init = post("\uFEFF{\"jsonrpc\":\"2.0\",\"id\":9001,\"method\":\"initialize\",\"params\":{}}", null, TOKEN);
+        assertEquals(200, init.statusCode(), init.body());
+        Map<String, Object> r = map(parse(init.body()).get("result"));
+        assertEquals("codegraph-mcp", map(r.get("serverInfo")).get("name"), init.body());
+    }
 }

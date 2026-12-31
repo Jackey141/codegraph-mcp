@@ -1,6 +1,7 @@
 package com.codegraph.indexer;
 
 import com.codegraph.indexer.ParsedFile.SolverCall;
+import com.codegraph.util.Text;
 import com.github.javaparser.JavaParser;
 import com.github.javaparser.ParserConfiguration;
 import com.github.javaparser.ParserConfiguration.LanguageLevel;
@@ -34,11 +35,9 @@ import com.github.javaparser.symbolsolver.resolution.typesolvers.ReflectionTypeS
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.BufferedReader;
 import java.io.IOException;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -312,19 +311,30 @@ public final class SolverContext {
     /**
      * 读取 .java 文件的 package 声明：按行流式扫描并剥离注释，不设 4KB 头部上限
      * （长版权/生成注释后的 package 曾读不到 → 源码根误判为包目录，导致 Solver/JDT 类型解析失败）。
+     *
+     * <p>v0.8.35：改用 {@link Text#read} 统一编码回退（UTF-8→GBK）并剥离 BOM——此前固定 UTF-8 读取，
+     * GBK 源码里只要注释/字符串含中文就会抛 MalformedInputException 被吞成空串，package 丢失导致源码根误判。
      */
     static String readPackage(Path file) {
-        try (BufferedReader in = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
+        try {
+            String text = Text.stripBom(Text.read(file));
             boolean inBlock = false;
             int scanned = 0;
-            String line;
-            boolean first = true;
-            while ((line = in.readLine()) != null && scanned < MAX_HEADER_CHARS) {
-                scanned += line.length() + 1;
-                if (first && !line.isEmpty() && line.charAt(0) == '\uFEFF') {
-                    line = line.substring(1);
+            int pos = 0;
+            while (pos <= text.length() && scanned < MAX_HEADER_CHARS) {
+                int nl = text.indexOf('\n', pos);
+                String line;
+                if (nl < 0) {
+                    line = text.substring(pos);
+                    pos = text.length() + 1;
+                } else {
+                    line = text.substring(pos, nl);
+                    pos = nl + 1;
                 }
-                first = false;
+                if (line.endsWith("\r")) {
+                    line = line.substring(0, line.length() - 1);
+                }
+                scanned += line.length() + 1;
                 StringBuilder clean = new StringBuilder(line.length());
                 int i = 0;
                 while (i < line.length()) {

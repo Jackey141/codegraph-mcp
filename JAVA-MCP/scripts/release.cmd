@@ -13,7 +13,7 @@ rem    web\index.html
 rem
 rem  Usage:
 rem    scripts\release.cmd            package current target\codegraph-mcp.jar
-rem    scripts\release.cmd 0.8.34     override version
+rem    scripts\release.cmd 0.8.35     override version
 rem
 rem  Keep this file ASCII-only: cmd.exe reads .cmd files in the ANSI codepage.
 rem ==========================================================================

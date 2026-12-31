@@ -12,7 +12,6 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.IOException;
 import java.io.StringReader;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -70,12 +69,8 @@ public final class JaCoCoXml {
     /** 解析 XML 文件；文件不存在或格式非法抛 {@link IllegalArgumentException}（带可读原因）。 */
     public static Report parse(Path xml) {
         try {
-            byte[] raw = Files.readAllBytes(xml);
-            String text = new String(raw, java.nio.charset.StandardCharsets.UTF_8);
-            if (!text.isEmpty() && text.charAt(0) == '\uFEFF') {
-                text = text.substring(1);
-            }
-            return parseString(text);
+            // v0.8.35：与其它文本读取同为 UTF-8→GBK 回退并剥 BOM（此前固定 UTF-8，GBK 编码的 XML 报告名/类名会乱码）
+            return parseString(com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(xml)));
         } catch (IOException e) {
             throw new IllegalArgumentException("读取 JaCoCo XML 失败: " + xml + " (" + e.getMessage() + ")");
         }

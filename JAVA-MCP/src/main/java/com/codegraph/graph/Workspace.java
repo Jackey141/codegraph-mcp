@@ -70,7 +70,9 @@ public final class Workspace {
             return Optional.empty();
         }
         try {
-            Object parsed = MiniJson.parse(Files.readString(file, StandardCharsets.UTF_8));
+            // v0.8.35：清单统一编码回退（UTF-8→GBK）并剥离 BOM——此前固定 UTF-8 且不剥 BOM，
+            // 手工编辑的 GBK/BOM 清单解析失败被静默当成"无清单"（仓库范围与 exclude 全部失效）
+            Object parsed = MiniJson.parse(com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(file)));
             if (!(parsed instanceof Map<?, ?> m) || !(m.get("repos") instanceof List<?> list)) {
                 return Optional.empty();
             }

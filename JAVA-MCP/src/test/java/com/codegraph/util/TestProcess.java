@@ -21,6 +21,12 @@ public final class TestProcess {
             }
             System.out.print(sb.substring(0, n));
             System.out.flush();
+            return;
+        }
+        if (args.length >= 1 && "gbk".equals(args[0])) {
+            // 模拟中文 Windows 下本地化命令的 GBK 输出（v0.8.35：解码应回退 GBK 而非产生替换符）
+            System.out.write("中文输出".getBytes(java.nio.charset.Charset.forName("GBK")));
+            System.out.flush();
         }
     }
 }

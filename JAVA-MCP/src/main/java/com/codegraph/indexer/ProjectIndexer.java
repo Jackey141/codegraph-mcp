@@ -12,13 +12,13 @@ import com.codegraph.model.EdgeTier;
 import com.codegraph.model.IndexResult;
 import com.codegraph.model.Symbol;
 import com.codegraph.model.UnresolvedRef;
+import com.codegraph.util.Git;
 import com.codegraph.util.Json;
 import com.codegraph.util.Text;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -34,7 +34,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 
 /**
  * 项目索引器：扫描 → 哈希比对（增量）→ 解析变更文件 → 写入符号 → 解析类型/调用边与未解析引用 → 清理悬空边 → 写元数据。
@@ -759,26 +758,13 @@ public final class ProjectIndexer {
         }
     }
 
+    /**
+     * v0.8.35：改用 {@link Git#run}（独立读线程 + 先 waitFor 超时）——此前先 readAllBytes 再 waitFor，
+     * git 挂起（锁/凭据/慢盘）时读取永远阻塞，3 秒超时形同虚设，整轮索引被卡死。
+     */
     private static String git(Path root, String... args) {
-        try {
-            List<String> cmd = new ArrayList<>();
-            cmd.add("git");
-            for (String a : args) {
-                cmd.add(a);
-            }
-            ProcessBuilder pb = new ProcessBuilder(cmd);
-            pb.directory(root.toFile());
-            pb.redirectErrorStream(true);
-            Process p = pb.start();
-            String out = new String(p.getInputStream().readAllBytes(), StandardCharsets.UTF_8).trim();
-            if (!p.waitFor(3, TimeUnit.SECONDS)) {
-                p.destroyForcibly();
-                return null;
-            }
-            return p.exitValue() == 0 ? out : null;
-        } catch (Exception e) {
-            return null;
-        }
+        Git.Result r = Git.run(root, 3000, args);
+        return r.ok() ? r.output() : null;
     }
 
     private record Pending(String rel, Path path, String hash, long size, long mtime) {

@@ -3,7 +3,6 @@ package com.codegraph.util;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,7 +57,9 @@ public final class Git {
                 return new Result(-1, "git 超时");
             }
             reader.join(2000);
-            return new Result(p.exitValue(), buf.toString(StandardCharsets.UTF_8).trim());
+            // v0.8.35：与其它文本读取同口径（UTF-8→GBK 回退）。中文 Windows 下 git 的本地化报错
+            // （如 fatal: 不是 git 仓库）常为 GBK 字节，固定 UTF-8 解码会变成一串替换符
+            return new Result(p.exitValue(), Text.decode(buf.toByteArray()).trim());
         } catch (IOException e) {
             return new Result(-1, "无法执行 git: " + e.getMessage());
         } catch (InterruptedException e) {

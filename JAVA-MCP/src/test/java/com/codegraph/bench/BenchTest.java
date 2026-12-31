@@ -50,7 +50,7 @@ class BenchTest {
     @Test
     void runsAllToolsAndReportsLatencyBytesAndTokens() throws Exception {
         Map<String, Object> res = Bench.run(db, tasks, 3, 4000, false);
-        assertEquals("0.8.34", res.get("version"));
+        assertEquals("0.8.35", res.get("version"));
         Map<String, Object> mem = (Map<String, Object>) res.get("memory");
         assertNotNull(mem, "应包含 memory 块");
         assertTrue(((Number) mem.get("peakHeapUsedBytes")).longValue() > 0);
@@ -175,6 +175,30 @@ class BenchTest {
         Path self = Path.of("benchmarks", "tasks", "codegraph-self.json");
         List<Bench.Task> selfTasks = Bench.loadTasks(self);
         assertTrue(selfTasks.size() >= 6, "self 任务集过少");
+    }
+
+    @Test
+    void gbkAndBomTaskFilesAreParsed() throws Exception {
+        // 回归（v0.8.35）：Bench.loadTasks 固定按 UTF-8 读取且不剥 BOM，中文 Windows 下以 GBK/BOM 保存的任务文件直接解析失败
+        String json = "{\"tasks\":[{\"name\":\"中文任务\",\"tool\":\"explore\",\"query\":\"placeOrder\",\"limit\":5}]}\n";
+        Path gbk = tmp.resolve("tasks-gbk.json");
+        Files.write(gbk, json.getBytes(java.nio.charset.Charset.forName("GBK")));
+        List<Bench.Task> g = Bench.loadTasks(gbk);
+        assertEquals(1, g.size(), g.toString());
+        assertEquals("中文任务", g.get(0).name(), g.toString());
+        assertEquals("explore", g.get(0).tool(), g.toString());
+
+        Path bom = tmp.resolve("tasks-bom.json");
+        byte[] utf8 = json.getBytes(StandardCharsets.UTF_8);
+        byte[] withBom = new byte[utf8.length + 3];
+        withBom[0] = (byte) 0xEF;
+        withBom[1] = (byte) 0xBB;
+        withBom[2] = (byte) 0xBF;
+        System.arraycopy(utf8, 0, withBom, 3, utf8.length);
+        Files.write(bom, withBom);
+        List<Bench.Task> b = Bench.loadTasks(bom);
+        assertEquals(1, b.size(), b.toString());
+        assertEquals("中文任务", b.get(0).name(), b.toString());
     }
 
     // ------------------------------------------------------------------ helpers

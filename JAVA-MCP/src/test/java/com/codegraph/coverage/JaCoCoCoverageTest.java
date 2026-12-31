@@ -68,6 +68,43 @@ class JaCoCoCoverageTest {
     }
 
     @Test
+    void gbkAndBomJacocoXmlAreDecoded() throws Exception {
+        // 回归（v0.8.35）：JaCoCoXml.parse 此前只按 UTF-8 解码（手工剥离 BOM），GBK 编码的 XML 报告名/会话 id 变成替换符
+        String xml = """
+                <?xml version="1.0" encoding="GBK" standalone="yes"?>
+                <report name="中文报告">
+                  <sessioninfo id="会话一"/>
+                  <package name="com/acme/shop/model">
+                    <class name="com/acme/shop/model/Order" sourcefilename="Order.java">
+                      <method name="getCustomerId" desc="()Ljava/lang/String;" line="21">
+                        <counter type="INSTRUCTION" missed="0" covered="2"/>
+                        <counter type="LINE" missed="0" covered="1"/>
+                        <counter type="METHOD" missed="0" covered="1"/>
+                      </method>
+                    </class>
+                  </package>
+                </report>
+                """;
+        Path dir = Files.createTempDirectory("cg-jacoco-enc");
+        Path gbk = dir.resolve("gbk.xml");
+        Files.write(gbk, xml.getBytes(java.nio.charset.Charset.forName("GBK")));
+        JaCoCoXml.Report r = JaCoCoXml.parse(gbk);
+        assertEquals("中文报告", r.name(), "GBK 编码的 report name 应正确解码");
+        assertEquals(List.of("会话一"), r.sessions(), "GBK 编码的 sessioninfo id 应正确解码");
+        assertEquals(1, r.methods(), "方法数应正常解析");
+
+        Path bom = dir.resolve("bom.xml");
+        byte[] utf8 = xml.getBytes(StandardCharsets.UTF_8);
+        byte[] withBom = new byte[utf8.length + 3];
+        withBom[0] = (byte) 0xEF;
+        withBom[1] = (byte) 0xBB;
+        withBom[2] = (byte) 0xBF;
+        System.arraycopy(utf8, 0, withBom, 3, utf8.length);
+        Files.write(bom, withBom);
+        assertEquals("中文报告", JaCoCoXml.parse(bom).name(), "带 UTF-8 BOM 的 XML 应正常解析");
+    }
+
+    @Test
     void mapsMethodsToSymbolsByLineAndArity() {
         JaCoCoXml.Report r = JaCoCoXml.parse(AGGREGATE_XML);
         CoverageMapper.Mapped m = CoverageMapper.map(store, r.methodCoverages(), "");

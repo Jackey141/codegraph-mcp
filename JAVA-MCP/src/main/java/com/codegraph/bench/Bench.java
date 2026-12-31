@@ -7,6 +7,7 @@ import com.codegraph.graph.GraphQueryService;
 import com.codegraph.graph.GraphStore;
 import com.codegraph.util.Json;
 import com.codegraph.util.MiniJson;
+import com.codegraph.util.Text;
 
 import java.lang.management.GarbageCollectorMXBean;
 import java.lang.management.ManagementFactory;
@@ -38,7 +39,7 @@ import java.util.function.Supplier;
  */
 public final class Bench {
 
-    public static final String VERSION = "0.8.34";
+    public static final String VERSION = "0.8.35";
     private static final int MIN_RUNS = 1;
     private static final int MAX_RUNS = 200;
 
@@ -187,7 +188,8 @@ public final class Bench {
             throw new IllegalArgumentException("任务文件不存在: " + tasksFile
                     + "（示例见 JAVA-MCP/benchmarks/tasks/shop.json）");
         }
-        Object parsed = MiniJson.parse(Files.readString(tasksFile, StandardCharsets.UTF_8));
+        // v0.8.35：任务文件统一编码回退（UTF-8→GBK）并剥离 BOM，与 workspace/install 配置同口径
+        Object parsed = MiniJson.parse(Text.stripBom(Text.read(tasksFile)));
         if (!(parsed instanceof Map<?, ?> root)) {
             throw new IllegalArgumentException("任务文件顶层必须是 JSON 对象: " + tasksFile);
         }
