@@ -7,7 +7,6 @@ import com.codegraph.graph.Workspace;
 import com.codegraph.util.Json;
 import com.codegraph.util.MiniJson;
 
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -24,7 +23,7 @@ import java.util.Map;
  */
 public final class Doctor {
 
-    public static final String VERSION = "0.8.33";
+    public static final String VERSION = "0.8.34";
 
     public Map<String, Object> check(Path repoOption, Path dbPath) {
         List<Map<String, Object>> checks = new ArrayList<>();
@@ -244,7 +243,7 @@ public final class Doctor {
                     continue;
                 }
                 try {
-                    Object parsed = MiniJson.parse(Files.readString(cfg, StandardCharsets.UTF_8));
+                    Object parsed = MiniJson.parse(com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(cfg)));
                     if (parsed instanceof Map<?, ?> rm) {
                         Object servers = rm.get(c.serversKey);
                         if (servers instanceof Map<?, ?> sm && sm.get(Installer.SERVER_NAME) != null) {
@@ -274,7 +273,7 @@ public final class Doctor {
                     continue;
                 }
                 try {
-                    String text = Files.readString(rf, StandardCharsets.UTF_8);
+                    String text = com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(rf));
                     int a = text.indexOf(Installer.START_MARK);
                     int b = text.indexOf(Installer.END_MARK);
                     if (a >= 0 && b > a) {

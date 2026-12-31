@@ -53,7 +53,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public final class HttpServerRunner implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(HttpServerRunner.class);
-    private static final String VERSION = "0.8.33";
+    private static final String VERSION = "0.8.34";
     private static final Set<EdgeKind> ALL_KINDS = Set.of(EdgeKind.values());
     private static final int MAX_API_PER_MINUTE = 120;
     private static final int MAX_QUERY_LEN = 200;
@@ -214,7 +214,8 @@ public final class HttpServerRunner implements AutoCloseable {
                 sendJson(ex, 200, out);
             }
             case "/api/graph" -> {
-                String query = limitQuery(q.getOrDefault("q", "placeOrder"));
+                // v0.8.34：此前缺省 q 写死夹具符号 "placeOrder"，对任意其他仓库得到空图；改为按图入度动态选默认中心
+                String query = q.containsKey("q") ? limitQuery(q.get("q")) : defaultGraphQuery();
                 int depth = CommandSpec.checkedInt("depth", q.get("depth"), 1, 1, 3);
                 int limit = CommandSpec.checkedInt("limit", q.get("limit"), 36, 5, 60);
                 Map<String, Object> out;
@@ -415,6 +416,26 @@ public final class HttpServerRunner implements AutoCloseable {
     }
 
     // ================================================================== 子图构建（供前端图谱可视化直接消费）
+
+    /** 缺省子图中心：取图中 CALLS 入度最高且确实有符号定义的节点；空图返回空串（由 limitQuery 报 400）。 */
+    private String defaultGraphQuery() {
+        Map<String, Integer> incoming = new HashMap<>();
+        for (Edge e : store.edgesByKind(EdgeKind.CALLS)) {
+            incoming.merge(e.dstKey(), 1, Integer::sum);
+        }
+        List<Map.Entry<String, Integer>> ranked = new ArrayList<>(incoming.entrySet());
+        ranked.sort((a, b) -> {
+            int c = Integer.compare(b.getValue(), a.getValue());
+            return c != 0 ? c : a.getKey().compareTo(b.getKey());
+        });
+        for (Map.Entry<String, Integer> e : ranked) {
+            if (!store.findByKeys(List.of(e.getKey())).isEmpty()) {
+                return e.getKey();
+            }
+        }
+        List<Symbol> syms = store.allSymbols();
+        return syms.isEmpty() ? "" : syms.get(0).key();
+    }
 
     @SuppressWarnings("unchecked")
     private Map<String, Object> buildSubgraph(String query, int depth, int limit) {

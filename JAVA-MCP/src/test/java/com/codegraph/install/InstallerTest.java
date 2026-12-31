@@ -377,6 +377,27 @@ class InstallerTest {
     }
 
     @Test
+    void gbkRulesFileCanBeMergedAndRemoved() throws Exception {
+        // 回归（v0.8.34）：GBK 编码的 CLAUDE.md 此前 readText 抛 MalformedInputException，install/uninstall 失败
+        Path rules = repo.resolve("CLAUDE.md");
+        Files.write(rules, "# 项目说明（GBK）\n".getBytes(java.nio.charset.Charset.forName("GBK")));
+        Installer.Options o = options();
+        o.writeRules = true;
+        Map<String, Object> res = new Installer().install(o);
+        assertEquals("written", map(res.get("rules")).get("action"), res.toString());
+        String merged = com.codegraph.util.Text.read(rules);
+        assertTrue(merged.contains("项目说明（GBK）") && merged.contains(Installer.START_MARK), merged);
+
+        o.uninstall = true;
+        Map<String, Object> un = new Installer().install(o);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> rule = (Map<String, Object>) ((List<?>) un.get("rules")).get(0);
+        assertEquals("removed", rule.get("action"), un.toString());
+        String after = com.codegraph.util.Text.read(rules);
+        assertTrue(after.contains("项目说明（GBK）") && !after.contains(Installer.START_MARK), after);
+    }
+
+    @Test
     void ciFlagWritesWorkflowTemplateAndDoesNotClobberExisting() throws Exception {
         Installer.Options o = options();
         o.ci = true;

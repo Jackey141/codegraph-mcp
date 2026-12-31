@@ -178,6 +178,20 @@ class DoctorTest {
         throw new AssertionError("缺少检查项: " + name + " in " + res.get("checks"));
     }
 
+    @Test
+    void gbkRuleFileWithFenceIsDetected() throws Exception {
+        // 回归（v0.8.34）：Doctor 此前严格 UTF-8 读 CLAUDE.md，GBK 规则文件被静默忽略
+        Path repo = tmp.resolve("repo-gbk-rules");
+        copyDir(FIXTURE, repo, ".codegraph");
+        Path db = repo.resolve(".codegraph").resolve("graph.db");
+        new ProjectIndexer().index(repo, db, true);
+        String text = "# 项目说明（GBK）\n\n" + Installer.START_MARK + "\n规则段\n" + Installer.END_MARK + "\n";
+        Files.write(repo.resolve("CLAUDE.md"), text.getBytes(java.nio.charset.Charset.forName("GBK")));
+        Map<String, Object> res = new Doctor().check(repo, db);
+        assertEquals("ok", check(res, "rules").get("level"), res.toString());
+        assertTrue(String.valueOf(check(res, "rules").get("message")).contains("CLAUDE.md"), res.toString());
+    }
+
     private static void copyDir(Path from, Path to, String... skipNames) throws IOException {
         Set<String> skip = Set.of(skipNames);
         try (Stream<Path> walk = Files.walk(from)) {

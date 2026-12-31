@@ -422,7 +422,7 @@ public final class Installer {
             return new LinkedHashMap<>();
         }
         try {
-            String text = Files.readString(configFile, StandardCharsets.UTF_8);
+            String text = com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(configFile));
             if (text.isBlank()) {
                 return new LinkedHashMap<>();
             }
@@ -470,7 +470,8 @@ public final class Installer {
             return null;
         }
         try {
-            return Files.readString(file, StandardCharsets.UTF_8);
+            // v0.8.34：与源码/文档同口径按 UTF-8→GBK 回退并剥离 BOM，避免 GBK 规则文件导致 install/uninstall 失败
+            return com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(file));
         } catch (IOException e) {
             throw new IllegalStateException("读取文件失败: " + display(file) + " (" + e.getMessage() + ")", e);
         }

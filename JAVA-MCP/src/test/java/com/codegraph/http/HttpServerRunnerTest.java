@@ -242,6 +242,33 @@ class HttpServerRunnerTest {
         assertEquals("1", HttpServerRunner.parseQuery("limit=1").get("limit"));
     }
 
+    @Test
+    void graphDefaultHubUsesCurrentGraphNotFixtureSymbol() throws Exception {
+        // 回归（v0.8.34）：/api/graph 缺省 q 此前写死夹具符号 placeOrder，对任意其他仓库得到空图
+        Path repo = Files.createTempDirectory("cg-http-default-hub");
+        Files.createDirectories(repo.resolve("src/demo"));
+        Files.writeString(repo.resolve("src/demo/Alpha.java"),
+                "package demo;\npublic class Alpha { public void run() {} }\n", StandardCharsets.UTF_8);
+        Files.writeString(repo.resolve("src/demo/Beta.java"),
+                "package demo;\npublic class Beta { public void go() { new Alpha().run(); } }\n", StandardCharsets.UTF_8);
+        Path db = repo.resolve("graph.db");
+        new ProjectIndexer().index(repo, db, false);
+        HttpServerRunner other = new HttpServerRunner(db, null, "127.0.0.1", 0, "*");
+        try {
+            other.start();
+            HttpResponse<String> r = CLIENT.send(HttpRequest.newBuilder(
+                    URI.create("http://127.0.0.1:" + other.boundPort() + "/api/graph")).GET().build(),
+                    HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            assertEquals(200, r.statusCode(), r.body());
+            Map<String, Object> body = parse(r.body());
+            assertTrue(((Number) body.get("nodeCount")).intValue() > 0, body.toString());
+            assertFalse(body.toString().contains("placeOrder"), "不应写死夹具符号: " + body);
+            assertTrue(body.toString().contains("demo.Alpha"), body.toString());
+        } finally {
+            other.close();
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static Map<String, Object> parse(String json) {
         assertNotNull(json);
