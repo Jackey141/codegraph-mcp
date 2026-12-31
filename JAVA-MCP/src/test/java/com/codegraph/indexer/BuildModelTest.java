@@ -145,6 +145,30 @@ class BuildModelTest {
         }
     }
 
+    @Test
+    void bomAndGbkPomsAreParsed() throws Exception {
+        // 回归（v0.8.33）：BuildModel 此前固定 UTF-8 读 pom，UTF-8 BOM 使 XML 解析报 prolog 错、GBK pom 直接跳过
+        Path repo = tmp.resolve("bom-gbk");
+        String rootPom = "\uFEFF<project>\n  <modelVersion>4.0.0</modelVersion>\n  <groupId>demo</groupId>"
+                + "<artifactId>parent</artifactId><version>1.0</version><packaging>pom</packaging>"
+                + "<modules><module>core</module></modules>\n</project>\n";
+        Path root = repo.resolve("pom.xml");
+        Files.createDirectories(root.getParent());
+        Files.writeString(root, rootPom, StandardCharsets.UTF_8);
+        String corePom = "<project>\n  <parent><groupId>demo</groupId><artifactId>parent</artifactId><version>1.0</version></parent>"
+                + "<artifactId>demo-core</artifactId>\n  <!-- 中文注释：GBK 编码 -->\n</project>\n";
+        Path core = repo.resolve("core/pom.xml");
+        Files.createDirectories(core.getParent());
+        Files.write(core, corePom.getBytes(java.nio.charset.Charset.forName("GBK")));
+        Path db = tmp.resolve("bom-gbk.db");
+        new ProjectIndexer().index(repo, db, false);
+        try (Database d = Database.open(db)) {
+            List<BuildModule> modules = new GraphStore(d).allModules();
+            assertTrue(modules.stream().anyMatch(m -> m.id().equals(".") && "parent".equals(m.name())), modules.toString());
+            assertTrue(modules.stream().anyMatch(m -> m.id().equals("core") && "demo-core".equals(m.name())), modules.toString());
+        }
+    }
+
     private static void write(Path root, String rel, String content) throws IOException {
         Path f = root.resolve(rel);
         Files.createDirectories(f.getParent());

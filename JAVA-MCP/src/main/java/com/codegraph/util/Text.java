@@ -36,6 +36,24 @@ public final class Text {
         }
     }
 
+    /** 与 {@link #decode} 同口径的编码名（供 JDT 批量 createASTs 的 encodings 参数使用）。 */
+    public static String encodingOf(byte[] bytes) {
+        try {
+            StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes));
+            return "UTF-8";
+        } catch (CharacterCodingException e) {
+            return "GBK";
+        }
+    }
+
+    /** 去掉文本开头的 UTF-8 BOM（BOM 会让 XML 解析器报 "Content is not allowed in prolog"）。 */
+    public static String stripBom(String text) {
+        return text != null && !text.isEmpty() && text.charAt(0) == '\uFEFF' ? text.substring(1) : text;
+    }
+
     public static String sha256Hex(byte[] bytes) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");

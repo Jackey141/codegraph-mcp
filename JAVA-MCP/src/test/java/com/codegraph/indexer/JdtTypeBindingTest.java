@@ -43,6 +43,30 @@ class JdtTypeBindingTest {
         return repo;
     }
 
+    @Test
+    void jdtHandlesGbkEncodedSourceInLazyAndBatchPaths() throws Exception {
+        // 回归（v0.8.33）：JDT 此前固定按 UTF-8 读取源码，单文件懒解析对 GBK 源码抛 MalformedInputException
+        // 导致事实全空，批量 createASTs 也把 GBK 当 UTF-8 解码；现与 Text.read 统一按 UTF-8→GBK 回退
+        Path repo = tmp.resolve("jdt-gbk");
+        Path file = repo.resolve("src/demo/Gbk.java");
+        Files.createDirectories(file.getParent());
+        String src = "package demo;\n/** 中文注释：GBK 编码 */\npublic class Gbk extends Base {\n"
+                + "    private String s = \"中文字符串\";\n}\n";
+        Files.write(file, src.getBytes(java.nio.charset.Charset.forName("GBK")));
+
+        JdtResolver lazy = JdtResolver.create(repo, List.of(repo.resolve("src")), List.of());
+        List<JdtResolver.TypeFact> lazyFacts = lazy.typeFacts("src/demo/Gbk.java");
+        assertEquals(1, lazyFacts.size(), "GBK 源码单文件懒解析应得到 extends Base 事实: " + lazyFacts);
+        assertEquals("demo.Gbk", lazyFacts.get(0).ownerFqn(), lazyFacts.toString());
+        assertTrue(lazyFacts.get(0).parents().stream().anyMatch(p -> "demo.Base".equals(p.fqn())), lazyFacts.toString());
+
+        JdtResolver batch = JdtResolver.create(repo, List.of(repo.resolve("src")), List.of());
+        batch.prepare(List.of("src/demo/Gbk.java"));
+        List<JdtResolver.TypeFact> batchFacts = batch.typeFacts("src/demo/Gbk.java");
+        assertEquals(1, batchFacts.size(), "GBK 源码批量解析应得到 extends Base 事实: " + batchFacts);
+        assertTrue(batchFacts.get(0).parents().stream().anyMatch(p -> "demo.Base".equals(p.fqn())), batchFacts.toString());
+    }
+
     private static void write(Path root, String rel, String content) throws Exception {
         Path f = root.resolve(rel);
         Files.createDirectories(f.getParent());

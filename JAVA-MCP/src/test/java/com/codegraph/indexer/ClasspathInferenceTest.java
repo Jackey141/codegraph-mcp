@@ -426,6 +426,40 @@ class ClasspathInferenceTest {
         return c.groupId() + ":" + c.artifactId() + ":" + c.version() + ":" + c.classifier();
     }
 
+    @Test
+    void bomAndGbkPomsResolveDependencies() throws Exception {
+        // 回归（v0.8.33）：readPomText 此前固定 UTF-8 读 pom，UTF-8 BOM 虽剥离但 GBK pom 抛 MalformedInputException
+        Path repoDir = tmp.resolve("bom-gbk-pom");
+        Files.createDirectories(repoDir);
+        Path m2 = tmp.resolve("bom-gbk-m2");
+        Path alpha = fakeJar(m2, "com.tp", "alpha", "1.0", null);
+        Path beta = fakeJar(m2, "com.tp", "beta", "2.0", null);
+        Files.writeString(repoDir.resolve("pom.xml"), "\uFEFF<project>\n  <modelVersion>4.0.0</modelVersion>\n"
+                + "  <groupId>demo</groupId><artifactId>app</artifactId><version>1.0</version>\n"
+                + "  <dependencies><dependency><groupId>com.tp</groupId><artifactId>alpha</artifactId>"
+                + "<version>1.0</version></dependency></dependencies>\n</project>\n", StandardCharsets.UTF_8);
+        Path sub = repoDir.resolve("sub/pom.xml");
+        Files.createDirectories(sub.getParent());
+        Files.write(sub, ("<project>\n  <modelVersion>4.0.0</modelVersion>\n"
+                + "  <groupId>demo</groupId><artifactId>sub</artifactId><version>1.0</version>\n"
+                + "  <!-- 中文注释：GBK 编码 -->\n"
+                + "  <dependencies><dependency><groupId>com.tp</groupId><artifactId>beta</artifactId>"
+                + "<version>2.0</version></dependency></dependencies>\n</project>\n")
+                .getBytes(java.nio.charset.Charset.forName("GBK")));
+        String old = System.getProperty("codegraph.m2.repo");
+        try {
+            System.setProperty("codegraph.m2.repo", m2.toString());
+            List<Path> jars = ClasspathInference.infer(repoDir);
+            assertTrue(jars.contains(alpha) && jars.contains(beta), jars.toString());
+        } finally {
+            if (old == null) {
+                System.clearProperty("codegraph.m2.repo");
+            } else {
+                System.setProperty("codegraph.m2.repo", old);
+            }
+        }
+    }
+
     private static Path fakeJar(Path m2, String group, String artifact, String version, String classifier) throws IOException {
         Path jar = m2.resolve(group.replace('.', '/')).resolve(artifact).resolve(version)
                 .resolve(artifact + "-" + version + (classifier == null ? "" : "-" + classifier) + ".jar");

@@ -14,7 +14,6 @@ import javax.xml.XMLConstants;
 import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.StringReader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -110,7 +109,7 @@ public final class BuildModel {
             Map<Path, Element> pomDocs = new LinkedHashMap<>();
             for (Path pom : poms) {
                 try {
-                    Element el = parseXmlSafely(Files.readString(pom, StandardCharsets.UTF_8)).getDocumentElement();
+                    Element el = parseXmlSafely(com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(pom))).getDocumentElement();
                     pomDocs.put(pom, el);
                     String dir = relDir(pom.getParent());
                     String artifactId = firstNonBlank(childText(el, "artifactId"), dir.equals(".") ? "root" : dir.substring(dir.lastIndexOf('/') + 1));
@@ -168,7 +167,7 @@ public final class BuildModel {
                 Path base = settings.getParent();
                 String text;
                 try {
-                    text = Files.readString(settings, StandardCharsets.UTF_8);
+                    text = com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(settings));
                 } catch (Exception ex) {
                     continue;
                 }
@@ -208,7 +207,7 @@ public final class BuildModel {
                 }
                 String text;
                 try {
-                    text = Files.readString(b, StandardCharsets.UTF_8);
+                    text = com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(b));
                 } catch (Exception ex) {
                     continue;
                 }

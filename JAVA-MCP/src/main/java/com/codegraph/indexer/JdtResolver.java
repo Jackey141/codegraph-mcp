@@ -37,7 +37,6 @@ import org.eclipse.jdt.core.dom.SuperMethodReference;
 import org.eclipse.jdt.core.dom.TypeMethodReference;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -257,7 +256,13 @@ public final class JdtResolver implements PreciseResolver {
                 String key = todo.get(i);
                 Path abs = absByKey.get(key);
                 paths[i] = abs.toString();
-                encodings[i] = "UTF-8";
+                // v0.8.33：与 JavaFileAnalyzer/Text.read 同口径按文件探测 UTF-8→GBK，
+                // 避免 GBK 源码在 JDT 批量 createASTs 中按 UTF-8 解码产生乱码/绑定失败
+                try {
+                    encodings[i] = com.codegraph.util.Text.encodingOf(Files.readAllBytes(abs));
+                } catch (IOException e) {
+                    encodings[i] = "UTF-8";
+                }
                 units[i] = unitName(abs);
                 keyByAbs.put(abs.toString(), key);
             }
@@ -401,7 +406,8 @@ public final class JdtResolver implements PreciseResolver {
         Path file = repoRoot.resolve(key);
         try {
             if (Files.isRegularFile(file)) {
-                String source = Files.readString(file, StandardCharsets.UTF_8);
+                // v0.8.33：单文件懒解析此前固定 UTF-8，GBK 源码抛 MalformedInputException 导致该文件事实全空
+                String source = com.codegraph.util.Text.read(file);
                 if (!source.isEmpty() && source.charAt(0) == '\uFEFF') {
                     source = source.substring(1);
                 }

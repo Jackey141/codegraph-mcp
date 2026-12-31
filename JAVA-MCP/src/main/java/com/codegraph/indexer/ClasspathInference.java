@@ -13,7 +13,6 @@ import javax.xml.parsers.DocumentBuilder;
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.IOException;
 import java.io.StringReader;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -307,11 +306,7 @@ public final class ClasspathInference {
 
     /** 读取构建文件文本并去掉 UTF-8 BOM（带 BOM 的 pom 会让 XML 解析报「Content is not allowed in prolog」）。 */
     private static String readPomText(Path file) throws IOException {
-        String xml = Files.readString(file, StandardCharsets.UTF_8);
-        if (!xml.isEmpty() && xml.charAt(0) == '\uFEFF') {
-            xml = xml.substring(1);
-        }
-        return xml;
+        return com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(file));
     }
 
     private static Element parseXmlSafely(String xml) throws Exception {
