@@ -23,7 +23,7 @@ import java.util.Map;
  */
 public final class Doctor {
 
-    public static final String VERSION = "0.8.36";
+    public static final String VERSION = "0.8.37";
 
     public Map<String, Object> check(Path repoOption, Path dbPath) {
         List<Map<String, Object>> checks = new ArrayList<>();
@@ -202,6 +202,11 @@ public final class Doctor {
                     add(checks, "workspace", "ok", "workspace 清单 " + n + " 个仓库（" + String.join(", ", wsManifest.repos().stream().map(Workspace.Repo::name).toList())
                             + "），无相同 FQN 冲突", wd);
                 }
+            } else if (Workspace.manifestExists(repo)) {
+                // v0.8.37：清单文件存在但无法解析（非法 JSON / 缺 repos 数组）此前完全静默，索引会忽略仓库范围与 exclude
+                add(checks, "workspace", "warn", "发现 " + Workspace.MANIFEST_REL + " 但无法解析（需为合法 JSON 且包含 repos 数组）；"
+                        + "索引会忽略仓库范围与 exclude，请修复该文件或重新执行 codegraph workspace init",
+                        Json.obj("manifest", Workspace.MANIFEST_REL));
             } else if (wsIndexed) {
                 add(checks, "workspace", "warn", "图谱按 workspace 清单建立，但 " + Installer.display(repo) + " 下找不到 "
                         + Workspace.MANIFEST_REL + "；请确认清单未被删除或重新执行 codegraph workspace init");

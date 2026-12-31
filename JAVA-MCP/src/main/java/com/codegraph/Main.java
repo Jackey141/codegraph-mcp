@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.36";
+    private static final String VERSION = "0.8.37";
 
     private Main() {
     }
@@ -896,10 +896,15 @@ public final class Main {
                 Path root = workspaceDir(arg1);
                 // v0.8.18：显式 --depth 优先于 --deep（此前 --deep 无条件覆盖 --depth N）
                 int depth = workspaceDepth(a, 1);
-                boolean existed = Files.exists(Workspace.manifestPath(root));
-                List<String> excludes = Workspace.read(root).map(Workspace.Manifest::excludes).orElse(List.of());
+                boolean existed = Workspace.manifestExists(root);
+                // v0.8.37：清单存在但无法解析时不得静默覆盖（此前 --force 会丢掉旧 exclude，无 --force 展示空清单）
+                Workspace.Manifest old = existed ? Workspace.read(root).orElse(null) : null;
+                List<String> excludes = old == null ? List.of() : old.excludes();
                 if (existed && !a.flag("force")) {
-                    Workspace.Manifest old = Workspace.read(root).orElse(new Workspace.Manifest(List.of()));
+                    if (old == null) {
+                        throw new IllegalArgumentException("workspace 清单格式非法，未修改: " + CliSupport.dbDisplay(Workspace.manifestPath(root))
+                                + "（需为合法 JSON 且包含 repos 数组）；请修复该文件，或加 --force 覆盖重建清单");
+                    }
                     CliSupport.printJson(Json.obj("action", "exists", "root", CliSupport.dbDisplay(root),
                             "manifest", CliSupport.dbDisplay(Workspace.manifestPath(root)), "repos", repoList(old.repos()),
                             "excludes", old.excludes(), "hint", "清单已存在，未修改；需要重新扫描（--deep/--depth 生效）请加 --force"));
@@ -929,6 +934,7 @@ public final class Main {
             }
             case "status" -> {
                 Path root = workspaceDir(arg1);
+                boolean manifestFile = Workspace.manifestExists(root);
                 Workspace.Manifest m = Workspace.read(root).orElse(null);
                 Path db = a.option("db").map(p -> Paths.get(p).toAbsolutePath().normalize())
                         .orElseGet(() -> root.resolve(".codegraph").resolve("graph.db"));
@@ -937,6 +943,12 @@ public final class Main {
                 out.put("manifest", m == null ? null : CliSupport.dbDisplay(Workspace.manifestPath(root)));
                 out.put("repos", m == null ? List.of() : repoList(m.repos()));
                 out.put("excludes", m == null ? List.of() : m.excludes());
+                if (m == null && manifestFile) {
+                    // v0.8.37：清单文件存在但解析失败时明确报错，不再伪装成「未找到清单」
+                    out.put("manifest", CliSupport.dbDisplay(Workspace.manifestPath(root)));
+                    out.put("manifestError", "workspace 清单格式非法，无法解析: " + CliSupport.dbDisplay(Workspace.manifestPath(root))
+                            + "（需为合法 JSON 且包含 repos 数组）；索引会忽略仓库范围与 exclude，请修复该文件或重新执行 workspace init");
+                }
                 if (Files.isRegularFile(db)) {
                     try (Database d = Database.open(db)) {
                         GraphStore store = new GraphStore(d);
@@ -959,17 +971,21 @@ public final class Main {
                         listed.add(Workspace.normPath(r.path()));
                     }
                 }
-                for (Workspace.Repo r : Workspace.discover(root, scanDepth)) {
-                    // v0.8.14：已被 excludes 明确排除的仓库不算「未列入清单」（否则 status 会建议把故意排除的仓库 add 回来）
-                    if (!listed.contains(Workspace.normPath(r.path()))
-                            && !Workspace.isExcluded(r.path(), m == null ? List.of() : m.excludes())) {
-                        unlisted.add(Json.obj("name", r.name(), "path", r.path()));
+                if (!(m == null && manifestFile)) {
+                    for (Workspace.Repo r : Workspace.discover(root, scanDepth)) {
+                        // v0.8.14：已被 excludes 明确排除的仓库不算「未列入清单」（否则 status 会建议把故意排除的仓库 add 回来）
+                        if (!listed.contains(Workspace.normPath(r.path()))
+                                && !Workspace.isExcluded(r.path(), m == null ? List.of() : m.excludes())) {
+                            unlisted.add(Json.obj("name", r.name(), "path", r.path()));
+                        }
                     }
                 }
                 if (!unlisted.isEmpty()) {
                     out.put("unlisted", unlisted);
                 }
-                if (m == null) {
+                if (m == null && manifestFile) {
+                    out.put("hint", "workspace 清单格式非法: 见 manifestError；请修复 " + Workspace.MANIFEST_REL + " 或重新执行 codegraph workspace init " + root);
+                } else if (m == null) {
                     out.put("hint", "未找到 " + Workspace.MANIFEST_REL + "；可先执行 codegraph workspace init " + root
                             + "（嵌套目录用 --deep）或 workspace add <相对路径> " + root);
                 } else if (!unlisted.isEmpty()) {
@@ -984,6 +1000,11 @@ public final class Main {
                     throw new IllegalArgumentException("用法: codegraph workspace add <相对路径> [workspace-dir] [--force]");
                 }
                 Path root = workspaceDir(arg2);
+                String rawAdd = arg1.trim();
+                // v0.8.37：绝对路径检查必须在 normPath 之前（normPath 会剥掉前导 /，POSIX 绝对路径曾被当成相对路径）
+                if (looksAbsolutePath(rawAdd)) {
+                    throw new IllegalArgumentException("workspace add 需要相对 workspace 根的仓库路径（不支持绝对路径或 ..）: " + arg1);
+                }
                 String rel = Workspace.normPath(arg1);
                 // v0.8.12：检查任意路径段是否为 ..（此前只挡开头的 ..，group/../liba 会写入永远匹配不到范围的清单条目）
                 boolean dotDot = false;
@@ -1008,7 +1029,8 @@ public final class Main {
                     throw new IllegalArgumentException("目录不像 Java 仓库（需要 pom.xml / build.gradle / src/main/java 或浅层 .java 文件）: "
                             + rel + "；确认要加入可加 --force");
                 }
-                Workspace.Manifest base = Workspace.read(root).orElse(new Workspace.Manifest(List.of()));
+                // v0.8.37：清单存在但无法解析时报错，不再静默覆盖（此前 orElse(空清单) 会丢掉原有仓库与 exclude）
+                Workspace.Manifest base = requireManifestOrEmpty(root, "workspace add");
                 boolean existed = base.repos().stream().anyMatch(r -> Workspace.normPath(r.path()).equals(rel));
                 if (existed) {
                     CliSupport.printJson(Json.obj("action", "exists", "root", CliSupport.dbDisplay(root),
@@ -1038,6 +1060,18 @@ public final class Main {
                 }
                 Path root = workspaceDir(arg2);
                 Workspace.Manifest base = requireManifest(root, "workspace remove");
+                // v0.8.37：旧清单里可能有同名仓库（叶目录重名），按 name 一次删多个会被静默执行；匹配多个时要求改用路径
+                String key = Workspace.normPath(arg1);
+                List<Workspace.Repo> matches = new ArrayList<>();
+                for (Workspace.Repo r : base.repos()) {
+                    if (r.name().equals(arg1) || Workspace.normPath(r.path()).equals(key)) {
+                        matches.add(r);
+                    }
+                }
+                if (matches.size() > 1) {
+                    throw new IllegalArgumentException("匹配到多个仓库（" + matches.stream().map(Workspace.Repo::path).toList()
+                            + "）；请改用仓库路径指定: codegraph workspace remove <path> " + root);
+                }
                 Workspace.Manifest next = Workspace.withoutRepo(base, arg1);
                 if (next.repos().size() == base.repos().size()) {
                     throw new IllegalArgumentException("清单中没有仓库: " + arg1 + "（可选: "
@@ -1055,6 +1089,10 @@ public final class Main {
                             + "（例: appb/src/main/java/demo/Util.java、appb/**、**/Util.java）");
                 }
                 Path root = workspaceDir(arg2);
+                // v0.8.37：排除模式必须是相对 workspace 根的路径/glob（normPath 会剥掉前导 /，绝对路径需在归一化前拦掉）
+                if (looksAbsolutePath(arg1.trim())) {
+                    throw new IllegalArgumentException("workspace " + sub + " 需要相对 workspace 根的路径或 glob（不支持绝对路径）: " + arg1);
+                }
                 Workspace.Manifest base = requireManifest(root, "workspace " + sub);
                 String pat = Workspace.normPath(arg1);
                 Workspace.Manifest next = "exclude".equals(sub) ? Workspace.withExclude(base, pat) : Workspace.withoutExclude(base, pat);
@@ -1099,9 +1137,47 @@ public final class Main {
     }
 
     private static Workspace.Manifest requireManifest(Path root, String cmd) {
-        return Workspace.read(root).orElseThrow(() -> new IllegalArgumentException(
-                "未找到 " + Workspace.MANIFEST_REL + "（" + CliSupport.dbDisplay(root) + "）；先执行 codegraph workspace init " + root
-                        + " 或 workspace add <相对路径> " + root + "（" + cmd + "）"));
+        Workspace.Manifest m = readManifestOrFail(root, cmd);
+        if (m == null) {
+            throw new IllegalArgumentException(
+                    "未找到 " + Workspace.MANIFEST_REL + "（" + CliSupport.dbDisplay(root) + "）；先执行 codegraph workspace init " + root
+                            + " 或 workspace add <相对路径> " + root + "（" + cmd + "）");
+        }
+        return m;
+    }
+
+    /** v0.8.37：workspace add 在清单不存在时允许从空清单开始，但清单存在却无法解析时必须报错（避免覆盖丢失）。 */
+    private static Workspace.Manifest requireManifestOrEmpty(Path root, String cmd) {
+        Workspace.Manifest m = readManifestOrFail(root, cmd);
+        return m != null ? m : new Workspace.Manifest(List.of());
+    }
+
+    /** 读取清单：不存在返回 null；文件存在但无法解析（非法 JSON / 缺 repos 数组）抛中文错误。 */
+    private static Workspace.Manifest readManifestOrFail(Path root, String cmd) {
+        Workspace.Manifest m = Workspace.read(root).orElse(null);
+        if (m == null && Workspace.manifestExists(root)) {
+            throw new IllegalArgumentException("workspace 清单格式非法，无法解析: " + CliSupport.dbDisplay(Workspace.manifestPath(root))
+                    + "（需为合法 JSON 且包含 repos 数组）；请修复该文件或重新执行 codegraph workspace init（" + cmd + "）");
+        }
+        return m;
+    }
+
+    /** 是否绝对路径（含 POSIX 前导 / 与 Windows 盘符写法；在 normPath 之前判断）。 */
+    static boolean looksAbsolutePath(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return false;
+        }
+        if (raw.startsWith("/") || raw.startsWith("\\")) {
+            return true;
+        }
+        if (raw.length() >= 2 && raw.charAt(1) == ':' && Character.isLetter(raw.charAt(0))) {
+            return true;
+        }
+        try {
+            return Path.of(raw).isAbsolute();
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 
     private static List<Object> repoList(List<Workspace.Repo> repos) {

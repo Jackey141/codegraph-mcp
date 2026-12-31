@@ -192,6 +192,22 @@ class DoctorTest {
         assertTrue(String.valueOf(check(res, "rules").get("message")).contains("CLAUDE.md"), res.toString());
     }
 
+    @Test
+    void corruptWorkspaceManifestIsReportedAsWarning() throws Exception {
+        // 回归（v0.8.37）：清单格式非法时 Doctor 完全静默（既不报 workspace 项，也未提示仓库范围/exclude 失效）
+        Path repo = tmp.resolve("corrupt-workspace");
+        copyDir(FIXTURE, repo, ".codegraph");
+        Path db = repo.resolve(".codegraph").resolve("graph.db");
+        new ProjectIndexer().index(repo, db, true);
+        Files.createDirectories(repo.resolve(".codegraph"));
+        Files.writeString(repo.resolve(".codegraph").resolve("workspace.json"),
+                "{\"version\":1,\"repos\":[],}", StandardCharsets.UTF_8);
+        Map<String, Object> res = new Doctor().check(repo, db);
+        assertEquals("warn", check(res, "workspace").get("level"), res.toString());
+        assertTrue(String.valueOf(check(res, "workspace").get("message")).contains("无法解析"),
+                String.valueOf(check(res, "workspace").get("message")));
+    }
+
     private static void copyDir(Path from, Path to, String... skipNames) throws IOException {
         Set<String> skip = Set.of(skipNames);
         try (Stream<Path> walk = Files.walk(from)) {

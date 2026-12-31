@@ -60,6 +60,11 @@ public final class Workspace {
         return root.toAbsolutePath().normalize().resolve(".codegraph").resolve("workspace.json");
     }
 
+    /** 清单文件是否存在（用于区分「未配置清单」与「清单存在但无法解析」，后者不得被静默当成无清单）。 */
+    public static boolean manifestExists(Path root) {
+        return root != null && Files.isRegularFile(manifestPath(root));
+    }
+
     /** 读取清单；不存在或格式错误返回空。 */
     public static Optional<Manifest> read(Path root) {
         if (root == null) {
@@ -451,8 +456,14 @@ public final class Workspace {
         List<String> excludes = base == null ? List.of() : base.excludes();
         String p = normPath(relPath);
         String name = p.contains("/") ? p.substring(p.lastIndexOf('/') + 1) : p;
-        boolean exists = repos.stream().anyMatch(r -> normPath(r.path()).equals(p));
-        if (!exists && !p.isEmpty()) {
+        if (!p.isEmpty() && repos.stream().noneMatch(r -> normPath(r.path()).equals(p))) {
+            // v0.8.37：叶目录重名时退化为相对路径作展示名（与 discover 一致）；此前 group/liba 与 other/liba
+            // 都会被命名成 liba，workspace remove liba 会一次删掉多个仓库
+            String leaf = name;
+            boolean taken = repos.stream().anyMatch(r -> r.name().equals(leaf) && !normPath(r.path()).equals(p));
+            if (taken) {
+                name = p;
+            }
             repos.add(new Repo(name, p));
         }
         return new Manifest(List.copyOf(repos), excludes);
@@ -472,14 +483,40 @@ public final class Workspace {
         return new Manifest(List.copyOf(repos), base == null ? List.of() : base.excludes());
     }
 
-    /** 追加排除模式（去重）。 */
+    /** 追加排除模式（去重）；非法 glob 或含 .. 段直接报错（此前被静默写入清单且永远匹配不到任何文件）。 */
     public static Manifest withExclude(Manifest base, String pattern) {
         Set<String> set = new LinkedHashSet<>(base == null ? List.of() : base.excludes());
         String p = normPath(pattern);
         if (!p.isEmpty()) {
+            validateExcludePattern(p);
             set.add(p);
         }
         return new Manifest(base == null ? List.of() : base.repos(), List.copyOf(set));
+    }
+
+    /**
+     * v0.8.37：校验排除模式——不能包含 {@code ..} 路径段，且必须是 JDK glob 可编译的模式
+     * （与 {@link #isExcluded} 的匹配口径一致：模式本身与 {@code 模式/**} 都需可编译）。
+     */
+    public static void validateExcludePattern(String pattern) {
+        String p = normPath(pattern);
+        if (p.isEmpty()) {
+            throw new IllegalArgumentException("排除模式不能为空（例: appb/**、**/Util.java、src/Test?.java）");
+        }
+        for (String seg : p.split("/")) {
+            if ("..".equals(seg)) {
+                throw new IllegalArgumentException("排除模式不能包含 .. 路径段（需相对 workspace 根）: " + pattern);
+            }
+        }
+        try {
+            FileSystems.getDefault().getPathMatcher("glob:" + p);
+            if (!p.endsWith("/**")) {
+                FileSystems.getDefault().getPathMatcher("glob:" + p + "/**");
+            }
+        } catch (RuntimeException e) {
+            throw new IllegalArgumentException("排除模式不是合法 glob: " + pattern
+                    + "（例: appb/**、**/Util.java、src/Test?.java；" + e.getMessage() + "）");
+        }
     }
 
     /** 移除排除模式。 */

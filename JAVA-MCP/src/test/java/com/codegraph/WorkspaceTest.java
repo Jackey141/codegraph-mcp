@@ -21,6 +21,7 @@ import java.util.Map;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -561,5 +562,93 @@ class WorkspaceTest {
         Files.write(bomWs.resolve(".codegraph").resolve("workspace.json"), withBom);
         Workspace.Manifest bom = Workspace.read(bomWs).orElseThrow(() -> new AssertionError("带 BOM 的清单应被读取"));
         assertEquals("中文库", bom.repos().get(0).name(), bom.toString());
+    }
+
+    @Test
+    void corruptManifestIsReportedAndNotOverwritten() throws Exception {
+        // 回归（v0.8.37）：清单存在但无法解析时 workspace add 曾静默用空清单覆盖（原有仓库与 exclude 全部丢失）；
+        // list/remove/exclude/init 报「未找到清单」，status 也伪装成未配置
+        Path ws = tmp.resolve("ws-corrupt-manifest");
+        write(ws, "a/src/main/java/x/A.java", "package x;\npublic class A { }\n");
+        write(ws, "b/src/main/java/y/B.java", "package y;\npublic class B { }\n");
+        Path mf = ws.resolve(".codegraph").resolve("workspace.json");
+        Files.createDirectories(mf.getParent());
+        String corrupt = "{\"version\":1,\"repos\":[{\"name\":\"a\",\"path\":\"a\"}],\"exclude\":[\"**/legacy\"],}";
+        Files.writeString(mf, corrupt, StandardCharsets.UTF_8);
+
+        for (String[] cmd : new String[][]{
+                {"workspace", "add", "b", ws.toString()},
+                {"workspace", "list", ws.toString()},
+                {"workspace", "remove", "a", ws.toString()},
+                {"workspace", "exclude", "**/x", ws.toString()},
+        }) {
+            Exception ex = assertThrows(IllegalArgumentException.class, () -> runMain(cmd));
+            assertTrue(ex.getMessage().contains("格式非法"), String.join(" ", cmd) + " -> " + ex.getMessage());
+        }
+        assertEquals(corrupt, Files.readString(mf, StandardCharsets.UTF_8), "解析失败时不得改写清单");
+
+        Exception initEx = assertThrows(IllegalArgumentException.class, () -> runMain("workspace", "init", ws.toString()));
+        assertTrue(initEx.getMessage().contains("格式非法"), initEx.getMessage());
+        assertTrue(initEx.getMessage().contains("--force"), initEx.getMessage());
+
+        Map<String, Object> status = json(runMain("workspace", "status", ws.toString()));
+        assertTrue(String.valueOf(status.get("manifestError")).contains("格式非法"), status.toString());
+        assertFalse(String.valueOf(status.get("hint")).contains("未找到"), status.toString());
+
+        // --force 显式覆盖：重建清单后恢复正常
+        Map<String, Object> forced = json(runMain("workspace", "init", ws.toString(), "--force"));
+        assertEquals("updated", forced.get("action"), forced.toString());
+        assertEquals(2, ((List<?>) forced.get("repos")).size(), forced.toString());
+        assertTrue(Workspace.read(ws).isPresent(), "覆盖后清单应可解析");
+    }
+
+    @Test
+    void excludeRejectsInvalidGlobsAndAbsolutePatterns() throws Exception {
+        // 回归（v0.8.37）：非法 glob（如 "[abc"）曾被静默写入清单且永远匹配不到任何文件；绝对路径未被拦截
+        Path ws = tmp.resolve("ws-bad-globs");
+        write(ws, "liba/src/main/java/x/A.java", "package x;\npublic class A { }\n");
+        assertEquals("created", json(runMain("workspace", "init", ws.toString())).get("action"));
+        for (String bad : List.of("[abc", "{a,b", "../outside/**", "/abs/legacy")) {
+            Exception ex = assertThrows(IllegalArgumentException.class, () -> runMain("workspace", "exclude", bad, ws.toString()));
+            String msg = ex.getMessage();
+            assertTrue(msg.contains("glob") || msg.contains("..") || msg.contains("绝对路径"), bad + " -> " + msg);
+        }
+        Object excludes = json(runMain("workspace", "list", ws.toString())).get("excludes");
+        assertTrue(excludes instanceof List<?> l && l.isEmpty(), "非法模式不应写入清单: " + excludes);
+        // 合法 glob 仍可写入
+        assertEquals("added", json(runMain("workspace", "exclude", "liba/**", ws.toString())).get("action"));
+
+        Exception absAdd = assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "add", "/abs/liba", ws.toString()));
+        assertTrue(absAdd.getMessage().contains("相对 workspace 根"), absAdd.getMessage());
+        Exception absAddWin = assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "add", "C:/abs/liba", ws.toString()));
+        assertTrue(absAddWin.getMessage().contains("相对 workspace 根"), absAddWin.getMessage());
+    }
+
+    @Test
+    void addDeduplicatesLeafNamesAndRemoveRejectsAmbiguity() throws Exception {
+        // 回归（v0.8.37）：group/liba 与 other/liba 经 workspace add 都命名为 liba，remove liba 一次删掉两个仓库
+        Path ws = tmp.resolve("ws-dup-names");
+        write(ws, "group/liba/src/main/java/com/acme/lib/Greeter.java",
+                "package com.acme.lib;\npublic class Greeter { }\n");
+        write(ws, "other/liba/src/main/java/com/acme/lib/Other.java",
+                "package com.acme.lib;\npublic class Other { }\n");
+        assertEquals("added", json(runMain("workspace", "add", "group/liba", ws.toString())).get("action"));
+        assertEquals("added", json(runMain("workspace", "add", "other/liba", ws.toString())).get("action"));
+        Workspace.Manifest m = Workspace.read(ws).orElseThrow();
+        assertEquals(List.of("liba", "other/liba"), m.repos().stream().map(Workspace.Repo::name).toList(), m.toString());
+
+        assertEquals("removed", json(runMain("workspace", "remove", "other/liba", ws.toString())).get("action"));
+        Workspace.Manifest after = Workspace.read(ws).orElseThrow();
+        assertEquals(List.of("group/liba"), after.repos().stream().map(Workspace.Repo::path).toList(), after.toString());
+
+        // 旧清单里已有同名仓库时，按 name 删除会匹配多个 → 要求改用路径
+        Workspace.write(ws, List.of(new Workspace.Repo("liba", "group/liba"), new Workspace.Repo("liba", "other/liba")), List.of());
+        Exception ex = assertThrows(IllegalArgumentException.class,
+                () -> runMain("workspace", "remove", "liba", ws.toString()));
+        assertTrue(ex.getMessage().contains("多个") && ex.getMessage().contains("路径"), ex.getMessage());
+        assertEquals("removed", json(runMain("workspace", "remove", "other/liba", ws.toString())).get("action"));
+        assertEquals(1, Workspace.read(ws).orElseThrow().repos().size());
     }
 }

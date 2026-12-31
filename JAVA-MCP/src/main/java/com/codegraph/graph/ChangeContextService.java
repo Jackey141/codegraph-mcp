@@ -85,6 +85,7 @@ public final class ChangeContextService {
         boolean fromFiles = files != null && !files.isEmpty();
         List<String> changedPaths = new ArrayList<>();
         List<String> ignored = new ArrayList<>();
+        List<String> rejected = new ArrayList<>();
         String mode;
         String baseRef = base == null ? "" : base.trim();
         String headRef = head == null || head.isBlank() ? "HEAD" : head.trim();
@@ -92,8 +93,13 @@ public final class ChangeContextService {
         if (fromFiles) {
             mode = "files";
             for (String f : files) {
+                String rawInput = f == null ? "" : f.trim();
                 String rel = normalizeRel(repo, f);
                 if (rel == null || rel.isEmpty()) {
+                    // v0.8.37：--files 里越界/非法路径此前静默丢弃（输出与「确实没有改动」完全一样），改为显式列出
+                    if (!rawInput.isEmpty() && !rejected.contains(rawInput)) {
+                        rejected.add(rawInput);
+                    }
                     continue;
                 }
                 if (!rel.endsWith(".java")) {
@@ -149,6 +155,9 @@ public final class ChangeContextService {
         out.put("mode", mode);
         if (!ignored.isEmpty()) {
             out.put("ignoredFiles", ignored);
+        }
+        if (!rejected.isEmpty()) {
+            out.put("rejectedFiles", rejected);
         }
 
         // 每个文件的新增/修改行区间（仅 git 模式且能拿到 hunk 时）

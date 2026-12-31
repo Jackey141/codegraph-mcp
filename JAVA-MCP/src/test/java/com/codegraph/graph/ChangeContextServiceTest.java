@@ -269,6 +269,22 @@ class ChangeContextServiceTest {
                 "未重新索引时被删文件的旧符号应作为整文件变更提示: " + changedSymbols);
     }
 
+    @Test
+    void outOfRepoFilesAreReportedAsRejected() {
+        // 回归（v0.8.37）：--files 里 ../ 或仓库外绝对路径曾静默丢弃，输出与「确实没有改动」完全一致
+        Map<String, Object> r = ccs.changeContext("", "",
+                List.of("../outside/A.java", "/abs/outside/B.java", "README.md",
+                        "src/main/java/com/acme/shop/service/PricingCalculator.java"), 0, false, false);
+        assertEquals(List.of("../outside/A.java", "/abs/outside/B.java"), r.get("rejectedFiles"), r.toString());
+        assertEquals(List.of("README.md"), r.get("ignoredFiles"), r.toString());
+        assertFalse(list(r.get("changedFiles")).isEmpty(), "合法路径仍应分析: " + r);
+        assertFalse(r.containsKey("error"), r.toString());
+        // 全部合法时不出现 rejectedFiles
+        Map<String, Object> clean = ccs.changeContext("", "",
+                List.of("src/main/java/com/acme/shop/service/OrderService.java"), 0, false, false);
+        assertFalse(clean.containsKey("rejectedFiles"), clean.toString());
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static void assertArrayEquals(int[] expected, int[] actual) {
