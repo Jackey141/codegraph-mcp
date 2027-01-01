@@ -454,6 +454,35 @@ public final class GraphStore {
         }
     }
 
+    /** 存在指定被调/引用名未解析记录的文件路径集合（供增量索引按新增符号定向重解析未变文件）。 */
+    public List<String> unresolvedFilePathsForNames(Collection<String> names) {
+        if (names == null || names.isEmpty()) {
+            return List.of();
+        }
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        List<String> list = new ArrayList<>(names);
+        String sqlPrefix = "SELECT DISTINCT file_path FROM unresolved_refs WHERE callee_name IN (";
+        for (int i = 0; i < list.size(); i += 500) {
+            List<String> part = list.subList(i, Math.min(list.size(), i + 500));
+            String placeholders = String.join(", ", java.util.Collections.nCopies(part.size(), "?"));
+            try (PreparedStatement ps = conn.prepareStatement(sqlPrefix + placeholders + ")")) {
+                for (int j = 0; j < part.size(); j++) {
+                    ps.setString(j + 1, part.get(j));
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(rs.getString(1));
+                    }
+                }
+            } catch (SQLException e) {
+                throw new IllegalStateException("查询未解析引用文件失败: " + e.getMessage(), e);
+            }
+        }
+        List<String> sorted = new ArrayList<>(out);
+        java.util.Collections.sort(sorted);
+        return sorted;
+    }
+
     /** 清理源符号已不存在的未解析引用。 */
     public int pruneDanglingUnresolved() {
         try (Statement st = conn.createStatement()) {

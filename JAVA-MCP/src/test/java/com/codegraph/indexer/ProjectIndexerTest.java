@@ -77,6 +77,47 @@ class ProjectIndexerTest {
         }
     }
 
+    /** v0.8.43：B 新增方法/类型后，哈希未变但此前调用未解析的 A 会被定向重解析，增量 callers 与全量一致。 */
+    @Test
+    void incrementalIndexReResolvesUnchangedCallersWhenSymbolsAdded() throws Exception {
+        Path repo = tmp.resolve("repo-inc-dep");
+        Path srcDir = repo.resolve("src/demo");
+        Files.createDirectories(srcDir);
+        Path bFile = srcDir.resolve("B.java");
+        Files.writeString(bFile, "package demo;\npublic class B { }\n", StandardCharsets.UTF_8);
+        Path aFile = srcDir.resolve("A.java");
+        Files.writeString(aFile, "package demo;\npublic class A { public void run() { new B().helper(); new B().help(2); } }\n",
+                StandardCharsets.UTF_8);
+        Path db = tmp.resolve("inc-dep.db");
+        ProjectIndexer indexer = new ProjectIndexer();
+        indexer.index(repo, db, false);
+
+        // B 新增 helper() 与重载 help(int)；A 的内容完全不动
+        Files.writeString(bFile, "package demo;\npublic class B { public void helper() { } public void help(int x) { } }\n",
+                StandardCharsets.UTF_8);
+        IndexResult inc = indexer.index(repo, db, false);
+        assertEquals(2, inc.filesIndexed(), "B 变更 + A 依赖重解析: " + inc);
+        assertEquals(0, inc.filesUnchanged(), inc.toString());
+        try (Database d = Database.open(db)) {
+            GraphQueryService svc = new GraphQueryService(new GraphStore(d), db.toString());
+            Set<String> helperCallers = callerKeys(svc.callers("demo.B#helper()", 1, 50));
+            assertTrue(helperCallers.contains("demo.A#run()"), "增量后应找到 A 对新增方法的调用: " + helperCallers);
+            Set<String> overloadCallers = callerKeys(svc.callers("demo.B#help(int)", 1, 50));
+            assertTrue(overloadCallers.contains("demo.A#run()"), "新增重载后增量解析应与全量一致: " + overloadCallers);
+        }
+
+        // 对照全量重建：未解析缺口与调用边一致
+        long unresolvedInc;
+        try (Database d = Database.open(db)) {
+            unresolvedInc = new GraphStore(d).stats().unresolvedRefs();
+        }
+        indexer.index(repo, db, true);
+        try (Database d = Database.open(db)) {
+            GraphStore store = new GraphStore(d);
+            assertEquals(store.stats().unresolvedRefs(), unresolvedInc, "增量后未解析引用数应与全量一致");
+        }
+    }
+
     @Test
     void incrementalIndexSkipsUnchangedThenHandlesModifyAndDelete() throws Exception {
         Path repo = tmp.resolve("repo");

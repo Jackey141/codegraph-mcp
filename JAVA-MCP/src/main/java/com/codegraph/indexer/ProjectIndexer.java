@@ -294,6 +294,70 @@ public final class ProjectIndexer {
                 }
             }
 
+            // v0.8.43：增量同步时，哈希变化的文件若「新增」了符号（新方法/新重载/新类型或签名变更后的新 key），
+            // 哈希未变且此前调用该名字未解析成功的未变文件不会自行重解析，会缺失指向新符号的调用/类型引用边
+            // （探针实测：B 新增 helper() 后 sync，A 中已有的 new B().helper() 在增量库中查不到 callers，全量才有）。
+            // 这里按「新增符号 simple name ∩ 未变文件 unresolved_refs.callee_name」找出这些依赖文件，追加本轮重解析。
+            // 纯方法体修改、仅删除符号（旧入边由 pruneDanglingEdges 剪除）不触发额外重解析，保持增量开销。
+            if (!full && !changed.isEmpty()) {
+                Set<String> initialChangedRels = new HashSet<>();
+                for (Pending p : changed) {
+                    initialChangedRels.add(p.rel);
+                }
+                Map<String, Set<String>> oldKeysByRel = new HashMap<>();
+                for (Symbol s : store.allSymbols()) {
+                    if (initialChangedRels.contains(s.filePath())) {
+                        oldKeysByRel.computeIfAbsent(s.filePath(), k -> new HashSet<>())
+                                .add(SymbolScoper.stripScope(s.key()));
+                    }
+                }
+                Set<String> addedNames = new HashSet<>();
+                for (ParsedFile pf : parsed) {
+                    Set<String> oldKeys = oldKeysByRel.getOrDefault(pf.path(), Set.of());
+                    for (Symbol s : pf.symbols()) {
+                        String simple = s.name();
+                        if (!oldKeys.contains(SymbolScoper.stripScope(s.key()))
+                                && simple != null && simple.matches("[A-Za-z_$][A-Za-z0-9_$]*")) {
+                            addedNames.add(simple);
+                        }
+                    }
+                }
+                if (!addedNames.isEmpty()) {
+                    List<String> depFiles = store.unresolvedFilePathsForNames(addedNames);
+                    for (String rel : depFiles) {
+                        if (!seen.contains(rel) || initialChangedRels.contains(rel)) {
+                            continue;
+                        }
+                        FileRecord old = existing.get(rel);
+                        if (old == null) {
+                            continue;
+                        }
+                        Path fp = root.resolve(rel);
+                        long mtime = Files.getLastModifiedTime(fp).toMillis();
+                        Pending extra = new Pending(rel, fp, old.contentHash(), old.sizeBytes(), mtime);
+                        initialChangedRels.add(rel); // 防重
+                        changed.add(extra);
+                        unchanged--;
+                        try {
+                            ParsedFile pf = analyzer.analyze(root, fp);
+                            if (previouslyFailed.contains(rel)) {
+                                // 与主解析循环同口径：失败文件恢复需全量重建
+                                return new Attempt(null, true);
+                            }
+                            parsed.add(pf);
+                            pendingByRel.put(pf.path(), extra);
+                        } catch (ParseFailureException e) {
+                            // 哈希未变的文件此前若在库中正常存在，重解析失败说明内容被误判；安全起见全量重建
+                            log.warn("依赖文件重解析失败 {}（回退全量重建）: {}", rel, e.getMessage());
+                            return new Attempt(null, true);
+                        }
+                    }
+                    if (!depFiles.isEmpty()) {
+                        log.debug("新增符号触发 {} 个未变依赖文件定向重解析", depFiles.size());
+                    }
+                }
+            }
+
             // v0.7.1：同名符号（相同 symbol_key 来自不同文件）检测（单仓库 / 无清单时沿用）。
             // v0.7.3：配置了 workspace 清单时改用 SymbolScoper 的跨仓冲突（同时做命名空间隔离）。
             Map<String, String> symbolOwner = new HashMap<>();
