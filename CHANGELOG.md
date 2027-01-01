@@ -19,6 +19,7 @@ v0.8.41 = **workspace 路径大小写不敏感匹配**：继续「静默降级/�
 - fat jar：40,589,519 B（md5 `cde20d9629f37626fa695470eabf14d8`），`codegraph-mcp.jar version` → `codegraph-mcp 0.8.41`。
 - 发布包 sha256 见 `dist/codegraph-mcp-0.8.41.zip.sha256` 与 `-jre.zip.sha256`（构建后复核：`sha256sum -c` 双包 OK、`testzip()` None、中文条目 UTF-8 标志 OK、包内 jar MD5 一致、`mcp_probe.py` PROBE OK）。
 - 本次发布为 `Start/clean_dist.sh`（工作区私有）挂入 release/runtime 收尾后的首次实跑：发布结束后 dist/ 自动只保留 0.8.41 双包。
+- 推送恢复前手动复跑 `release.sh 0.8.41` 与 `runtime.sh 0.8.41` 验证（2027-01-01 20:24~20:25）：重新生成双包并复核全过（`sha256sum -c` 双包 OK、`testzip()` None、中文条目 UTF-8 标志 OK、包内 jar MD5 与磁盘一致 `cde20d96…14d8`、包内 `CHANGELOG` 含 0.8.41、`mcp_probe.py` PROBE OK、包内运行时 `version` 输出 `codegraph-mcp 0.8.41`、启动 326 ms）；重打因 zip 时间戳使体积各 +24 B（38,592,775 B / 75,121,879 B），具体 sha256 以 `dist/codegraph-mcp-0.8.41*.zip.sha256` 为准；`clean_dist.sh` 两次均输出「无历史发布包需要清理（保留 codegraph-mcp-0.8.41*）」。
 
 ## [0.8.40] - 2027-01-01
 
