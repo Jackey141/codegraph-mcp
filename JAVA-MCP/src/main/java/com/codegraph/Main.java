@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.40";
+    private static final String VERSION = "0.8.41";
 
     private Main() {
     }
@@ -1040,7 +1040,8 @@ public final class Main {
                 }
                 // v0.8.37：清单存在但无法解析时报错，不再静默覆盖（此前 orElse(空清单) 会丢掉原有仓库与 exclude）
                 Workspace.Manifest base = requireManifestOrEmpty(root, "workspace add");
-                boolean existed = base.repos().stream().anyMatch(r -> Workspace.normPath(r.path()).equals(rel));
+                // v0.8.41：大小写不敏感文件系统（Windows）上按忽略大小写判重（此前 Shop/shop 会被当成两个仓库）
+                boolean existed = base.repos().stream().anyMatch(r -> Workspace.sameRelPath(r.path(), rel));
                 if (existed) {
                     CliSupport.printJson(Json.obj("action", "exists", "root", CliSupport.dbDisplay(root),
                             "repos", repoList(base.repos()), "excludes", base.excludes(), "hint", "仓库已在清单中"));
@@ -1051,7 +1052,8 @@ public final class Main {
                     if (p.isEmpty() || ".".equals(p)) {
                         continue;
                     }
-                    if (rel.startsWith(p + "/") || p.startsWith(rel + "/")) {
+                    // v0.8.41：重叠校验在大小写不敏感文件系统上忽略大小写（Group/liba 与 group/liba 不再漏判）
+                    if (Workspace.overlapsRel(rel, p)) {
                         throw new IllegalArgumentException("与清单中已有仓库 " + r.name() + "（" + p + "）路径重叠；"
                                 + "若确需拆分请先 codegraph workspace remove " + r.name() + " " + root);
                     }
@@ -1072,8 +1074,9 @@ public final class Main {
                 // v0.8.37：旧清单里可能有同名仓库（叶目录重名），按 name 一次删多个会被静默执行；匹配多个时要求改用路径
                 String key = Workspace.normPath(arg1);
                 List<Workspace.Repo> matches = new ArrayList<>();
+                // v0.8.41：name/path 匹配在大小写不敏感文件系统上忽略大小写（remove shop 能匹配 Shop）
                 for (Workspace.Repo r : base.repos()) {
-                    if (r.name().equals(arg1) || Workspace.normPath(r.path()).equals(key)) {
+                    if (Workspace.sameRepoName(r.name(), arg1) || Workspace.sameRelPath(r.path(), key)) {
                         matches.add(r);
                     }
                 }

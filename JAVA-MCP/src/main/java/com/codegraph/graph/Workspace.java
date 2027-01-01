@@ -450,13 +450,47 @@ public final class Workspace {
         return 0;
     }
 
-    /** 合并去重后追加一个仓库（按规范化 path 判重，返回新 Manifest）。 */
+    /** 当前文件系统是否大小写不敏感（os.name 探测；Windows 是，Linux/macOS 否）。 */
+    public static boolean isCaseInsensitiveFs() {
+        return System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+    }
+
+    /** 仓库相对路径等价比较：字符串相等；在大小写不敏感文件系统（Windows）上再按忽略大小写比较。 */
+    public static boolean sameRelPath(String a, String b) {
+        String x = normPath(a), y = normPath(b);
+        if (x.equals(y)) {
+            return true;
+        }
+        return isCaseInsensitiveFs() && !x.isEmpty() && !y.isEmpty() && x.equalsIgnoreCase(y);
+    }
+
+    /** 两个仓库相对路径是否重叠（相同或互为路径前缀段）；大小写不敏感文件系统上忽略大小写。 */
+    public static boolean overlapsRel(String a, String b) {
+        String x = normPath(a), y = normPath(b);
+        if (x.isEmpty() || y.isEmpty()) {
+            return false;
+        }
+        boolean ci = isCaseInsensitiveFs();
+        String lx = ci ? x.toLowerCase(java.util.Locale.ROOT) : x;
+        String ly = ci ? y.toLowerCase(java.util.Locale.ROOT) : y;
+        return lx.equals(ly) || lx.startsWith(ly + "/") || ly.startsWith(lx + "/");
+    }
+
+    /** 仓库展示名匹配：字符串相等；在大小写不敏感文件系统（Windows）上再按忽略大小写比较。 */
+    public static boolean sameRepoName(String a, String b) {
+        if (a == null || b == null) {
+            return false;
+        }
+        return a.equals(b) || (isCaseInsensitiveFs() && a.equalsIgnoreCase(b));
+    }
+
+    /** 合并去重后追加一个仓库（按规范化 path 判重，大小写不敏感文件系统上忽略大小写；返回新 Manifest）。 */
     public static Manifest withRepo(Manifest base, String relPath) {
         List<Repo> repos = new ArrayList<>(base == null ? List.of() : base.repos());
         List<String> excludes = base == null ? List.of() : base.excludes();
         String p = normPath(relPath);
         String name = p.contains("/") ? p.substring(p.lastIndexOf('/') + 1) : p;
-        if (!p.isEmpty() && repos.stream().noneMatch(r -> normPath(r.path()).equals(p))) {
+        if (!p.isEmpty() && repos.stream().noneMatch(r -> sameRelPath(r.path(), p))) {
             // v0.8.37：叶目录重名时退化为相对路径作展示名（与 discover 一致）；此前 group/liba 与 other/liba
             // 都会被命名成 liba，workspace remove liba 会一次删掉多个仓库
             String leaf = name;
@@ -469,13 +503,13 @@ public final class Workspace {
         return new Manifest(List.copyOf(repos), excludes);
     }
 
-    /** 移除仓库（按 name 或 path 匹配）。 */
+    /** 移除仓库（按 name 或 path 匹配；大小写不敏感文件系统上忽略大小写）。 */
     public static Manifest withoutRepo(Manifest base, String nameOrPath) {
         // v0.8.14：与 withRepo/withExclude/withoutExclude 一致，容忍 base 为 null（此前直接 NPE）
         List<Repo> repos = new ArrayList<>();
         String key = normPath(nameOrPath);
         for (Repo r : base == null ? List.<Repo>of() : base.repos()) {
-            if (r.name().equals(nameOrPath) || normPath(r.path()).equals(key)) {
+            if (sameRepoName(r.name(), nameOrPath) || sameRelPath(r.path(), key)) {
                 continue;
             }
             repos.add(r);

@@ -564,6 +564,46 @@ class WorkspaceTest {
         assertEquals("中文库", bom.repos().get(0).name(), bom.toString());
     }
 
+    /** v0.8.41：Windows 等大小写不敏感文件系统上，仅大小写不同的仓库路径视为同一仓库（add 判重/remove 匹配均忽略大小写）。 */
+    @Test
+    void caseInsensitiveWorkspacePathsOnWindowsFs() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(Workspace.isCaseInsensitiveFs(),
+                "仅对大小写不敏感文件系统生效");
+        Path ws = tmp.resolve("ws-case-insensitive");
+        write(ws, "Shop/src/main/java/com/acme/Greeter.java",
+                "package com.acme;\npublic class Greeter { }\n");
+        assertEquals("added", json(runMain("workspace", "add", "Shop", ws.toString())).get("action"));
+        // 仅大小写不同 → 判重为已存在，不再写入第二个条目（此前 Shop/shop 会被当成两个仓库重复索引）
+        assertEquals("exists", json(runMain("workspace", "add", "shop", ws.toString())).get("action"));
+        assertEquals(1, Workspace.read(ws).orElseThrow().repos().size());
+        // remove 用小写路径/名字也能匹配删除
+        assertEquals("removed", json(runMain("workspace", "remove", "shop", ws.toString())).get("action"));
+        assertEquals(0, Workspace.read(ws).orElseThrow().repos().size());
+        assertTrue(Workspace.sameRelPath("shop", "Shop"));
+        assertTrue(Workspace.sameRepoName("shop", "Shop"));
+        assertTrue(Workspace.overlapsRel("Group/liba", "group/liba"));
+        assertTrue(Workspace.overlapsRel("group", "Group/liba"));
+        // 不同路径仍不判等
+        assertFalse(Workspace.sameRelPath("shop", "store"));
+        assertFalse(Workspace.overlapsRel("group/liba", "group2/liba"));
+    }
+
+    /** v0.8.41：等价/重叠判定在所有文件系统上对精确字符串语义一致（Linux/WSL 保持原语义不变）。 */
+    @Test
+    void relPathEquivalenceAndOverlapExactSemantics() throws Exception {
+        assertTrue(Workspace.sameRelPath("group/liba", "group/liba"));
+        assertTrue(Workspace.sameRelPath("./group/liba", "group/liba"));
+        assertTrue(Workspace.overlapsRel("group", "group/liba"));
+        assertTrue(Workspace.overlapsRel("group/liba", "group"));
+        assertFalse(Workspace.sameRelPath("", "group"));
+        assertFalse(Workspace.overlapsRel("", "group"));
+        assertFalse(Workspace.overlapsRel("group", "groupX/liba"));
+        assertFalse(Workspace.overlapsRel("groupX/liba", "group"));
+        Workspace.Manifest base = new Workspace.Manifest(List.of(new Workspace.Repo("Shop", "Shop")), List.of());
+        Workspace.Manifest removed = Workspace.withoutRepo(base, "Shop");
+        assertEquals(0, removed.repos().size(), removed.toString());
+    }
+
     @Test
     void corruptManifestIsReportedAndNotOverwritten() throws Exception {
         // 回归（v0.8.37）：清单存在但无法解析时 workspace add 曾静默用空清单覆盖（原有仓库与 exclude 全部丢失）；
