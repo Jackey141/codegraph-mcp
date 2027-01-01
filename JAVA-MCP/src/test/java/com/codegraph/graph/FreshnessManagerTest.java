@@ -146,7 +146,9 @@ class FreshnessManagerTest {
 
         Map<String, Object> r = fm.catchUp(true);
         assertEquals(Boolean.TRUE, r.get("synced"), r.toString());
-        assertEquals(1, ((Number) r.get("filesIndexed")).intValue(), r.toString());
+        // v0.8.46：新增 NewUtil（1 文件）+ 被删 Ids 的调用方 OrderService 依赖重解析（1 文件），其余 8 文件保持未变
+        assertEquals(2, ((Number) r.get("filesIndexed")).intValue(), r.toString());
+        assertEquals(8, ((Number) r.get("filesUnchanged")).intValue(), r.toString());
         assertEquals(1, ((Number) r.get("filesRemoved")).intValue(), r.toString());
         assertFalse(store.findByKeys(List.of("com.acme.shop.util.NewUtil")).isEmpty());
         assertTrue(store.findByKeys(List.of("com.acme.shop.util.Ids")).isEmpty());

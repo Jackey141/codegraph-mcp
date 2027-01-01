@@ -180,12 +180,29 @@ public final class ProjectIndexer {
                 changed.add(new Pending(rel, f, hash, bytes.length, mtime));
             }
 
-            int removed = 0;
+            Set<String> removedFileRels = new HashSet<>();
             for (String p : existing.keySet()) {
                 if (!seen.contains(p)) {
-                    store.deleteFile(p);
-                    removed++;
+                    removedFileRels.add(p);
                 }
+            }
+            // 删除前先取旧符号快照，供删除/改名后定向重解析未变调用方（pruneDanglingEdges 只删边不会补 unresolved_refs）
+            List<Symbol> symbolsBeforeRemoval = store.allSymbols();
+            Set<String> removedFileDbKeys = new HashSet<>();
+            Set<String> removedFileNames = new HashSet<>();
+            for (Symbol s : symbolsBeforeRemoval) {
+                if (removedFileRels.contains(s.filePath())) {
+                    removedFileDbKeys.add(s.key());
+                    if (s.name() != null && s.name().matches("[A-Za-z_$][A-Za-z0-9_$]*")) {
+                        removedFileNames.add(s.name());
+                    }
+                }
+            }
+
+            int removed = 0;
+            for (String p : removedFileRels) {
+                store.deleteFile(p);
+                removed++;
             }
 
             JavaFileAnalyzer analyzer = new JavaFileAnalyzer();
@@ -299,18 +316,18 @@ public final class ProjectIndexer {
                 }
             }
 
-            // v0.8.43：增量同步时，哈希变化的文件若「新增」了符号（新方法/新重载/新类型或签名变更后的新 key），
-            // 哈希未变且此前调用该名字未解析成功的未变文件不会自行重解析，会缺失指向新符号的调用/类型引用边
-            // （探针实测：B 新增 helper() 后 sync，A 中已有的 new B().helper() 在增量库中查不到 callers，全量才有）。
-            // 这里按「新增符号 simple name ∩ 未变文件 unresolved_refs.callee_name」找出这些依赖文件，追加本轮重解析。
-            // 纯方法体修改、仅删除符号（旧入边由 pruneDanglingEdges 剪除）不触发额外重解析，保持增量开销。
-            if (!full && !changed.isEmpty()) {
+            // v0.8.43 / v0.8.46：增量同步的跨文件依赖定向重解析。
+            // (a) 新增符号（新方法/重载/类型/签名新 key）：此前对这些名字未解析（unresolved_refs）的未变调用方需重解析才能补上新边；
+            // (b) 移除/改名符号（变更文件中旧 key 消失或被删文件的符号）：未变调用方原有的边会被 pruneDanglingEdges 剪掉，
+            //     若只剪边不重解析，原本有效的调用既无新边也无 unresolved_refs，增量库静默掩盖坏调用（探针实测 B 改名后 sync
+            //     unresolved=0，而全量为 1）。这里对「入边指向被删 key 的文件」与「对这些名字有未解析引用的文件」一并重解析。
+            if (!full && (!changed.isEmpty() || !removedFileRels.isEmpty())) {
                 Set<String> initialChangedRels = new HashSet<>();
                 for (Pending p : changed) {
                     initialChangedRels.add(p.rel);
                 }
                 Map<String, Set<String>> oldKeysByRel = new HashMap<>();
-                for (Symbol s : store.allSymbols()) {
+                for (Symbol s : symbolsBeforeRemoval) {
                     if (initialChangedRels.contains(s.filePath())) {
                         oldKeysByRel.computeIfAbsent(s.filePath(), k -> new HashSet<>())
                                 .add(SymbolScoper.stripScope(s.key()));
@@ -327,39 +344,64 @@ public final class ProjectIndexer {
                         }
                     }
                 }
+                Set<String> newStrippedKeys = new HashSet<>();
+                for (ParsedFile pf : parsed) {
+                    for (Symbol s : pf.symbols()) {
+                        newStrippedKeys.add(SymbolScoper.stripScope(s.key()));
+                    }
+                }
+                Set<String> removedDbKeys = new HashSet<>(removedFileDbKeys);
+                Set<String> removedNames = new HashSet<>(removedFileNames);
+                for (Symbol s : symbolsBeforeRemoval) {
+                    if (initialChangedRels.contains(s.filePath())
+                            && !newStrippedKeys.contains(SymbolScoper.stripScope(s.key()))) {
+                        removedDbKeys.add(s.key());
+                        if (s.name() != null && s.name().matches("[A-Za-z_$][A-Za-z0-9_$]*")) {
+                            removedNames.add(s.name());
+                        }
+                    }
+                }
+
+                Set<String> depRels = new java.util.TreeSet<>();
                 if (!addedNames.isEmpty()) {
-                    List<String> depFiles = store.unresolvedFilePathsForNames(addedNames);
-                    for (String rel : depFiles) {
-                        if (!seen.contains(rel) || initialChangedRels.contains(rel)) {
-                            continue;
-                        }
-                        FileRecord old = existing.get(rel);
-                        if (old == null) {
-                            continue;
-                        }
-                        Path fp = root.resolve(rel);
-                        long mtime = Files.getLastModifiedTime(fp).toMillis();
-                        Pending extra = new Pending(rel, fp, old.contentHash(), old.sizeBytes(), mtime);
-                        initialChangedRels.add(rel); // 防重
-                        changed.add(extra);
-                        unchanged--;
-                        try {
-                            ParsedFile pf = analyzer.analyze(root, fp);
-                            if (previouslyFailed.contains(rel)) {
-                                // 与主解析循环同口径：失败文件恢复需全量重建
-                                return new Attempt(null, true);
-                            }
-                            parsed.add(pf);
-                            pendingByRel.put(pf.path(), extra);
-                        } catch (ParseFailureException e) {
-                            // 哈希未变的文件此前若在库中正常存在，重解析失败说明内容被误判；安全起见全量重建
-                            log.warn("依赖文件重解析失败 {}（回退全量重建）: {}", rel, e.getMessage());
+                    depRels.addAll(store.unresolvedFilePathsForNames(addedNames));
+                }
+                if (!removedDbKeys.isEmpty()) {
+                    depRels.addAll(store.edgeSourceFilesToTargets(removedDbKeys));
+                }
+                if (!removedNames.isEmpty()) {
+                    depRels.addAll(store.unresolvedFilePathsForNames(removedNames));
+                }
+                for (String rel : depRels) {
+                    if (!seen.contains(rel) || initialChangedRels.contains(rel)) {
+                        continue;
+                    }
+                    FileRecord old = existing.get(rel);
+                    if (old == null) {
+                        continue;
+                    }
+                    Path fp = root.resolve(rel);
+                    long mtime = Files.getLastModifiedTime(fp).toMillis();
+                    Pending extra = new Pending(rel, fp, old.contentHash(), old.sizeBytes(), mtime);
+                    initialChangedRels.add(rel); // 防重
+                    changed.add(extra);
+                    unchanged--;
+                    try {
+                        ParsedFile pf = analyzer.analyze(root, fp);
+                        if (previouslyFailed.contains(rel)) {
+                            // 与主解析循环同口径：失败文件恢复需全量重建
                             return new Attempt(null, true);
                         }
+                        parsed.add(pf);
+                        pendingByRel.put(pf.path(), extra);
+                    } catch (ParseFailureException e) {
+                        // 哈希未变的文件此前在库中正常存在，重解析失败说明内容异常；安全起见全量重建
+                        log.warn("依赖文件重解析失败 {}（回退全量重建）: {}", rel, e.getMessage());
+                        return new Attempt(null, true);
                     }
-                    if (!depFiles.isEmpty()) {
-                        log.debug("新增符号触发 {} 个未变依赖文件定向重解析", depFiles.size());
-                    }
+                }
+                if (!depRels.isEmpty()) {
+                    log.debug("跨文件符号变化触发 {} 个未变依赖文件定向重解析", depRels.size());
                 }
             }
 

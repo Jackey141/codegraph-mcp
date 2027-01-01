@@ -454,6 +454,35 @@ public final class GraphStore {
         }
     }
 
+    /** 指向指定 dst_key 的边所在的源文件路径集合（供符号删除/改名后定向重解析未变调用方）。 */
+    public List<String> edgeSourceFilesToTargets(Collection<String> dstKeys) {
+        if (dstKeys == null || dstKeys.isEmpty()) {
+            return List.of();
+        }
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        List<String> list = new ArrayList<>(dstKeys);
+        String sqlPrefix = "SELECT DISTINCT file_path FROM edges WHERE dst_key IN (";
+        for (int i = 0; i < list.size(); i += 500) {
+            List<String> part = list.subList(i, Math.min(list.size(), i + 500));
+            String placeholders = String.join(", ", java.util.Collections.nCopies(part.size(), "?"));
+            try (PreparedStatement ps = conn.prepareStatement(sqlPrefix + placeholders + ")")) {
+                for (int j = 0; j < part.size(); j++) {
+                    ps.setString(j + 1, part.get(j));
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(rs.getString(1));
+                    }
+                }
+            } catch (SQLException e) {
+                throw new IllegalStateException("查询目标边来源文件失败: " + e.getMessage(), e);
+            }
+        }
+        List<String> sorted = new ArrayList<>(out);
+        java.util.Collections.sort(sorted);
+        return sorted;
+    }
+
     /** 内容哈希未变但 mtime 变化（touch/复制）时仅更新 files.mtime，使轻量 mtime 新鲜度比较收敛。 */
     public void updateFileMtime(String path, long mtime) {
         try (PreparedStatement ps = conn.prepareStatement("UPDATE files SET mtime = ? WHERE path = ?")) {

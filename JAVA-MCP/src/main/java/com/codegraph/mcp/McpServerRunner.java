@@ -44,7 +44,7 @@ public final class McpServerRunner {
 
     private static final Logger log = LoggerFactory.getLogger(McpServerRunner.class);
 
-    static final String VERSION = "0.8.45";
+    static final String VERSION = "0.8.46";
     private static final String SKILL_URI = "codegraph://skill";
     private static final String SKILL_CLASSPATH = "/skill/codegraph-skill.md";
     private static final int DEFAULT_MAX_TOKENS = 4000;

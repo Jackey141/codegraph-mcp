@@ -77,6 +77,58 @@ class ProjectIndexerTest {
         }
     }
 
+    /** v0.8.46：B 改名/删除方法后，未变调用方被依赖重解析，坏调用如实记入 unresolved_refs（与全量一致）；纯方法体改动仍不重解析调用方。 */
+    @Test
+    void removedOrRenamedSymbolsReResolveUnchangedCallersLikeFullRebuild() throws Exception {
+        Path repo = tmp.resolve("repo-inc-rem");
+        Path srcDir = repo.resolve("src/demo");
+        Files.createDirectories(srcDir);
+        Path bFile = srcDir.resolve("B.java");
+        Files.writeString(bFile, "package demo;\npublic class B { public void foo() { } public void keep() { } }\n", StandardCharsets.UTF_8);
+        Path aFile = srcDir.resolve("A.java");
+        Files.writeString(aFile, "package demo;\npublic class A { public void call() { new B().foo(); new B().keep(); } }\n", StandardCharsets.UTF_8);
+        Path db = tmp.resolve("inc-rem.db");
+        ProjectIndexer indexer = new ProjectIndexer();
+        indexer.index(repo, db, false);
+
+        // 纯方法体改动：不新增/删除符号 key，只重解析 B，A 不动
+        Files.writeString(bFile, "package demo;\npublic class B { public void foo() { int x = 1; } public void keep() { } }\n", StandardCharsets.UTF_8);
+        IndexResult bodyOnly = indexer.index(repo, db, false);
+        assertEquals(1, bodyOnly.filesIndexed(), "纯方法体改动不应重解析调用方 A: " + bodyOnly);
+
+        // B 把 foo 改名为 renamedFoo：旧边被剪除后，A 的 foo 调用必须如实出现在 unresolved_refs（而不是静默消失）
+        Files.writeString(bFile, "package demo;\npublic class B { public void renamedFoo() { } public void keep() { } }\n", StandardCharsets.UTF_8);
+        IndexResult renamed = indexer.index(repo, db, false);
+        assertEquals(2, renamed.filesIndexed(), "B 变更 + A 入边依赖重解析: " + renamed);
+        long incUnresolved;
+        long incFooUnresolved;
+        try (Database d = Database.open(db)) {
+            GraphStore store = new GraphStore(d);
+            incUnresolved = store.stats().unresolvedRefs();
+            incFooUnresolved = countUnresolvedByName(d, "foo");
+            GraphQueryService svc = new GraphQueryService(store, db.toString());
+            assertTrue(callerKeys(svc.callers("demo.B#renamedFoo()", 1, 50)).isEmpty(), "改名后的方法无调用方");
+            assertEquals(1, callerKeys(svc.callers("demo.B#keep()", 1, 50)).size(), "未改动的 keep 调用方仍在");
+        }
+        assertEquals(1, incFooUnresolved, "A 对已删除 foo 的调用应记入未解析引用，不能静默丢失");
+
+        indexer.index(repo, db, true);
+        try (Database d = Database.open(db)) {
+            assertEquals(new GraphStore(d).stats().unresolvedRefs(), incUnresolved, "增量未解析引用总数应与全量一致");
+            assertEquals(incFooUnresolved, countUnresolvedByName(d, "foo"), "增量与全量的 foo 未解析数一致");
+        }
+    }
+
+    private static long countUnresolvedByName(Database d, String name) throws Exception {
+        try (java.sql.PreparedStatement ps = d.connection().prepareStatement(
+                "SELECT COUNT(*) FROM unresolved_refs WHERE callee_name = ?")) {
+            ps.setString(1, name);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? rs.getLong(1) : 0L;
+            }
+        }
+    }
+
     /** v0.8.43：B 新增方法/类型后，哈希未变但此前调用未解析的 A 会被定向重解析，增量 callers 与全量一致。 */
     @Test
     void incrementalIndexReResolvesUnchangedCallersWhenSymbolsAdded() throws Exception {
@@ -153,11 +205,11 @@ class ProjectIndexerTest {
             assertTrue(keys.contains("com.acme.shop.web.OrderController#createOrder(String,double)"), "keys=" + keys);
         }
 
-        // 删除 util/Ids.java：文件、符号随之移除，指向它的边被清理
+        // 删除 util/Ids.java：文件与符号移除，v0.8.46 起定向重解析其未变调用方 OrderService（1 个文件）使未解析引用同步入册
         Files.delete(repo.resolve("src/main/java/com/acme/shop/util/Ids.java"));
         IndexResult fourth = indexer.index(repo, db, false);
         assertEquals(1, fourth.filesRemoved());
-        assertEquals(0, fourth.filesIndexed());
+        assertEquals(1, fourth.filesIndexed(), "调用方 OrderService 被定向重解析，其余未变文件仍跳过: " + fourth);
         try (Database d = Database.open(db)) {
             GraphStore store = new GraphStore(d);
             assertEquals(9, store.stats().files());
@@ -165,8 +217,16 @@ class ProjectIndexerTest {
             assertTrue(store.findByKeys(List.of("com.acme.shop.util.Ids")).isEmpty());
         }
 
+        long incUnresolvedAfterDelete;
+        try (Database d = Database.open(db)) {
+            incUnresolvedAfterDelete = new GraphStore(d).stats().unresolvedRefs();
+        }
         // 全量重建：忽略哈希，全部重解析
         IndexResult full = indexer.index(repo, db, true);
+        try (Database d = Database.open(db)) {
+            assertEquals(incUnresolvedAfterDelete, new GraphStore(d).stats().unresolvedRefs(),
+                    "删除符号后的增量未解析引用总数必须与全量重建一致（v0.8.46）");
+        }
         assertEquals(9, full.filesIndexed());
         assertEquals(0, full.filesUnchanged());
         try (Database d = Database.open(db)) {
