@@ -23,7 +23,7 @@ import java.util.Map;
  */
 public final class Doctor {
 
-    public static final String VERSION = "0.8.39";
+    public static final String VERSION = "0.8.40";
 
     public Map<String, Object> check(Path repoOption, Path dbPath) {
         List<Map<String, Object>> checks = new ArrayList<>();
@@ -48,7 +48,7 @@ public final class Doctor {
 
         // 3) 图谱库
         if (!Files.isRegularFile(db)) {
-            add(checks, "db", "error", "图谱库不存在: " + Installer.display(db)
+            add(checks, "db", "error", "图谱库不存在或不是普通文件: " + Installer.display(db)
                     + "；请先执行 codegraph index <repo> [--db <path>]");
             return finish(checks, repo, db);
         }

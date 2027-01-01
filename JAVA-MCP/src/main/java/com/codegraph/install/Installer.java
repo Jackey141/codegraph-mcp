@@ -213,6 +213,11 @@ public final class Installer {
         if (o.ci) {
             Path target = repo.resolve(".github").resolve("workflows").resolve("codegraph.yml").normalize();
             ensureInside(repo, target, "CI 工作流");
+            // v0.8.40：CI 工作流路径已存在但是目录时显式报错（此前按 created 写入阶段才抛 IOException）
+            if (Files.exists(target) && !Files.isRegularFile(target)) {
+                throw new IllegalArgumentException("CI 工作流路径已是目录，无法写入: " + display(target)
+                        + "；请删除或改名该目录后重试 install --ci");
+            }
             ci.put("target", display(target));
             String template = ciTemplate();
             String current = readText(target);

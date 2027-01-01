@@ -53,7 +53,9 @@ public final class Watcher {
         while (!stopped && (maxPolls <= 0 || polls < maxPolls)) {
             polls++;
             Map<String, Object> r = pollOnce();
-            if (Boolean.TRUE.equals(r.get("synced")) && onSync != null) {
+            // v0.8.40：同步成功与确定性失败（repo-missing / sync-failed* / poll-failed*）都回调，
+            // 此前 watch 对仓库被删/同步失败完全静默，轮询循环看起来像挂死；up-to-date / no-index 仍静默
+            if (onSync != null && reportable(r)) {
                 onSync.accept(r);
             }
             if (maxPolls > 0 && polls >= maxPolls) {
@@ -71,5 +73,14 @@ public final class Watcher {
 
     public void stop() {
         stopped = true;
+    }
+
+    /** v0.8.40：同步成功或确定性失败需要回调；正常无改动（up-to-date / no-index）保持静默。 */
+    static boolean reportable(Map<String, Object> r) {
+        if (Boolean.TRUE.equals(r.get("synced"))) {
+            return true;
+        }
+        String reason = String.valueOf(r.getOrDefault("reason", ""));
+        return reason.equals("repo-missing") || reason.startsWith("sync-failed") || reason.startsWith("poll-failed");
     }
 }

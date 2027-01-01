@@ -365,6 +365,17 @@ class InstallerTest {
         assertTrue(e.getMessage().contains("规则文件路径已是目录"), e.getMessage());
     }
 
+    /** v0.8.40：CI 工作流路径已是目录时 fail fast。 */
+    @Test
+    void installRejectsDirectoryCiTarget() throws Exception {
+        Path ciDir = repo.resolve(".github").resolve("workflows").resolve("codegraph.yml");
+        java.nio.file.Files.createDirectories(ciDir);
+        Installer.Options o = options();
+        o.ci = true;
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> new Installer().install(o));
+        assertTrue(e.getMessage().contains("CI 工作流路径已是目录"), e.getMessage());
+    }
+
     /** v0.8.38：--db 显式指向目录（存在但非普通文件）时报错；不存在仍允许（dbExists=false + hint）。 */
     @Test
     void installRejectsDirectoryDbButAllowsMissingDb() throws Exception {

@@ -39,7 +39,7 @@ import java.util.function.Supplier;
  */
 public final class Bench {
 
-    public static final String VERSION = "0.8.39";
+    public static final String VERSION = "0.8.40";
     private static final int MIN_RUNS = 1;
     private static final int MAX_RUNS = 200;
 
@@ -51,7 +51,7 @@ public final class Bench {
         List<Task> tasks = loadTasks(tasksFile);
         Path db = dbPath.toAbsolutePath().normalize();
         if (!Files.isRegularFile(db)) {
-            throw new IllegalArgumentException("图谱库不存在: " + db);
+            throw new IllegalArgumentException("图谱库不存在或不是普通文件: " + db);
         }
         long gcCount0 = totalGcCount();
         long gcTime0 = totalGcTime();

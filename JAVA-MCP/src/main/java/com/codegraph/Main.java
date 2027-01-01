@@ -72,7 +72,7 @@ import java.util.Set;
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.39";
+    private static final String VERSION = "0.8.40";
 
     private Main() {
     }
@@ -282,7 +282,7 @@ public final class Main {
                 token = System.getenv().getOrDefault("CODEGRAPH_MCP_TOKEN", "");
             }
             if (!Files.isRegularFile(db)) {
-                throw new IllegalArgumentException("图谱库不存在: " + db + "；请先执行 codegraph index <repo>");
+                throw new IllegalArgumentException("图谱库不存在或不是普通文件: " + db + "；请先执行 codegraph index <repo>");
             }
             new McpHttpEndpoint(db, host, port, path, token).run();
             return 0;

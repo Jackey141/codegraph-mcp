@@ -24,7 +24,7 @@ public final class CliSupport {
 
     public static void requireDbExists(Path db) {
         if (!Files.isRegularFile(db)) {
-            throw new IllegalArgumentException("图谱库不存在: " + db
+            throw new IllegalArgumentException("图谱库不存在或不是普通文件: " + db
                     + "\n请先建立索引: codegraph index <repo> [--db <path>]");
         }
     }

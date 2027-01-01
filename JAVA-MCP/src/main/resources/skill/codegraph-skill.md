@@ -124,6 +124,7 @@
 - **v0.8.27 change 空文件列表修复**：`change --files ","`/`" , , "`（仅逗号分隔符）与 HTTP `/api/change-context?files=`/`?files=,` 报「不能为空或仅包含分隔符」（HTTP 400），不再静默退回 git 工作区模式。
 - **v0.8.28 serve 空 CORS 来源修复**：`serve --cors=`/`--cors ""` 显式空值报「参数 --cors 不能为空」（退出码 2），不再被 `HttpServerRunner` 当成 `*`（允许任意来源）；省略 `--cors` 仍默认 `*`。
 - **v0.8.29 解析失败/恢复自动全量重建**：增量索引检测到「之前正常解析的文件变为语法错误」或「之前 `parse_ok=0` 的文件恢复解析」时自动触发一次全量重建，确保未变文件重新解析：坏文件旧符号/旧边被清理并记录未解析引用，修复后调用方指向恢复符号的边能重建（此前只做单文件清理/恢复，未变调用方的边永久丢失）。
+- **v0.8.40 watch 失败事件显式化与图谱库文案统一**：`watch` 对 `repo-missing`/`sync-failed*`/`poll-failed*` 每轮回调失败事件（此前完全静默）；查询命令/bench/doctor/mcp 的 `--db` 目录报错统一「不存在或不是普通文件」；`install --ci` 工作流路径已是目录时 fail fast。
 - **v0.8.39 memory 输入边界与目录型配置路径校验**：`memory add/list/show/search` 要求 `--repo` 是已存在的目录（不存在报「仓库目录不存在」）；`memory add` 同时给出 `--content` 与 `--file` 报「只能二选一」；`install` 客户端配置/规则文件路径已是目录时 fail fast 报错。
 - **v0.8.38 install 指向性校验与文件文案显式化**：`install` 显式 `--jar` 指向不存在/非 `.jar` 文件、显式 `--java` 为路径写法（含 `/` 或 `\`）但文件不存在、显式 `--db` 指向目录等非普通文件时直接报错（`--dry-run` 同样先校验），不再静默把坏配置写进 `.mcp.json`/`.cursor/mcp.json`/`.vscode/mcp.json`；省略 `--jar` 的自动推断与裸命令名 `--java java`（PATH 查找）不校验；`coverage import`/`test-impact publish`/`bench --tasks`/`memory add --file` 对「存在但是目录」的路径报「不存在或不是普通文件」。
 - **v0.8.37 workspace 清单健壮性与 change 越界路径显式化**：损坏的 `.codegraph/workspace.json` 不再被 `workspace add` 静默覆盖或忽略（`add/list/remove/exclude/init` 报「格式非法」、`status` 给 `manifestError`、`doctor` 给 `workspace` warn）；`workspace add` 同名叶目录退化为相对路径展示名、`remove` 匹配多个时要求改用路径；`workspace exclude` 拒绝非法 glob 与 `..` 段，`add/exclude/unexclude` 在归一化前拦绝对路径；`change --files` 越界/非法路径输出 `rejectedFiles`（三端共用）。\n- **v0.8.36 MCP 空白参数与 cycles kind 校验统一**：MCP 工具 `affected-tests.coverage`、`change-context.base/head/files` 显式空白/空数组报工具级参数错误（不再静默退回 `@stored` 或 git 工作区模式，`ToolArgs.nonBlankOr/nonBlankOrNull/nonEmptyListWhenPresent`）；CLI `cycles --kind=` 与非空白选项白名单补齐；`/api/analysis/cycles?kind=` 空值与非法值文案改为三端通用的「参数 kind」。
@@ -134,7 +135,7 @@
 - **v0.8.31 change 空 ref 与 HTTP 空布尔参数修复**：CLI `change --base=`/`--head=` 与 HTTP `/api/change-context?base=`/`?head=` 显式空值报「不能为空」；HTTP 显式空布尔查询参数（`source/compact/shadow/check/markdown`）400；`watch --max-polls 0` 允许不限轮询次数（范围 0..100000）。
 - **v0.8.30 mcp 空 token 修复**：`mcp --http --token=` / `--token ""` 显式空值报「参数 --token 不能为空」（退出码 2），不再静默回退 `CODEGRAPH_MCP_TOKEN`（环境有 token 时仍强制鉴权）；省略 `--token` 仍读取环境变量。
 
-## 边界与限制（v0.8.39：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.40：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。
@@ -164,6 +165,7 @@
 - change 文件列表边界（v0.8.27）：`--files` 仅支持逗号分隔；显式传空项/仅分隔符（`","`/`" , , "`）与 HTTP `files=`/`files=,` 报错（CLI 退出码 2 / HTTP 400）；完全省略 `--files` 仍按 git 工作区/提交区间模式；
 - serve CORS 来源边界（v0.8.28）：`--cors` 显式空/纯空白报「参数 --cors 不能为空」（退出码 2），不再落入 `*`；省略 `--cors` 或环境变量为空时仍默认 `*`；
 - 解析失败/恢复重建边界（v0.8.29）：正常→语法错误、`parse_ok=0`→恢复解析都会触发一次全量重建（文件数较多时耗时接近 `--full`）；仍按哈希跳过未变化坏文件；新增文件/删除文件仍为增量路径（未变文件的未解析引用不会因新增文件自动重解析）；
+- watch 与 --db 文案边界（v0.8.40）：`watch` 连续失败时每 `--interval` 输出一条失败事件（需自行中断）；`--db` 目录报错文案统一但行为不变；
 - memory 与目录型路径边界（v0.8.39）：`memory` 子命令要求 `--repo` 已存在（不自动创建目录树）；`--content`/`--file` 二选一为硬约束；install 配置/规则路径已是目录需手工处理；
 - install 指向性校验边界（v0.8.38）：显式 `--jar`/`--java`/`--db` 校验只针对显式给出的值（省略 `--jar` 的自动推断不校验，`doctor` 仍以 warn 提示开发模式；裸命令名 `--java` 按 PATH 查找不校验）；`--db` 不存在仍允许安装（`dbExists=false` + hint）；
 - workspace 清单与 change 路径边界（v0.8.37）：`Workspace.read` 对坏清单仍返回空（索引/freshness 扫描按「无清单」处理，不阻断索引），仅 workspace 子命令与 doctor 显式暴露；`workspace init --force` 遇损坏清单仍按显式覆盖重建；`rejectedFiles` 保留原始输入写法且不细分原因；`workspace remove` 对旧清单同名条目收紧为报错要求路径；\n- MCP 空白参数与 cycles kind 边界（v0.8.36）：MCP `coverage`/`base`/`head` 显式空白与 `files:[]`/仅空白项报参数错误（缺省仍用默认；`files` 混合空项丢弃空项）；`cycles` 非法 kind 文案改为「参数 kind 仅支持…」，行为不变；

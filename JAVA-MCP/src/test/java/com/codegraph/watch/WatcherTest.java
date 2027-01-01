@@ -85,6 +85,37 @@ class WatcherTest {
         assertEquals(Boolean.TRUE, events2.get(0).get("synced"));
     }
 
+    /** v0.8.40：仓库被删等确定性失败不再静默，run 循环回调失败事件；up-to-date 仍静默。 */
+    @Test
+    void runReportsFailuresInsteadOfSilentLoop() throws Exception {
+        Path repo = tmp.resolve("watch-gone");
+        write(repo, "src/demo/C.java", "package demo;\npublic class C { public void go() { } }\n");
+        Path db = tmp.resolve("watch-gone.db");
+        new ProjectIndexer().index(repo, db, false);
+
+        // 仓库完好时 up-to-date 保持静默
+        Watcher quiet = new Watcher(db, 20);
+        List<Map<String, Object>> none = new ArrayList<>();
+        assertEquals(1, quiet.run(1, none::add));
+        assertTrue(none.isEmpty(), "无失败时不应回调: " + none);
+
+        // 仓库被删后 repo-missing 每轮回调失败事件
+        try (java.util.stream.Stream<Path> s = java.nio.file.Files.walk(repo)) {
+            s.sorted(java.util.Comparator.reverseOrder()).forEach(pp -> {
+                try { java.nio.file.Files.deleteIfExists(pp); } catch (IOException ignored) { }
+            });
+        }
+        Watcher watcher = new Watcher(db, 20);
+        List<Map<String, Object>> events = new ArrayList<>();
+        int polls = watcher.run(2, events::add);
+        assertEquals(2, polls);
+        assertEquals(2, events.size(), "repo-missing 应每轮回调: " + events);
+        for (Map<String, Object> ev : events) {
+            assertEquals(Boolean.FALSE, ev.get("synced"));
+            assertEquals("repo-missing", ev.get("reason"));
+        }
+    }
+
     private static void write(Path root, String rel, String content) throws IOException {
         Path f = root.resolve(rel);
         Files.createDirectories(f.getParent());
