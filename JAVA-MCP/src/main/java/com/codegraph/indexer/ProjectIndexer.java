@@ -169,6 +169,11 @@ public final class ProjectIndexer {
                 long mtime = Files.getLastModifiedTime(f).toMillis();
                 FileRecord old = existing.get(rel);
                 if (old != null && old.contentHash().equals(hash)) {
+                    // v0.8.45：文件被 touch（mtime 变、内容哈希未变）时同步 files.mtime；否则 FreshnessManager
+                    // 的 mtime+size 轻量检查会永远把它列为 modified，sync 跑完仍 stale=true 并反复空跑索引
+                    if (old.mtime() != mtime) {
+                        store.updateFileMtime(rel, mtime);
+                    }
                     unchanged++;
                     continue;
                 }

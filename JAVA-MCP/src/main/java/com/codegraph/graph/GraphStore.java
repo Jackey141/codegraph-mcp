@@ -454,6 +454,17 @@ public final class GraphStore {
         }
     }
 
+    /** 内容哈希未变但 mtime 变化（touch/复制）时仅更新 files.mtime，使轻量 mtime 新鲜度比较收敛。 */
+    public void updateFileMtime(String path, long mtime) {
+        try (PreparedStatement ps = conn.prepareStatement("UPDATE files SET mtime = ? WHERE path = ?")) {
+            ps.setLong(1, mtime);
+            ps.setString(2, path);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("更新文件 mtime 失败: " + e.getMessage(), e);
+        }
+    }
+
     /** 存在指定被调/引用名未解析记录的文件路径集合（供增量索引按新增符号定向重解析未变文件）。 */
     public List<String> unresolvedFilePathsForNames(Collection<String> names) {
         if (names == null || names.isEmpty()) {

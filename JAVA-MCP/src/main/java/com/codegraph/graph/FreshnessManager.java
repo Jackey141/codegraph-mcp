@@ -172,8 +172,10 @@ public final class FreshnessManager {
                     store.getMeta(ProjectIndexer.META_RESOLVER_MODE).orElse(null), ResolverMode.AUTO);
             IndexResult r = new ProjectIndexer().index(root, dbPath, false, storedMode, storedClasspath());
             Map<String, Object> o = new LinkedHashMap<>();
-            o.put("synced", r.filesIndexed() > 0 || r.filesRemoved() > 0);
-            o.put("reason", "changes-detected");
+            boolean syncedAny = r.filesIndexed() > 0 || r.filesRemoved() > 0;
+            o.put("synced", syncedAny);
+            // v0.8.45：轻量 mtime 筛出的「变化」经内容哈希确认全未变（如 touch）时不谎报 changes-detected，按 up-to-date 收口
+            o.put("reason", syncedAny ? "changes-detected" : "up-to-date");
             o.put("filesIndexed", r.filesIndexed());
             o.put("filesUnchanged", r.filesUnchanged());
             o.put("filesRemoved", r.filesRemoved());

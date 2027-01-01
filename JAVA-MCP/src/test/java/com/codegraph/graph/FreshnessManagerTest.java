@@ -59,6 +59,33 @@ class FreshnessManagerTest {
         System.clearProperty("codegraph.index.lockWaitMs");
     }
 
+    /** v0.8.45：仅 mtime 变化（touch，内容哈希未变）的文件在 catch-up 后必须清除 stale，不能永久卡在 changes-detected。 */
+    @Test
+    void touchOnlyModificationSettlesToUpToDateAfterCatchUp() throws Exception {
+        Path f = repo.resolve("src/main/java/com/acme/shop/service/OrderService.java");
+        assertTrue(Files.isRegularFile(f), "夹具文件应存在: " + f);
+        assertFalse(fm.isStale(), "初始应为最新");
+
+        // 只把 mtime 往后拨 5 秒，内容一字不改（模拟 touch / 解压 / 复制覆盖同名文件）
+        long newMtime = Files.getLastModifiedTime(f).toMillis() + 5_000L;
+        Files.setLastModifiedTime(f, java.nio.file.attribute.FileTime.fromMillis(newMtime));
+        assertTrue(fm.isStale(), "touch 后轻量 mtime 检查应判为待同步");
+        assertEquals(List.of("src/main/java/com/acme/shop/service/OrderService.java"), fm.pendingChanges().modified());
+
+        Map<String, Object> r = fm.catchUp(true);
+        assertEquals(0, ((Number) r.get("filesIndexed")).intValue(), r.toString());
+        assertEquals(Boolean.FALSE, r.get("synced"), r.toString());
+        assertEquals("up-to-date", r.get("reason"), "内容未变时应以 up-to-date 收口: " + r);
+        assertFalse(fm.isStale(), "touch 同步后不应继续报 stale（此前 files.mtime 未更新导致永远 stale）");
+        assertTrue(fm.pendingChanges().isEmpty(), "pendingChanges 应为空: " + fm.pendingChanges());
+
+        // 再次同步直接走 up-to-date 分支，不再进入索引重跑
+        Map<String, Object> second = fm.catchUp(true);
+        assertEquals("up-to-date", second.get("reason"), second.toString());
+        assertEquals(Boolean.FALSE, second.get("synced"));
+        assertFalse(fm.status().get("stale").equals(Boolean.TRUE), "index-status stale 也应为 false: " + fm.status().get("stale"));
+    }
+
     @Test
     void autoCatchUpIndexesModifiedFileAndQueriesSeeNewEdges() throws Exception {
         assertFalse(fm.isStale(), "初始状态应与源码一致");

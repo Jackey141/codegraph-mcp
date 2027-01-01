@@ -124,6 +124,7 @@
 - **v0.8.27 change 空文件列表修复**：`change --files ","`/`" , , "`（仅逗号分隔符）与 HTTP `/api/change-context?files=`/`?files=,` 报「不能为空或仅包含分隔符」（HTTP 400），不再静默退回 git 工作区模式。
 - **v0.8.28 serve 空 CORS 来源修复**：`serve --cors=`/`--cors ""` 显式空值报「参数 --cors 不能为空」（退出码 2），不再被 `HttpServerRunner` 当成 `*`（允许任意来源）；省略 `--cors` 仍默认 `*`。
 - **v0.8.29 解析失败/恢复自动全量重建**：增量索引检测到「之前正常解析的文件变为语法错误」或「之前 `parse_ok=0` 的文件恢复解析」时自动触发一次全量重建，确保未变文件重新解析：坏文件旧符号/旧边被清理并记录未解析引用，修复后调用方指向恢复符号的边能重建（此前只做单文件清理/恢复，未变调用方的边永久丢失）。
+- **v0.8.45 touch 文件新鲜度永久 stale 修复**：仅 mtime 变化的文件在增量 `sync` 后同步更新 `files.mtime`，`index-status.stale` / `sync` 输出恢复 `stale=false`，内容未变时 `reason` 为 `up-to-date`（不再永久 `changes-detected`）。
 - **v0.8.44 MCP HTTP `GET /mcp` SSE 支持**：`codegraph mcp --http` 的 `GET /mcp` 支持 Streamable HTTP SSE 流（`Accept` 含 `text/event-stream` 返回 200 `text/event-stream`；携带 `Mcp-Session-Id` 需会话有效；不带会话头可开独立流；`DELETE /mcp` 或会话失效自动关流；并发上限 64）。
 - **v0.8.43 增量同步跨文件新符号漏建边修复**：增量 `index`/`sync` 在变更文件新增方法/重载/类型符号时，自动把「`unresolved_refs` 中对这些新名字有未解析引用」的未变文件一并重解析，增量 `callers` 与全量一致（纯方法体改动不触发）。
 - **v0.8.42 CLI 多余位置参数与子命令选项误用拦截**：CLI 多余位置参数（如 `explore q1 q2`、`install /path/repo` 漏 `--repo`）报「多余的位置参数」退出码 2；`memory list/show/search` 不接受 `--content`/`--file`/`--symbols`，`workspace remove/list` 等不接受 `--force`/`--deep`/`--depth`，`coverage show/clear` 不接受 `--test`/`--reset`，`test-impact publish` 仅接受 `--test`/`--reset`（通用 `--repo`/`--db` 与 `--help` 除外）。
@@ -139,7 +140,7 @@
 - **v0.8.31 change 空 ref 与 HTTP 空布尔参数修复**：CLI `change --base=`/`--head=` 与 HTTP `/api/change-context?base=`/`?head=` 显式空值报「不能为空」；HTTP 显式空布尔查询参数（`source/compact/shadow/check/markdown`）400；`watch --max-polls 0` 允许不限轮询次数（范围 0..100000）。
 - **v0.8.30 mcp 空 token 修复**：`mcp --http --token=` / `--token ""` 显式空值报「参数 --token 不能为空」（退出码 2），不再静默回退 `CODEGRAPH_MCP_TOKEN`（环境有 token 时仍强制鉴权）；省略 `--token` 仍读取环境变量。
 
-## 边界与限制（v0.8.44：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.45：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。
