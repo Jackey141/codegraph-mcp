@@ -140,3 +140,9 @@ modules=$MODULES
 generatedAt=$(date '+%Y-%m-%d %H:%M:%S')
 EOF
 echo "[runtime] 完成。指标已写入 $ROOT/dist/$NAME.metrics.txt"
+# v0.8.41 起随发布自动清理 dist/ 历史版本发布包（只保留当版；幂等）。
+# 清理脚本位于工作区 Start/clean_dist.sh（私有，不随仓库分发）；仓库用户无该文件时静默跳过。
+if [ -f "$ROOT/Start/clean_dist.sh" ]; then
+  bash "$ROOT/Start/clean_dist.sh" "$VERSION"
+fi
+

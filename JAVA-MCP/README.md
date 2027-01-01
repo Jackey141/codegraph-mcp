@@ -379,4 +379,4 @@ scripts\build.cmd test
 - 根目录 [`NOTICE`](../NOTICE)：版权行与随 fat jar 分发的第三方依赖许可清单（v0.3 补全 21 个内嵌 artifact；v0.5 追加 Eclipse JDT 及传递依赖：`org.eclipse.*` EPL-2.0、`org.osgi.*` EDL-1.0、JNA LGPL-2.1+/Apache-2.0）
 - `pom.xml`：`<licenses>` 已声明 Apache-2.0
 
-对外分发：执行 `scripts/release.sh`（Windows 用 `scripts\release.cmd`）生成 `dist/codegraph-mcp-0.8.40.zip`，包内已包含 fat jar、`LICENSE`、`NOTICE`、Start 脚本、教程、产品展示页 `web/index.html`、规则模板与配置示例；单独分发 `target/codegraph-mcp.jar` 时请一并附带 `LICENSE` 与 `NOTICE`。若需改用 MIT：替换根 `LICENSE`、`pom.xml` `<licenses>`、`NOTICE` 三处即可。
+对外分发：执行 `scripts/release.sh`（Windows 用 `scripts\release.cmd`）生成 `dist/codegraph-mcp-0.8.40.zip`；发布/运行时打包结束会自动调用工作区 `Start/clean_dist.sh` 清理 dist/ 历史版本发布包（只保留当版，可 `--dry-run` 预览；找不到当版文件时拒绝清理；该脚本为工作区私有，不随仓库/发布包分发），包内已包含 fat jar、`LICENSE`、`NOTICE`、Start 脚本、教程、产品展示页 `web/index.html`、规则模板与配置示例；单独分发 `target/codegraph-mcp.jar` 时请一并附带 `LICENSE` 与 `NOTICE`。若需改用 MIT：替换根 `LICENSE`、`pom.xml` `<licenses>`、`NOTICE` 三处即可。

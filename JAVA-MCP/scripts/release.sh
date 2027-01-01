@@ -104,3 +104,9 @@ elif command -v shasum >/dev/null 2>&1; then
   (cd "$ROOT/dist" && shasum -a 256 "$NAME.zip" > "$NAME.zip.sha256")
   echo "[release] SHA-256 已写入 $ZIP.sha256（纯文件名）"
 fi
+# v0.8.41 起随发布自动清理 dist/ 历史版本发布包（只保留当版；幂等）。
+# 清理脚本位于工作区 Start/clean_dist.sh（私有，不随仓库分发）；仓库用户无该文件时静默跳过。
+if [ -f "$ROOT/Start/clean_dist.sh" ]; then
+  bash "$ROOT/Start/clean_dist.sh" "$VERSION"
+fi
+
