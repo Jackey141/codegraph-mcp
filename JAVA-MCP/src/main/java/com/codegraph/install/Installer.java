@@ -158,7 +158,7 @@ public final class Installer {
             out.put("written", false);
             out.put("existingEntry", existing);
             out.put("rules", Json.obj("action", "skipped", "written", false));
-            out.put("hint", "现有 codegraph 配置与生成结果不同，未覆盖。确认后用 --force 覆盖，或先 --uninstall 再安装。");
+            out.put("hint", "现有 codegraph 配置与生成结果不同，未覆盖。若为 codegraph-mcp 旧配置需替换可加 --force 覆盖；若为其它工具的同名 MCP 服务器，建议换 --client 目标或手动另命名。");
             return out;
         }
 
@@ -260,7 +260,24 @@ public final class Installer {
     private Map<String, Object> uninstall(Options o, Path repo, Client client, Path configFile,
                                           Map<String, Object> root, Map<String, Object> out) {
         Map<String, Object> servers = childMap(root, client.serversKey);
-        boolean hadEntry = servers.remove(SERVER_NAME) != null;
+        // v0.8.47：卸载只做归属删除——非 codegraph-mcp 的同名 codegraph 条目（如第三方 Node 版 codegraph 服务器、
+        // 非对象损坏值）默认拒绝删除并原子跳过（此前 install 冲突提示引导 --uninstall，会误删别人的服务器配置）
+        Object existingEntry = servers.get(SERVER_NAME);
+        if (servers.containsKey(SERVER_NAME) && !isCodeGraphServerEntry(existingEntry) && !o.force) {
+            out.put("ok", false);
+            out.put("conflict", true);
+            out.put("skippedForeign", true);
+            out.put("action", "skipped-foreign");
+            out.put("written", false);
+            out.put("fileDeleted", false);
+            out.put("existingEntry", existingEntry);
+            out.put("rules", Json.obj("action", "skipped", "written", false));
+            out.put("hint", "配置中的 " + SERVER_NAME + " 条目不属于 codegraph-mcp（可能是第三方同名 MCP 服务器或非标准配置），未删除任何内容；"
+                    + "如确认要强制移除该条目，请加 --force 重试（install --uninstall --force）。");
+            return out;
+        }
+        boolean removedForeign = servers.containsKey(SERVER_NAME) && !isCodeGraphServerEntry(existingEntry) && o.force;
+        boolean hadEntry = servers.remove(SERVER_NAME) != null || (removedForeign && o.force);
         boolean fileDeleted = false;
         boolean written = false;
         String action = hadEntry ? "removed" : "not-found";
@@ -281,7 +298,7 @@ public final class Installer {
                 written = true;
             }
         }
-        out.put("action", action);
+        out.put("action", removedForeign ? "removed-forced-foreign" : action);
         out.put("written", written);
         out.put("fileDeleted", fileDeleted);
 
@@ -321,10 +338,50 @@ public final class Installer {
             removedRules.add(r);
         }
         out.put("rules", removedRules);
-        out.put("hint", hadEntry
+        out.put("hint", removedForeign
+                ? "已按 --force 强制移除配置中非标准归属的 codegraph 条目，重启 MCP 客户端生效。图谱库未删除。"
+                : hadEntry
                 ? "已移除项目内 codegraph 配置，重启 MCP 客户端生效。尚未索引的图谱库未删除。"
                 : "未发现已安装的 codegraph 配置（无需卸载）。");
         return out;
+    }
+
+    /**
+     * 判断 mcpServers/servers 下名为 codegraph 的条目是否属于 codegraph-mcp（供卸载归属保护）。
+     *
+     * <p>识别 Installer 生成的三种形态：① {@code -jar codegraph-mcp*.jar ... mcp}；② 启动器 {@code start.cmd|start.sh mcp ...}；
+     * ③ 自定义 jar 名的 {@code java -jar <任意.jar> mcp --db <path>} 参数形态。非 Map、无 args 或纯第三方命令（node/python 等）视为非归属。
+     */
+    static boolean isCodeGraphServerEntry(Object entry) {
+        if (!(entry instanceof Map<?, ?> m)) {
+            return false;
+        }
+        if (!(m.get("args") instanceof List<?> rawArgs)) {
+            return false;
+        }
+        List<String> args = new ArrayList<>();
+        for (Object o : rawArgs) {
+            if (o != null) {
+                args.add(String.valueOf(o));
+            }
+        }
+        String command = m.get("command") instanceof String cs ? cs : "";
+        boolean hasMcp = args.contains("mcp");
+        boolean hasDbFlag = args.contains("--db");
+        boolean codegraphJar = false;
+        for (int i = 0; i + 1 < args.size(); i++) {
+            if ("-jar".equals(args.get(i))) {
+                String jarArg = args.get(i + 1).toLowerCase(java.util.Locale.ROOT).replace('\\', '/');
+                String fileName = jarArg.substring(jarArg.lastIndexOf('/') + 1);
+                if (fileName.startsWith("codegraph-mcp") && fileName.endsWith(".jar")) {
+                    codegraphJar = true;
+                }
+            }
+        }
+        String cmdLower = command.toLowerCase(java.util.Locale.ROOT).replace('\\', '/');
+        String cmdBase = cmdLower.substring(cmdLower.lastIndexOf('/') + 1);
+        boolean launcherCmd = ("start.cmd".equals(cmdBase) || "start.sh".equals(cmdBase)) && hasMcp;
+        return launcherCmd || (hasMcp && codegraphJar) || (args.contains("-jar") && hasMcp && hasDbFlag);
     }
 
     // ------------------------------------------------------------------ 规则围栏

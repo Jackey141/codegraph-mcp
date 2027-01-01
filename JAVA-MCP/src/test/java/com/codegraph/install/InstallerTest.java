@@ -348,6 +348,87 @@ class InstallerTest {
         assertEquals("java", map(map(root.get("mcpServers")).get("codegraph")).get("command"));
     }
 
+    /** v0.8.47：卸载归属保护——第三方同名 codegraph 或非标准 codegraph 条目默认不删除，显式 --force 才强制移除。 */
+    @Test
+    void uninstallProtectsForeignCodegraphEntryUnlessForced() throws Exception {
+        String foreignCfg = new String[]{
+                "{\"mcpServers\":{\"codegraph\":{\"command\":\"node\",\"args\":[\"srv.js\"]},\"other\":{\"command\":\"py\"}}}"
+        }[0];
+        java.nio.file.Files.writeString(configFile, foreignCfg, StandardCharsets.UTF_8);
+
+        Installer.Options o = options();
+        o.uninstall = true;
+        Map<String, Object> skipped = new Installer().install(o);
+        assertEquals(Boolean.FALSE, skipped.get("ok"), skipped.toString());
+        assertEquals("skipped-foreign", skipped.get("action"), skipped.toString());
+        assertEquals(Boolean.TRUE, skipped.get("skippedForeign"), skipped.toString());
+        assertEquals(Boolean.FALSE, skipped.get("written"), skipped.toString());
+        assertEquals(foreignCfg, java.nio.file.Files.readString(configFile, StandardCharsets.UTF_8),
+                "未确认时第三方同名服务器配置必须原封不动");
+
+        // dry-run 同样不删并给出相同提示
+        o.dryRun = true;
+        Map<String, Object> dry = new Installer().install(o);
+        assertEquals("skipped-foreign", dry.get("action"), dry.toString());
+        assertEquals(foreignCfg, java.nio.file.Files.readString(configFile, StandardCharsets.UTF_8));
+        o.dryRun = false;
+
+        // --force 显式确认后才删除该条目，其它 server 保留
+        o.force = true;
+        Map<String, Object> forced = new Installer().install(o);
+        assertEquals(Boolean.TRUE, forced.get("ok"), forced.toString());
+        assertEquals("removed-forced-foreign", forced.get("action"), forced.toString());
+        String afterForce = java.nio.file.Files.readString(configFile, StandardCharsets.UTF_8);
+        assertFalse(afterForce.contains("srv.js"), afterForce);
+        assertTrue(afterForce.contains("other"), afterForce);
+
+        // 非对象畸形值默认也不盲删，--force 才清掉
+        java.nio.file.Files.writeString(configFile, "{\"mcpServers\":{\"codegraph\":\"bad-value\"}}", StandardCharsets.UTF_8);
+        Installer.Options o2 = options();
+        o2.uninstall = true;
+        Map<String, Object> skippedBad = new Installer().install(o2);
+        assertEquals(Boolean.FALSE, skippedBad.get("ok"), skippedBad.toString());
+        assertTrue(java.nio.file.Files.readString(configFile, StandardCharsets.UTF_8).contains("bad-value"));
+    }
+
+    /** v0.8.47：归属判定覆盖项目/cursor/vscode 配置与 launcher/custom-jar 模式，正常安装后 --uninstall 都能干净卸载。 */
+    @Test
+    void uninstallRecognizesAllOwnEntryFormsAndRemovesThem() throws Exception {
+        for (Installer.Client c : new Installer.Client[]{Installer.Client.PROJECT, Installer.Client.CURSOR, Installer.Client.VSCODE}) {
+            Path cfg = repo.resolve(c.relPath);
+            if (java.nio.file.Files.exists(cfg)) java.nio.file.Files.delete(cfg);
+            Installer.Options o = options();
+            o.client = c;
+            Map<String, Object> inst = new Installer().install(o);
+            assertEquals(Boolean.TRUE, inst.get("ok"), inst.toString());
+            assertTrue(java.nio.file.Files.exists(cfg), "配置应已写入: " + cfg);
+
+            Installer.Options u = options();
+            u.client = c;
+            u.uninstall = true;
+            Map<String, Object> un = new Installer().install(u);
+            assertEquals("removed", un.get("action"), c.id + " 正常自装条目必须能卸载: " + un);
+            assertEquals(Boolean.TRUE, un.get("written"));
+        }
+
+        // launcher 模式归属识别（Start/start.cmd 在 jar 上级 1..3 级内）
+        Path jarDir = java.nio.file.Files.createDirectories(tmp.resolve("pkg").resolve("JAVA-MCP").resolve("target"));
+        Path jarInPkg = jarDir.resolve("codegraph-mcp.jar");
+        java.nio.file.Files.writeString(jarInPkg, "jar", StandardCharsets.UTF_8);
+        Path startCmd = tmp.resolve("pkg").resolve("Start").resolve("start.cmd");
+        java.nio.file.Files.createDirectories(startCmd.getParent());
+        java.nio.file.Files.writeString(startCmd, "@echo off", StandardCharsets.UTF_8);
+        Path rootCfg = repo.resolve(".mcp.json");
+        if (java.nio.file.Files.exists(rootCfg)) java.nio.file.Files.delete(rootCfg);
+        Installer.Options lo = options();
+        lo.jar = jarInPkg.toString();
+        lo.launcher = true;
+        assertEquals(Boolean.TRUE, new Installer().install(lo).get("ok"));
+        Installer.Options lu = options();
+        lu.uninstall = true;
+        assertEquals("removed", new Installer().install(lu).get("action"), "launcher 模式条目应被识别为自有并卸载");
+    }
+
     /** v0.8.39：客户端配置/规则文件路径已存在但是目录时 fail fast。 */
     @Test
     void installRejectsDirectoryConfigOrRulesTarget() throws Exception {
