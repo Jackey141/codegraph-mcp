@@ -95,7 +95,7 @@ r = recv()
 server_info = r.get("result", {}).get("serverInfo", {})
 instructions = r.get("result", {}).get("instructions", "")
 print("initialize ->", server_info, "| protocol:", r.get("result", {}).get("protocolVersion"))
-check(server_info.get("version") == "0.8.43", f"server version 应为 0.8.43，实际 {server_info.get('version')}")
+check(server_info.get("version") == "0.8.44", f"server version 应为 0.8.44，实际 {server_info.get('version')}")
 check("explore" in instructions and "change-context" in instructions, "instructions 应说明 explore 与 change-context")
 
 send({"jsonrpc": "2.0", "method": "notifications/initialized"})

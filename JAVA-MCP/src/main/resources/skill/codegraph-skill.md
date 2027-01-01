@@ -87,7 +87,7 @@
 
 ## 传输、报告与生态（v0.7.0）
 
-- MCP 传输：默认 stdio；`codegraph mcp --http [--host 127.0.0.1] [--port 8765] [--path /mcp] [--token T]` 提供 **Streamable HTTP**（POST /mcp，单条/批量 JSON-RPC；initialize 返回 `Mcp-Session-Id`，后续请求须携带；通知 202；DELETE 结束会话；GET 405 无 SSE 推送；Bearer 鉴权；工具与资源语义同 stdio）。
+- MCP 传输：默认 stdio；`codegraph mcp --http [--host 127.0.0.1] [--port 8765] [--path /mcp] [--token T]` 提供 **Streamable HTTP**（POST /mcp，单条/批量 JSON-RPC；initialize 返回 `Mcp-Session-Id`，后续请求须携带；通知 202；DELETE 结束会话；GET /mcp 支持 SSE（`Accept` 含 `text/event-stream` 时返回 200 事件流：初始注释 + 默认 15s 心跳 + 会话推送帧，DELETE 会话自动关流；显式只接受 JSON 的 Accept 返回 405；POST 响应保持 JSON）；Bearer 鉴权；工具与资源语义同 stdio）。
 - 交互依赖图：`codegraph report --html [--out file.html] [--max-nodes N] [--check]` 生成单文件 HTML（类型级依赖图、缩放/平移/搜索/边过滤/节点详情/门禁徽标）；HTTP `GET /api/report?format=html`。
 - CI 门禁：`codegraph install --ci` 写入 `.github/workflows/codegraph.yml`（index → report → `report --check --max-cycles --min-exact-ratio --max-unresolved --max-complexity` → 上传产物）；已有工作流默认不覆盖（`--force`）。
 - jlink 运行时：`scripts/runtime.sh|.cmd` 生成 `dist/codegraph-mcp-<ver>-jre.zip`（包内 `runtime/`；Start 脚本优先用它，无需外部 JDK）。
@@ -124,6 +124,7 @@
 - **v0.8.27 change 空文件列表修复**：`change --files ","`/`" , , "`（仅逗号分隔符）与 HTTP `/api/change-context?files=`/`?files=,` 报「不能为空或仅包含分隔符」（HTTP 400），不再静默退回 git 工作区模式。
 - **v0.8.28 serve 空 CORS 来源修复**：`serve --cors=`/`--cors ""` 显式空值报「参数 --cors 不能为空」（退出码 2），不再被 `HttpServerRunner` 当成 `*`（允许任意来源）；省略 `--cors` 仍默认 `*`。
 - **v0.8.29 解析失败/恢复自动全量重建**：增量索引检测到「之前正常解析的文件变为语法错误」或「之前 `parse_ok=0` 的文件恢复解析」时自动触发一次全量重建，确保未变文件重新解析：坏文件旧符号/旧边被清理并记录未解析引用，修复后调用方指向恢复符号的边能重建（此前只做单文件清理/恢复，未变调用方的边永久丢失）。
+- **v0.8.44 MCP HTTP `GET /mcp` SSE 支持**：`codegraph mcp --http` 的 `GET /mcp` 支持 Streamable HTTP SSE 流（`Accept` 含 `text/event-stream` 返回 200 `text/event-stream`；携带 `Mcp-Session-Id` 需会话有效；不带会话头可开独立流；`DELETE /mcp` 或会话失效自动关流；并发上限 64）。
 - **v0.8.43 增量同步跨文件新符号漏建边修复**：增量 `index`/`sync` 在变更文件新增方法/重载/类型符号时，自动把「`unresolved_refs` 中对这些新名字有未解析引用」的未变文件一并重解析，增量 `callers` 与全量一致（纯方法体改动不触发）。
 - **v0.8.42 CLI 多余位置参数与子命令选项误用拦截**：CLI 多余位置参数（如 `explore q1 q2`、`install /path/repo` 漏 `--repo`）报「多余的位置参数」退出码 2；`memory list/show/search` 不接受 `--content`/`--file`/`--symbols`，`workspace remove/list` 等不接受 `--force`/`--deep`/`--depth`，`coverage show/clear` 不接受 `--test`/`--reset`，`test-impact publish` 仅接受 `--test`/`--reset`（通用 `--repo`/`--db` 与 `--help` 除外）。
 - **v0.8.41 workspace 路径大小写不敏感匹配**：Windows 上 `workspace add` 对仅大小写不同的路径判重为 exists、嵌套重叠校验与 `remove` 的 name/path 匹配忽略大小写（此前 `Shop`/`shop` 被当成两个仓库重复索引）；Linux/WSL 保持字符串精确比较原语义。
@@ -138,7 +139,7 @@
 - **v0.8.31 change 空 ref 与 HTTP 空布尔参数修复**：CLI `change --base=`/`--head=` 与 HTTP `/api/change-context?base=`/`?head=` 显式空值报「不能为空」；HTTP 显式空布尔查询参数（`source/compact/shadow/check/markdown`）400；`watch --max-polls 0` 允许不限轮询次数（范围 0..100000）。
 - **v0.8.30 mcp 空 token 修复**：`mcp --http --token=` / `--token ""` 显式空值报「参数 --token 不能为空」（退出码 2），不再静默回退 `CODEGRAPH_MCP_TOKEN`（环境有 token 时仍强制鉴权）；省略 `--token` 仍读取环境变量。
 
-## 边界与限制（v0.8.43：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.44：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。
@@ -168,6 +169,7 @@
 - change 文件列表边界（v0.8.27）：`--files` 仅支持逗号分隔；显式传空项/仅分隔符（`","`/`" , , "`）与 HTTP `files=`/`files=,` 报错（CLI 退出码 2 / HTTP 400）；完全省略 `--files` 仍按 git 工作区/提交区间模式；
 - serve CORS 来源边界（v0.8.28）：`--cors` 显式空/纯空白报「参数 --cors 不能为空」（退出码 2），不再落入 `*`；省略 `--cors` 或环境变量为空时仍默认 `*`；
 - 解析失败/恢复重建边界（v0.8.29）：正常→语法错误、`parse_ok=0`→恢复解析都会触发一次全量重建（文件数较多时耗时接近 `--full`）；仍按哈希跳过未变化坏文件；新增文件/删除文件仍为增量路径（未变文件的未解析引用不会因新增文件自动重解析）；
+- MCP SSE 边界（v0.8.44）：`POST /mcp` 保持 JSON 响应（工具输出不在 POST 内做 SSE 分块）；`GET` SSE 空闲期输出心跳注释，推送消费会话通知队列；并发 SSE 上限 64；
 - 增量重解析边界（v0.8.43）：依赖重解析依据 `unresolved_refs`；新增方法只改变「已近似绑定其它重载」调用的最优重载选择时需全量重建；
 - CLI 位置参数边界（v0.8.42）：多余位置参数报错，含空格的值必须加引号；子动词专属参数不可跨子动词混用；
 - workspace 大小写边界（v0.8.41）：大小写不敏感匹配只在 Windows（os.name 探测）生效，Linux 上仅大小写不同的目录仍视为两个仓库；

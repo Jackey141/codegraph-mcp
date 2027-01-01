@@ -1,11 +1,15 @@
 package com.codegraph.mcp;
 
 import com.codegraph.indexer.ProjectIndexer;
+import com.codegraph.util.Json;
 import com.codegraph.util.MiniJson;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,6 +19,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -104,14 +111,151 @@ class McpHttpEndpointTest {
         // 未知会话 -> 404
         assertEquals(404, post("{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/list\"}", "no-such-session", TOKEN).statusCode());
 
-        // GET -> 405（不提供 SSE 推送），OPTIONS -> 204 + CORS
-        HttpRequest get = HttpRequest.newBuilder(URI.create(base)).header("Authorization", "Bearer " + TOKEN).GET().build();
-        assertEquals(405, CLIENT.send(get, HttpResponse.BodyHandlers.ofString()).statusCode());
+        // GET 显式只接受 JSON（不接受 text/event-stream）-> 405（规范允许）；OPTIONS -> 204 + CORS
+        HttpRequest get = HttpRequest.newBuilder(URI.create(base)).header("Accept", "application/json")
+                .header("Authorization", "Bearer " + TOKEN).GET().build();
+        HttpResponse<String> getRes = CLIENT.send(get, HttpResponse.BodyHandlers.ofString());
+        assertEquals(405, getRes.statusCode());
+        assertTrue(getRes.headers().firstValue("Allow").orElse("").contains("GET"), "Allow 应包含 GET");
         HttpRequest opt = HttpRequest.newBuilder(URI.create(base)).method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build();
         HttpResponse<String> optRes = CLIENT.send(opt, HttpResponse.BodyHandlers.ofString());
         assertEquals(204, optRes.statusCode());
         assertEquals("*", optRes.headers().firstValue("Access-Control-Allow-Origin").orElse(null));
         assertTrue(optRes.headers().firstValue("Access-Control-Expose-Headers").orElse("").contains("Mcp-Session-Id"));
+    }
+
+    private static BlockingQueue<String> startLineReader(InputStream in) {
+        BlockingQueue<String> lines = new LinkedBlockingQueue<>();
+        Thread t = new Thread(() -> {
+            try (BufferedReader br = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    lines.offer(line);
+                }
+            } catch (Exception ignored) {
+                // 客户端主动关闭流时 readLine 抛 IOException，正常结束并投递 EOF 哨兵
+            } finally {
+                lines.offer("__EOF__");
+            }
+        }, "sse-test-reader");
+        t.setDaemon(true);
+        t.start();
+        return lines;
+    }
+
+    private static String readUntil(BlockingQueue<String> lines, long timeoutMs, String prefix) throws Exception {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            String line = lines.poll(Math.max(20L, deadline - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
+            if (line == null) {
+                break;
+            }
+            if (line.startsWith(prefix)) {
+                return line;
+            }
+        }
+        throw new AssertionError("超时未收到 SSE 行前缀 " + prefix);
+    }
+
+    private static void awaitCondition(long timeoutMs, java.util.function.BooleanSupplier cond, String msg) throws Exception {
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        while (System.currentTimeMillis() < deadline) {
+            if (cond.getAsBoolean()) {
+                return;
+            }
+            Thread.sleep(40L);
+        }
+        assertTrue(cond.getAsBoolean(), msg);
+    }
+
+    /** v0.8.44：GET /mcp SSE 流返回 200 text/event-stream，含初始注释、心跳、会话推送帧，DELETE 会话自动关流。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void getMcpSseStreamHeartbeatMessageAndSessionDelete() throws Exception {
+        HttpResponse<String> init = post("{\"jsonrpc\":\"2.0\",\"id\":9201,\"method\":\"initialize\",\"params\":{}}", null, TOKEN);
+        assertEquals(200, init.statusCode());
+        String sid = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+        endpoint.setSseKeepAliveMillis(200L);
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(base))
+                    .header("Accept", "text/event-stream")
+                    .header("Authorization", "Bearer " + TOKEN)
+                    .header("Mcp-Session-Id", sid)
+                    .GET().build();
+            HttpResponse<InputStream> resp = CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            assertEquals(200, resp.statusCode());
+            assertTrue(resp.headers().firstValue("Content-Type").orElse("").contains("text/event-stream"), String.valueOf(resp.headers().map()));
+            assertTrue(resp.headers().firstValue("Cache-Control").orElse("").contains("no-cache"));
+            assertEquals(sid, resp.headers().firstValue("Mcp-Session-Id").orElse(null));
+            InputStream in = resp.body();
+            BlockingQueue<String> lines = startLineReader(in);
+
+            readUntil(lines, 3000, ": connected");
+            assertTrue(endpoint.activeSseCount() >= 1);
+
+            // 向会话队列投递 JSON-RPC 通知 → SSE 收到 event: message + data: {...}
+            assertTrue(endpoint.enqueueSessionMessage(sid, Json.obj(
+                    "jsonrpc", "2.0", "method", "notifications/message",
+                    "params", Json.obj("level", "info", "data", "sse-probe-消息"))));
+            readUntil(lines, 3000, "event: message");
+            String dataLine = readUntil(lines, 2000, "data: ");
+            Map<String, Object> pushed = map(MiniJson.parse(dataLine.substring(6).trim()));
+            assertEquals("notifications/message", pushed.get("method"), pushed.toString());
+            assertEquals("sse-probe-消息", map(pushed.get("params")).get("data"));
+
+            // 心跳注释
+            readUntil(lines, 3000, ": keepalive");
+
+            // SSE 长连接保持期间 POST 请求仍能正常处理（缓存线程池不饥饿）
+            HttpResponse<String> ping = post("{\"jsonrpc\":\"2.0\",\"id\":9202,\"method\":\"ping\"}", sid, TOKEN);
+            assertEquals(200, ping.statusCode(), ping.body());
+
+            // DELETE 会话 → 服务端自动结束该会话上的 SSE 流
+            HttpRequest del = HttpRequest.newBuilder(URI.create(base)).header("Authorization", "Bearer " + TOKEN)
+                    .header("Mcp-Session-Id", sid).DELETE().build();
+            assertEquals(204, CLIENT.send(del, HttpResponse.BodyHandlers.ofString()).statusCode());
+            readUntil(lines, 3000, "__EOF__");
+            try {
+                in.close();
+            } catch (Exception ignored) {
+            }
+        } finally {
+            endpoint.setSseKeepAliveMillis(15_000L);
+        }
+    }
+
+    /** v0.8.44：SSE 鉴权/未知会话/Accept 校验；无会话头的独立 SSE 流在客户端断开时回收连接。 */
+    @Test
+    void getMcpSseAuthValidationAndStandaloneCleanup() throws Exception {
+        // 无 token → 401
+        HttpRequest noAuth = HttpRequest.newBuilder(URI.create(base)).header("Accept", "text/event-stream").GET().build();
+        assertEquals(401, CLIENT.send(noAuth, HttpResponse.BodyHandlers.ofString()).statusCode());
+        // 未知会话头 → 404
+        HttpRequest badSid = HttpRequest.newBuilder(URI.create(base)).header("Accept", "text/event-stream")
+                .header("Authorization", "Bearer " + TOKEN).header("Mcp-Session-Id", "no-such-sse-session").GET().build();
+        assertEquals(404, CLIENT.send(badSid, HttpResponse.BodyHandlers.ofString()).statusCode());
+        // Accept 不含 event-stream → 405
+        HttpRequest jsonOnly = HttpRequest.newBuilder(URI.create(base)).header("Accept", "application/json")
+                .header("Authorization", "Bearer " + TOKEN).GET().build();
+        assertEquals(405, CLIENT.send(jsonOnly, HttpResponse.BodyHandlers.ofString()).statusCode());
+
+        // 无会话头独立流：200 + 收到初始注释，客户端关闭后服务端回收 activeSseCount
+        endpoint.setSseKeepAliveMillis(150L);
+        try {
+            HttpRequest standalone = HttpRequest.newBuilder(URI.create(base)).header("Accept", "text/event-stream, */*;q=0.8")
+                    .header("Authorization", "Bearer " + TOKEN).GET().build();
+            HttpResponse<InputStream> resp = CLIENT.send(standalone, HttpResponse.BodyHandlers.ofInputStream());
+            assertEquals(200, resp.statusCode());
+            InputStream in = resp.body();
+            BlockingQueue<String> lines = startLineReader(in);
+            readUntil(lines, 3000, ": connected");
+            assertTrue(endpoint.activeSseCount() >= 1);
+            in.close();
+            awaitCondition(3000, () -> endpoint.activeSseCount() == 0, "客户端断开后 SSE 连接应被回收");
+        } finally {
+            endpoint.setSseKeepAliveMillis(15_000L);
+        }
     }
 
     @Test

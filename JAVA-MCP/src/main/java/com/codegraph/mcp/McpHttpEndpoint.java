@@ -27,9 +27,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 /**
  * v0.7.0（M-4）：MCP Streamable HTTP 传输端点（POST /mcp，单条 JSON-RPC 或批量数组；JSON 响应模式）。
@@ -38,12 +41,13 @@ import java.util.concurrent.Executors;
  * <ul>
  *   <li>{@code POST /mcp}：JSON-RPC 请求/通知；{@code initialize} 返回 {@code Mcp-Session-Id} 响应头，
  *       后续请求必须携带该头（缺失 400、未知 404）；纯通知返回 202；请求返回 200 + {@code application/json}。</li>
- *   <li>{@code GET /mcp}：本服务不提供服务端主动推送的 SSE 流，返回 405（规范允许）。</li>
+ *   <li>{@code GET /mcp}：SSE 推送流（Accept 含 text/event-stream 时返回 200 {@code text/event-stream}，
+ *       含初始注释与周期心跳、会话通知队列消息；会话删除/失效时自动结束；显式只接受 JSON 的 Accept 返回 405）。</li>
  *   <li>{@code DELETE /mcp}：结束会话（204；未知会话 404）。</li>
  *   <li>可选鉴权：配置 token 后要求 {@code Authorization: Bearer <token>}，否则 401。</li>
  * </ul>
  *
- * <p>工具语义与 stdio 版一致（同一批 service 调用与参数默认值）；streamable HTTP 端不做 SSE 分块，直接返回 JSON。
+ * <p>工具语义与 stdio 版一致（同一批 service 调用与参数默认值）；POST 响应保持 application/json，GET 提供 SSE 推送通道。
  */
 public final class McpHttpEndpoint {
 
@@ -54,6 +58,8 @@ public final class McpHttpEndpoint {
     private static final Set<String> SUPPORTED_PROTOCOLS = Set.of("2025-06-18", "2025-03-26", "2024-11-05");
     private static final String LATEST_PROTOCOL = "2025-06-18";
     private static final String SKILL_URI = "codegraph://skill";
+    private static final int MAX_SSE_STREAMS = 64;
+    private static final long DEFAULT_SSE_KEEPALIVE_MS = 15_000L;
 
     private final Path dbPath;
     private final String path;
@@ -69,8 +75,23 @@ public final class McpHttpEndpoint {
     private AnalysisService analysis;
     private final Object queryLock = new Object();
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
+    /** 各会话的服务端推送消息队列（JSON-RPC 字符串），由 GET SSE 流消费。 */
+    private final Map<String, BlockingQueue<String>> sessionQueues = new ConcurrentHashMap<>();
+    private final Map<String, SseConnection> sseConnections = new ConcurrentHashMap<>();
+    private volatile boolean running = true;
+    private volatile long sseKeepAliveMs = DEFAULT_SSE_KEEPALIVE_MS;
     private HttpServer server;
     private ExecutorService executor;
+
+    private static final class SseConnection {
+        final String sessionId;
+        volatile OutputStream out;
+        volatile boolean closed = false;
+
+        SseConnection(String sessionId) {
+            this.sessionId = sessionId;
+        }
+    }
 
     private record Session(String id, String protocolVersion, long createdAt, long lastSeen) {
     }
@@ -110,7 +131,9 @@ public final class McpHttpEndpoint {
     public void start() throws IOException {
         init();
         server = HttpServer.create(new InetSocketAddress(host, port), 0);
-        executor = Executors.newFixedThreadPool(8, r -> {
+        running = true;
+        // 缓存守护线程池：长驻的 GET SSE 连接每条占用一个线程，不能让它们耗尽固定池导致 POST 请求饥饿
+        executor = Executors.newCachedThreadPool(r -> {
             Thread t = new Thread(r, "codegraph-mcp-http");
             t.setDaemon(true);
             return t;
@@ -129,6 +152,18 @@ public final class McpHttpEndpoint {
     }
 
     public void stop() {
+        running = false;
+        for (SseConnection c : sseConnections.values()) {
+            c.closed = true;
+            if (c.out != null) {
+                try {
+                    c.out.close();
+                } catch (IOException ignored) {
+                    // ignore
+                }
+            }
+        }
+        sseConnections.clear();
         if (server != null) {
             server.stop(0);
             server = null;
@@ -155,7 +190,7 @@ public final class McpHttpEndpoint {
             String method = ex.getRequestMethod().toUpperCase();
             String reqPath = ex.getRequestURI().getPath();
             if ("OPTIONS".equals(method)) {
-                ex.getResponseHeaders().set("Allow", "POST, DELETE, OPTIONS");
+                ex.getResponseHeaders().set("Allow", "POST, GET, DELETE, OPTIONS");
                 send(ex, 204, "text/plain; charset=utf-8", new byte[0]);
                 return;
             }
@@ -171,12 +206,9 @@ public final class McpHttpEndpoint {
             switch (method) {
                 case "POST" -> handlePost(ex);
                 case "DELETE" -> handleDelete(ex);
-                case "GET" -> {
-                    ex.getResponseHeaders().set("Allow", "POST, DELETE, OPTIONS");
-                    sendJson(ex, 405, Json.obj("error", "本端点不提供 GET SSE 推送流；请使用 POST " + path));
-                }
+                case "GET" -> handleGetSse(ex);
                 default -> {
-                    ex.getResponseHeaders().set("Allow", "POST, DELETE, OPTIONS");
+                    ex.getResponseHeaders().set("Allow", "POST, GET, DELETE, OPTIONS");
                     sendJson(ex, 405, Json.obj("error", "仅支持 POST / GET / DELETE / OPTIONS"));
                 }
             }
@@ -257,6 +289,7 @@ public final class McpHttpEndpoint {
                 long now = System.currentTimeMillis();
                 pruneSessions(now);
                 sessions.put(newId, new Session(newId, chosen, now, now));
+                sessionQueues.put(newId, new ArrayBlockingQueue<>(256));
                 ex.getResponseHeaders().set("Mcp-Session-Id", newId);
                 ex.getResponseHeaders().set("MCP-Protocol-Version", chosen);
                 initialized = true;
@@ -474,12 +507,130 @@ public final class McpHttpEndpoint {
         return null;
     }
 
+    // ------------------------------------------------------------------ GET SSE（Streamable HTTP）
+
+    private void handleGetSse(HttpExchange ex) throws IOException {
+        String accept = ex.getRequestHeaders().getFirst("Accept");
+        if (accept != null && !accept.isBlank()) {
+            String la = accept.toLowerCase(java.util.Locale.ROOT);
+            if (!la.contains("text/event-stream") && !la.contains("*/*")) {
+                // 规范允许：客户端不接受 text/event-stream 时返回 405，由 POST JSON 模式完成交互
+                ex.getResponseHeaders().set("Allow", "POST, GET, DELETE, OPTIONS");
+                sendJson(ex, 405, Json.obj("error", "GET SSE 流需要 Accept: text/event-stream（当前仅接受 " + accept
+                        + "）；查询/工具调用请用 POST " + path));
+                return;
+            }
+        }
+        String sid = ex.getRequestHeaders().getFirst("Mcp-Session-Id");
+        if (sid != null && !sid.isBlank()) {
+            sid = sid.trim();
+            if (!sessions.containsKey(sid)) {
+                sendJson(ex, 404, Json.obj("error", "会话不存在或已过期，请重新 initialize"));
+                return;
+            }
+            ex.getResponseHeaders().set("Mcp-Session-Id", sid);
+        } else {
+            sid = null; // 无会话头的独立 SSE 监听流（接收 keepalive 与后续扩展的全局推送）
+        }
+        if (sseConnections.size() >= MAX_SSE_STREAMS) {
+            sendJson(ex, 503, Json.obj("error", "SSE 并发连接数已达上限（" + MAX_SSE_STREAMS + "），请稍后重试"));
+            return;
+        }
+
+        ex.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
+        ex.getResponseHeaders().set("Cache-Control", "no-cache, no-transform");
+        ex.getResponseHeaders().set("Connection", "keep-alive");
+        ex.getResponseHeaders().set("X-Accel-Buffering", "no");
+        // responseLength=0 在 JDK HttpServer 中表示 chunked 传输，长流可持续写出
+        ex.sendResponseHeaders(200, 0);
+        OutputStream out = ex.getResponseBody();
+        SseConnection conn = new SseConnection(sid);
+        conn.out = out;
+        String connId = UUID.randomUUID().toString();
+        sseConnections.put(connId, conn);
+        try {
+            writeSse(out, ": connected\n\n");
+            long lastWriteAt = System.currentTimeMillis();
+            while (running && !conn.closed) {
+                // 会话被 DELETE 或过期淘汰时自动关闭对应 SSE 流
+                if (sid != null && !sessions.containsKey(sid)) {
+                    break;
+                }
+                long now = System.currentTimeMillis();
+                long remainHeartbeat = Math.max(0L, sseKeepAliveMs - (now - lastWriteAt));
+                long waitMs = Math.min(Math.max(remainHeartbeat, 10L), 500L);
+                String msg = null;
+                BlockingQueue<String> q = sid == null ? null : sessionQueues.get(sid);
+                if (q != null) {
+                    try {
+                        msg = q.poll(waitMs, TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                } else {
+                    try {
+                        Thread.sleep(waitMs);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+                if (msg != null) {
+                    // JSON 由 Json.compact 生成，内部换行已转义；仍防御性去掉裸 CR/LF 保证 SSE 单行 data 帧
+                    String clean = msg.replace("\r", "").replace("\n", "");
+                    writeSse(out, "event: message\ndata: " + clean + "\n\n");
+                    lastWriteAt = System.currentTimeMillis();
+                } else if (System.currentTimeMillis() - lastWriteAt >= sseKeepAliveMs) {
+                    writeSse(out, ": keepalive\n\n");
+                    lastWriteAt = System.currentTimeMillis();
+                }
+            }
+        } catch (IOException e) {
+            log.debug("MCP SSE 连接断开（客户端关闭或网络中断）: {}", e.toString());
+        } finally {
+            sseConnections.remove(connId);
+            conn.closed = true;
+            try {
+                out.close();
+            } catch (IOException ignored) {
+                // ignore
+            }
+        }
+    }
+
+    private static void writeSse(OutputStream out, String text) throws IOException {
+        out.write(text.getBytes(StandardCharsets.UTF_8));
+        out.flush();
+    }
+
+    /** 向指定会话的 SSE 推送队列投递 JSON-RPC 消息（测试或后续服务端通知使用）；返回 false 表示会话不存在或队列满。 */
+    boolean enqueueSessionMessage(String sessionId, Map<String, Object> message) {
+        if (sessionId == null || message == null || !sessions.containsKey(sessionId)) {
+            return false;
+        }
+        BlockingQueue<String> q = sessionQueues.get(sessionId);
+        return q != null && q.offer(Json.compact(message));
+    }
+
+    /** 测试辅助：调整 SSE 心跳间隔（最小 50ms）。 */
+    void setSseKeepAliveMillis(long ms) {
+        this.sseKeepAliveMs = Math.max(50L, ms);
+    }
+
+    /** 当前活跃 SSE 连接数。 */
+    int activeSseCount() {
+        return sseConnections.size();
+    }
+
     private void handleDelete(HttpExchange ex) throws IOException {
         String sid = ex.getRequestHeaders().getFirst("Mcp-Session-Id");
         if (sid == null || sid.isBlank() || sessions.remove(sid) == null) {
             sendJson(ex, 404, Json.obj("error", "会话不存在或已过期"));
             return;
         }
+        sessionQueues.remove(sid);
+        // 该会话上的 SSE 循环会在下一轮（≤500ms）检测到会话已移除并结束流
         send(ex, 204, "text/plain; charset=utf-8", new byte[0]);
     }
 
@@ -667,6 +818,7 @@ public final class McpHttpEndpoint {
         }
         long ttl = 24L * 3600 * 1000;
         sessions.entrySet().removeIf(e -> now - e.getValue().lastSeen() > ttl);
+        sessionQueues.keySet().removeIf(id -> !sessions.containsKey(id));
     }
 
     private byte[] readBody(HttpExchange ex) throws IOException {
