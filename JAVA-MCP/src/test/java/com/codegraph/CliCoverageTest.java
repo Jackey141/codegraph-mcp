@@ -174,6 +174,32 @@ class CliCoverageTest {
                 () -> Main.servePortFromEnv("0"));
     }
 
+    @Test
+    void mainRunRejectsExtraPositionalsAndMisplacedSubcommandOptions() {
+        // v0.8.42：经 Main.run 入口验证多余位置参数与跨子命令选项在执行前即抛参数异常
+        for (String[] argv : new String[][]{
+                {"stats", "unexpected-arg"},
+                {"install", tmpDir().resolve("repo").toString()},
+                {"explore", "q1", "q2"},
+                {"workspace", "remove", "liba", "--force"},
+                {"memory", "list", "--content", "x"},
+                {"coverage", "show", "--test", "T"},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> Main.run(argv), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("多余的位置参数") || e.getMessage().contains("不支持参数 --"),
+                    e.getMessage());
+        }
+    }
+
+    private static Path tmpDir() {
+        try {
+            return java.nio.file.Files.createTempDirectory("cg-cli-misuse");
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
     private static Map<String, Object> runJson(String... args) throws Exception {
         PrintStream oldOut = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

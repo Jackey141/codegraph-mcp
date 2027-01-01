@@ -160,6 +160,138 @@ public final class CommandSpec {
                 throw new IllegalArgumentException("--include-implementations 需要 true 或 false（或 1/0、yes/no、on/off），实际为: " + v);
             }
         });
+        validateSubcommandArguments(cmd, s, a);
+    }
+
+    /**
+     * v0.8.42：位置参数数量上限与子命令级参数作用域校验。
+     *
+     * <p>此前 CommandSpec 只校验「选项白名单」，多余的位置参数一律静默忽略（explore q1 q2 只查 q1、
+     * coverage import a.xml b.xml 只导入 a.xml、install /path/repo 忘了 --repo 会静默装进当前目录）；
+     * 带子命令的 memory/workspace/coverage/test-impact 也只按命令级白名单放行选项，
+     * 导致 memory list --content x、workspace remove a --force、test-impact publish x.xml --depth 3 等
+     * 参数被接受后静默丢弃。
+     */
+    private static void validateSubcommandArguments(String cmd, Spec s, Args a) {
+        List<String> pos = a.positional();
+        int maxPos = maxPositionals(cmd, pos);
+        if (maxPos >= 0 && pos.size() > maxPos) {
+            List<String> extra = new ArrayList<>(pos.subList(maxPos, pos.size()));
+            String hint = "install".equals(cmd)
+                    ? "install 不接受位置参数，指定仓库目录请用 --repo <目录>"
+                    : "含空格的值请用引号括起";
+            throw new IllegalArgumentException("多余的位置参数: " + extra + "（" + hint + "；用法: codegraph " + s.usage + "）");
+        }
+
+        // 子命令级参数作用域（仅对已知子动词收紧；未知子动词仍由 Main 报「用法」错误）
+        String sub = pos.isEmpty() ? defaultSub(cmd) : pos.get(0);
+        Set<String> subOpts = null;
+        Set<String> subFlags = null;
+        switch (cmd) {
+            case "memory" -> {
+                if (sub.equals("add")) {
+                    subOpts = Set.of("content", "file", "symbols", "repo");
+                    subFlags = Set.of();
+                } else if (Set.of("list", "show", "search").contains(sub)) {
+                    subOpts = Set.of("repo");
+                    subFlags = Set.of();
+                }
+            }
+            case "workspace" -> {
+                if (sub.equals("init")) {
+                    subOpts = Set.of("depth");
+                    subFlags = Set.of("force", "deep");
+                } else if (sub.equals("list")) {
+                    subOpts = Set.of();
+                    subFlags = Set.of();
+                } else if (sub.equals("status")) {
+                    subOpts = Set.of("depth");
+                    subFlags = Set.of("deep");
+                } else if (sub.equals("add")) {
+                    subOpts = Set.of();
+                    subFlags = Set.of("force");
+                } else if (Set.of("remove", "exclude", "unexclude").contains(sub)) {
+                    subOpts = Set.of();
+                    subFlags = Set.of();
+                }
+            }
+            case "coverage" -> {
+                if (sub.equals("import")) {
+                    subOpts = Set.of("test");
+                    subFlags = Set.of("reset");
+                } else if (Set.of("show", "status", "clear").contains(sub)) {
+                    subOpts = Set.of();
+                    subFlags = Set.of();
+                }
+            }
+            case "test-impact" -> {
+                if (sub.equals("select")) {
+                    subOpts = Set.of("coverage", "depth", "limit", "max-tokens", "include-implementations");
+                    subFlags = Set.of("coverage", "shadow", "compact", "no-implementations", "include-implementations");
+                } else if (sub.equals("publish")) {
+                    subOpts = Set.of("test");
+                    subFlags = Set.of("reset");
+                }
+            }
+            default -> { }
+        }
+        if (subOpts != null) {
+            for (String k : a.optionNames()) {
+                if (!subOpts.contains(k) && !COMMON_OPTIONS.contains(k)) {
+                    throw new IllegalArgumentException(cmd + " " + sub + " 不支持参数 --" + k
+                            + "（该参数在此子命令下不会生效；用法: codegraph " + s.usage + "）");
+                }
+            }
+            for (String f : a.flagNames()) {
+                if (!subFlags.contains(f) && !COMMON_FLAGS.contains(f)) {
+                    // OPTIONAL_VALUE_FLAGS（--coverage）作为裸旗标同样需在此子命令允许
+                    throw new IllegalArgumentException(cmd + " " + sub + " 不支持参数 --" + f
+                            + "（该参数在此子命令下不会生效；用法: codegraph " + s.usage + "）");
+                }
+            }
+        }
+    }
+
+    private static String defaultSub(String cmd) {
+        return switch (cmd) {
+            case "coverage" -> "show";
+            case "test-impact" -> "select";
+            case "memory", "workspace" -> "list";
+            default -> "";
+        };
+    }
+
+    /** 各命令允许的最大位置参数个数（不含子动词本身；含子动词的命令把子动词计入）。 */
+    private static int maxPositionals(String cmd, List<String> pos) {
+        switch (cmd) {
+            case "index", "explore", "callers", "impact", "affected-tests" -> { return 1; }
+            case "mcp", "serve", "change", "sync", "status", "stats", "install", "doctor", "bench", "cycles",
+                 "dead-code", "hotspots", "coupling", "complexity", "overview", "report", "watch" -> { return 0; }
+            case "coverage" -> {
+                String sub = pos.isEmpty() ? "show" : pos.get(0);
+                if (sub.equals("import")) return 2;
+                if (Set.of("show", "status", "clear").contains(sub)) return 1;
+                return -1;
+            }
+            case "test-impact" -> {
+                String sub = pos.isEmpty() ? "select" : pos.get(0);
+                return (sub.equals("select") || sub.equals("publish")) ? 2 : -1;
+            }
+            case "memory" -> {
+                String sub = pos.isEmpty() ? "list" : pos.get(0);
+                if (sub.equals("list")) return 1;
+                if (Set.of("add", "show", "search").contains(sub)) return 2;
+                return -1;
+            }
+            case "workspace" -> {
+                if (pos.isEmpty()) return 0;
+                String sub = pos.get(0);
+                if (Set.of("init", "list", "status").contains(sub)) return 2;
+                if (Set.of("add", "remove", "exclude", "unexclude").contains(sub)) return 3;
+                return -1;
+            }
+            default -> { return -1; }
+        }
     }
 
     /** 打印子命令级帮助；返回 true 表示已处理。 */

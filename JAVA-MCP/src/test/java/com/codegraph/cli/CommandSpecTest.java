@@ -17,7 +17,7 @@ class CommandSpecTest {
     @Test
     void rejectsUnknownOptionsAndOutOfRangeNumbers() {
         IllegalArgumentException unknown = assertThrows(IllegalArgumentException.class,
-                () -> CommandSpec.validate("stats", Args.parse(new String[]{"stats", "--bogus"}, 0)));
+                () -> CommandSpec.validate("stats", Args.parse(new String[]{"stats", "--bogus"}, 1)));
         assertTrue(unknown.getMessage().contains("未知选项 --bogus"), unknown.getMessage());
 
         for (String[] argv : new String[][]{
@@ -97,8 +97,8 @@ class CommandSpecTest {
 
     @Test
     void acceptsValidOptionsAndChecksSharedRanges() {
-        CommandSpec.validate("explore", Args.parse(new String[]{"explore", "a", "--max-tokens", "100", "--limit", "5"}, 0));
-        CommandSpec.validate("callers", Args.parse(new String[]{"callers", "a", "--depth", "0", "--include-implementations", "false"}, 0));
+        CommandSpec.validate("explore", Args.parse(new String[]{"explore", "a", "--max-tokens", "100", "--limit", "5"}, 1));
+        CommandSpec.validate("callers", Args.parse(new String[]{"callers", "a", "--depth", "0", "--include-implementations", "false"}, 1));
         assertEquals(2, CommandSpec.checkedInt("depth", "2", 1, 1, 3));
         assertThrows(IllegalArgumentException.class, () -> CommandSpec.checkedInt("depth", "-1", 1, 1, 3));
         assertThrows(IllegalArgumentException.class, () -> CommandSpec.checkedInt("depth", "abc", 1, 1, 3));
@@ -124,6 +124,96 @@ class CommandSpecTest {
         IllegalArgumentException notAllowed = assertThrows(IllegalArgumentException.class,
                 () -> CommandSpec.validate("explore", Args.parse(new String[]{"explore", "q", "--coverage"}, 1)));
         assertTrue(notAllowed.getMessage().contains("未知选项 --coverage"), notAllowed.getMessage());
+    }
+
+    /** v0.8.42：多余的位置参数不再被静默忽略。 */
+    @Test
+    void extraPositionalArgumentsAreRejected() {
+        for (String[] argv : new String[][]{
+                {"explore", "q1", "q2"},
+                {"index", "repoA", "repoB"},
+                {"callers", "symA", "symB"},
+                {"impact", "symA", "extra"},
+                {"affected-tests", "symA", "extra"},
+                {"stats", "extra"},
+                {"doctor", "somewhere"},
+                {"change", "src/A.java"},
+                {"install", "/tmp/some-repo"},
+                {"coverage", "import", "a.xml", "b.xml"},
+                {"coverage", "show", "extra"},
+                {"test-impact", "publish", "a.xml", "b.xml"},
+                {"test-impact", "select", "sym", "extra"},
+                {"memory", "add", "My", "Title", "--content", "x"},
+                {"memory", "list", "extra"},
+                {"workspace", "add", "liba", "/ws", "extra"},
+                {"workspace", "remove", "liba", "/ws", "extra"},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> CommandSpec.validate(argv[0], Args.parse(argv, 1)), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("多余的位置参数"), e.getMessage());
+        }
+        // install 忘加 --repo 时明确提示 --repo
+        IllegalArgumentException inst = assertThrows(IllegalArgumentException.class,
+                () -> CommandSpec.validate("install", Args.parse(new String[]{"install", "/tmp/r"}, 1)));
+        assertTrue(inst.getMessage().contains("--repo"), inst.getMessage());
+
+        // 合法组合不受影响（含带空格引号参数与边界位置参数）
+        for (String[] argv : new String[][]{
+                {"explore", "a b"},
+                {"index", "repoA"},
+                {"install", "--repo", "/tmp/r"},
+                {"coverage", "import", "a.xml"},
+                {"coverage"},
+                {"memory"},
+                {"memory", "add", "My Title", "--content", "x"},
+                {"workspace", "add", "liba", "/ws"},
+                {"workspace", "exclude", "appb/**", "/ws"},
+        }) {
+            CommandSpec.validate(argv[0], Args.parse(argv, 1));
+        }
+    }
+
+    /** v0.8.42：跨子命令误传的选项/旗标不再被接受后静默丢弃。 */
+    @Test
+    void subcommandInapplicableOptionsAreRejected() {
+        for (String[] argv : new String[][]{
+                {"memory", "list", "--content", "x"},
+                {"memory", "list", "--file", "a.md"},
+                {"memory", "search", "q", "--symbols", "a"},
+                {"memory", "show", "0001", "--symbols", "a"},
+                {"workspace", "remove", "liba", "--force"},
+                {"workspace", "list", "--deep"},
+                {"workspace", "status", "--force"},
+                {"workspace", "exclude", "a/**", "--depth", "3"},
+                {"workspace", "add", "liba", "--deep"},
+                {"coverage", "show", "--test", "T"},
+                {"coverage", "clear", "--reset"},
+                {"test-impact", "select", "sym", "--test", "T"},
+                {"test-impact", "select", "sym", "--reset"},
+                {"test-impact", "publish", "a.xml", "--depth", "3"},
+                {"test-impact", "publish", "a.xml", "--coverage", "a.xml"},
+                {"test-impact", "publish", "a.xml", "--shadow"},
+                {"test-impact", "publish", "a.xml", "--no-implementations"},
+        }) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                    () -> CommandSpec.validate(argv[0], Args.parse(argv, 1)), String.join(" ", argv));
+            assertTrue(e.getMessage().contains("不支持参数 --"), e.getMessage());
+        }
+
+        // 各子命令自身的合法参数组合保持可用
+        for (String[] argv : new String[][]{
+                {"memory", "add", "t", "--content", "c", "--symbols", "a,b", "--db", "g.db"},
+                {"memory", "search", "q", "--repo", "/r"},
+                {"workspace", "init", "/ws", "--force", "--deep", "--depth", "3"},
+                {"workspace", "status", "/ws", "--depth", "3"},
+                {"workspace", "add", "liba", "/ws", "--force"},
+                {"coverage", "import", "a.xml", "--test", "T", "--reset"},
+                {"test-impact", "select", "sym", "--depth", "3", "--coverage", "--shadow", "--compact"},
+                {"test-impact", "publish", "a.xml", "--test", "T", "--reset"},
+        }) {
+            CommandSpec.validate(argv[0], Args.parse(argv, 1));
+        }
+
     }
 
     @Test
