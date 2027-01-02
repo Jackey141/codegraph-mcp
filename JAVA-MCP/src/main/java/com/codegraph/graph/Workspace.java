@@ -644,13 +644,21 @@ public final class Workspace {
 
     /** 追加排除模式（去重）；非法 glob 或含 .. 段直接报错（此前被静默写入清单且永远匹配不到任何文件）。 */
     public static Manifest withExclude(Manifest base, String pattern) {
-        Set<String> set = new LinkedHashSet<>(base == null ? List.of() : base.excludes());
         String p = normPath(pattern);
         if (!p.isEmpty()) {
             validateExcludePattern(p);
-            set.add(p);
         }
-        return new Manifest(base == null ? List.of() : base.repos(), List.copyOf(set));
+        // v0.8.53：与 v0.8.41 路径口径一致——大小写不敏感文件系统上判重忽略大小写（此前 Windows 上 **/TARGET/** 与 **/target/** 会重复写入）
+        List<String> out = new ArrayList<>();
+        for (String e : base == null ? List.<String>of() : base.excludes()) {
+            if (p.isEmpty() || !sameRelPath(e, p)) {
+                out.add(e);
+            }
+        }
+        if (!p.isEmpty()) {
+            out.add(p);
+        }
+        return new Manifest(base == null ? List.of() : base.repos(), List.copyOf(out));
     }
 
     /**
@@ -678,12 +686,12 @@ public final class Workspace {
         }
     }
 
-    /** 移除排除模式。 */
+    /** 移除排除模式（v0.8.53：大小写不敏感文件系统上忽略大小写匹配，与 withExclude 一致）。 */
     public static Manifest withoutExclude(Manifest base, String pattern) {
         String p = normPath(pattern);
         List<String> out = new ArrayList<>();
         for (String e : base == null ? List.<String>of() : base.excludes()) {
-            if (!e.equals(p)) {
+            if (!sameRelPath(e, p)) {
                 out.add(e);
             }
         }

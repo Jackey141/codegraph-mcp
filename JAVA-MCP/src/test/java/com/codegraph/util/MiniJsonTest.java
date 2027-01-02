@@ -70,4 +70,13 @@ class MiniJsonTest {
         assertThrows(IllegalArgumentException.class, () -> MiniJson.parse("nope"));
         assertThrows(IllegalArgumentException.class, () -> MiniJson.parse(null));
     }
+
+    @Test
+    void rejectsNonHexUnicodeEscapes() {
+        // 回归（v0.8.53）：Integer.parseInt 会接受 "+123"/"-12f" 等非 4 位十六进制写法
+        for (String bad : List.of("\"\\u+123\"", "\"\\u-12f\"", "\"\\u12g4\"", "\"\\u12\"", "\"\\u 123\"")) {
+            assertThrows(IllegalArgumentException.class, () -> MiniJson.parse(bad), bad);
+        }
+        assertEquals("中", ((Map<?, ?>) MiniJson.parse("{\"a\":\"\\u4e2d\"}")).get("a"));
+    }
 }

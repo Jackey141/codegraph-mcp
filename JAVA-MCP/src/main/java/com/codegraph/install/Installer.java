@@ -399,13 +399,18 @@ public final class Installer {
         }
         String cmdBase = cmdLower.substring(cmdLower.lastIndexOf('/') + 1);
         boolean launcherCmd = ("start.cmd".equals(cmdBase) || "start.sh".equals(cmdBase)) && (hasMcp || hasDbFlag || codegraphArg);
-        // v0.8.52：放宽手工改写后的归属识别——只要保留 codegraph jar / .codegraph/graph.db / codegraph 启动路径/命令之一，
-        // 即使去掉了 mcp 子命令或 -jar 写法也仍判定为自有条目；纯第三方命令（node/python 等）仍拒绝。
+        // v0.8.53：node/python 等第三方脚本运行时不凭 args/路径中的 "codegraph" 字样判自有，
+        // 只认 codegraph jar 或标准库布局 .codegraph/graph.db，避免误删第三方同名工具（如 node codegraph-bridge.js mcp）
+        boolean thirdPartyRuntime = java.util.Set.of("node", "node.exe", "npx", "npx.cmd", "python", "python.exe", "python3",
+                "deno", "bun", "ruby", "php", "bash", "sh", "zsh", "cmd", "cmd.exe", "pwsh", "powershell")
+                .contains(cmdBase);
+        // v0.8.52：放宽手工改写后的归属识别——保留 codegraph jar / .codegraph/graph.db / codegraph 启动路径/命令之一，
+        // 即使去掉了 mcp 子命令或 -jar 写法也仍判定为自有条目。
         return launcherCmd
-                || (hasMcp && (codegraphJar || codegraphDb || codegraphArg))
+                || (hasMcp && (codegraphJar || codegraphDb))
                 || (codegraphJar && (hasMcp || hasDbFlag))
                 || (codegraphDb && (hasMcp || hasDbFlag))
-                || (args.contains("-jar") && hasMcp && hasDbFlag);
+                || (!thirdPartyRuntime && ((hasMcp && codegraphArg) || (args.contains("-jar") && hasMcp && hasDbFlag)));
     }
 
     // ------------------------------------------------------------------ 规则围栏

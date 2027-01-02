@@ -769,4 +769,22 @@ class WorkspaceTest {
         assertEquals(2, ((Number) all.get("removedCount")).intValue(), all.toString());
         assertEquals(0, Workspace.read(ws).orElseThrow().repos().size());
     }
+
+    /** v0.8.53：大小写不敏感文件系统上 exclude/unexclude 判等忽略大小写，避免重复规则或移除失败。 */
+    @Test
+    void excludePatternsMatchCaseInsensitivelyOnWindows() throws Exception {
+        if (!Workspace.isCaseInsensitiveFs()) {
+            return;
+        }
+        Path ws = tmp.resolve("ws-exclude-case");
+        write(ws, "app/src/main/java/demo/A.java", "package demo;\npublic class A { }\n");
+        assertEquals("created", json(runMain("workspace", "init", ws.toString())).get("action"));
+        Map<String, Object> added = json(runMain("workspace", "exclude", "**/TARGET/**", ws.toString()));
+        assertEquals(List.of("**/TARGET/**"), added.get("excludes"), added.toString());
+        Map<String, Object> dup = json(runMain("workspace", "exclude", "**/target/**", ws.toString()));
+        assertEquals(List.of("**/target/**"), dup.get("excludes"),
+                "大小写不同但同义的模式应去重并以最新写法为准: " + dup);
+        Map<String, Object> removed = json(runMain("workspace", "unexclude", "**/target/**", ws.toString()));
+        assertTrue(((List<?>) removed.get("excludes")).isEmpty(), "大小写不同的同名模式应能移除: " + removed);
+    }
 }

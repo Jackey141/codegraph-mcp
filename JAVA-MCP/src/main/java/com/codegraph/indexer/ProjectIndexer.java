@@ -752,10 +752,6 @@ public final class ProjectIndexer {
     }
 
     /**
-     * v0.8.0：把 JDT 覆写事实映射为 DISPATCHES_TO 边（EXACT/jdt）。两端符号必须都在图谱内；
-     * line 取实现方法声明的起始行（与结构级兜底边一致，便于唯一索引去重）。
-     */
-    /**
      * v0.8.52：外部父类型 FQN 补全。JDT 在 classpath 缺依赖 jar（或降级 TypeRef）时只给简单名
      * （如 {@code JpaRepository}）；同文件若有 {@code import org.springframework...JpaRepository;} 则补成全限定名，
      * 让 external_types 与框架识别拿到完整 FQN；无显式 import（通配/同包/无 import）时保留原名。
@@ -778,6 +774,10 @@ public final class ProjectIndexer {
         return s;
     }
 
+    /**
+     * v0.8.0：把 JDT 覆写事实映射为 DISPATCHES_TO 边（EXACT/jdt）。两端符号必须都在图谱内；
+     * line 取实现方法声明的起始行（与结构级兜底边一致，便于唯一索引去重）。
+     */
     private static List<Edge> jdtDispatchEdges(List<JdtResolver.OverrideFact> facts, String file, SymbolIndex index) {
         if (facts == null || facts.isEmpty()) {
             return List.of();

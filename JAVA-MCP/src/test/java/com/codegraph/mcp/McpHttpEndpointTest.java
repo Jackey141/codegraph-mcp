@@ -278,6 +278,45 @@ class McpHttpEndpointTest {
         }
     }
 
+    /** v0.8.53：Last-Event-ID 超前或非法时不清空会话队列，尚未消费的事件仍按原 id 推送。 */
+    @Test
+    void getMcpSseKeepsQueuedEventsWhenLastEventIdIsUnknown() throws Exception {
+        HttpResponse<String> init = post("{\"jsonrpc\":\"2.0\",\"id\":9302,\"method\":\"initialize\",\"params\":{}}", null, TOKEN);
+        assertEquals(200, init.statusCode());
+        String sid = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
+        assertTrue(endpoint.enqueueSessionMessage(sid, Json.obj("jsonrpc", "2.0", "method", "notifications/message",
+                "params", Json.obj("level", "info", "data", "queued-1"))));
+
+        endpoint.setSseKeepAliveMillis(500L);
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(base))
+                    .header("Accept", "text/event-stream")
+                    .header("Authorization", "Bearer " + TOKEN)
+                    .header("Mcp-Session-Id", sid)
+                    .header("Last-Event-ID", "999")
+                    .GET().build();
+            HttpResponse<InputStream> resp = CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            assertEquals(200, resp.statusCode());
+            InputStream in = resp.body();
+            BlockingQueue<String> lines = startLineReader(in);
+            readUntil(lines, 3000, ": connected");
+            assertEquals("id: 1", readUntil(lines, 3000, "id: "));
+            Map<String, Object> data = map(MiniJson.parse(readUntil(lines, 2000, "data: ").substring(6).trim()));
+            assertEquals("queued-1", map(data.get("params")).get("data"), data.toString());
+
+            HttpRequest del = HttpRequest.newBuilder(URI.create(base)).header("Authorization", "Bearer " + TOKEN)
+                    .header("Mcp-Session-Id", sid).DELETE().build();
+            assertEquals(204, CLIENT.send(del, HttpResponse.BodyHandlers.ofString()).statusCode());
+            readUntil(lines, 3000, "__EOF__");
+            try {
+                in.close();
+            } catch (Exception ignored) {
+            }
+        } finally {
+            endpoint.setSseKeepAliveMillis(15_000L);
+        }
+    }
+
     /** v0.8.52：SSE 并发上限可由系统属性配置，超限返回 503。 */
     @Test
     void getMcpSseMaxStreamsIsConfigurable() throws Exception {

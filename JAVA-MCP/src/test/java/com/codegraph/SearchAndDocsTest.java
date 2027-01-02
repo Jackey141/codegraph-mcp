@@ -458,6 +458,37 @@ class SearchAndDocsTest {
         }
     }
 
+    /** v0.8.53：FTS 命中来自符号名切分（Javadoc 不含查询词）时仍给出可读片段；clearAll 保留 fts_layout。 */
+    @Test
+    void ftsSnippetFallsBackToNameAndClearAllKeepsFtsLayout() throws Exception {
+        Path repo = tmp.resolve("fts-snippet-repo");
+        Path src = Files.createDirectories(repo.resolve("src/main/java/demo"));
+        Files.writeString(src.resolve("Pay.java"),
+                "package demo;\n/** 计算税额 */\npublic class Pay { public int applyTaxRate(int a) { return a / 10; } }\n",
+                StandardCharsets.UTF_8);
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphStore store = new GraphStore(d);
+            List<GraphStore.FtsHit> hits = store.searchSymbolFts("tax", 5);
+            GraphStore.FtsHit hit = hits.stream()
+                    .filter(h -> h.symbolKey().equals("demo.Pay#applyTaxRate(int)"))
+                    .findFirst().orElseThrow(() -> new AssertionError("tax 应经驼峰切分命中 applyTaxRate: " + hits));
+            assertNotNull(hit.snippet(), "命中来自符号名而非 Javadoc 时仍应有可读片段: " + hit);
+            assertTrue(hit.snippet().toLowerCase(java.util.Locale.ROOT).contains("[tax]"), hit.snippet());
+            assertEquals(com.codegraph.graph.FtsText.LAYOUT,
+                    store.getMeta(com.codegraph.graph.FtsText.META_LAYOUT).orElse(null));
+            store.clearAll();
+            assertEquals(com.codegraph.graph.FtsText.LAYOUT,
+                    store.getMeta(com.codegraph.graph.FtsText.META_LAYOUT).orElse(null),
+                    "clearAll 应保留 fts_layout，避免下次打开库重复重建 FTS");
+        }
+        try (Database d = Database.open(dbFile)) {
+            assertTrue(new GraphStore(d).searchSymbolFts("tax", 5).isEmpty(), "清库后 FTS 应为空");
+            assertEquals(com.codegraph.graph.FtsText.LAYOUT,
+                    new GraphStore(d).getMeta(com.codegraph.graph.FtsText.META_LAYOUT).orElse(null));
+        }
+    }
+
     private static String runMain(String... args) throws Exception {
         PrintStream old = System.out;
         ByteArrayOutputStream buf = new ByteArrayOutputStream();

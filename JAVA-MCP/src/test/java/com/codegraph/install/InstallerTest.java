@@ -660,4 +660,19 @@ class InstallerTest {
         Map<String, Object> forced = map(new Installer().install(o).get("ci"));
         assertEquals("updated", forced.get("action"), "--force 才覆盖已有工作流");
     }
+
+    /** v0.8.53：node/python 等第三方脚本运行时的同名条目，即使参数含 codegraph 与 mcp 也受保护。 */
+    @Test
+    void uninstallProtectsThirdPartyRuntimeWithCodegraphWordInArgs() throws Exception {
+        for (String cfg : new String[]{
+                "{\"mcpServers\":{\"codegraph\":{\"command\":\"node\",\"args\":[\"codegraph-bridge.js\",\"mcp\"]}}}",
+                "{\"mcpServers\":{\"codegraph\":{\"command\":\"python3\",\"args\":[\"codegraph_tool.py\",\"mcp\",\"--db\",\"x.db\"]}}}"}) {
+            Files.writeString(configFile, cfg, StandardCharsets.UTF_8);
+            Installer.Options o = options();
+            o.uninstall = true;
+            Map<String, Object> res = new Installer().install(o);
+            assertEquals("skipped-foreign", res.get("action"), cfg + " -> " + res);
+            assertEquals(cfg, Files.readString(configFile, StandardCharsets.UTF_8), "第三方配置不得被修改");
+        }
+    }
 }

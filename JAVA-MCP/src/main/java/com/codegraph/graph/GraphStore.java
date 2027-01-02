@@ -69,7 +69,9 @@ public final class GraphStore {
             st.execute("DELETE FROM documents_fts");
             st.execute("DELETE FROM documents");
             st.execute("DELETE FROM external_types");
-            st.execute("DELETE FROM meta");
+            // v0.8.53：保留 FTS 布局标记——此前连 meta.fts_layout 一起删除，导致每次全量重建后
+            // 下次打开图谱库都会再触发一次无意义的 FTS 全量重建（空表也重建）
+            st.execute("DELETE FROM meta WHERE key != '" + FtsText.META_LAYOUT + "'");
         } catch (SQLException e) {
             throw new IllegalStateException("清空图谱失败: " + e.getMessage(), e);
         }
@@ -976,16 +978,16 @@ public final class GraphStore {
         List<String> toks = likeTokens(query);
         List<FtsHit> out = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT symbols_fts.symbol_key, s.javadoc FROM symbols_fts "
+                "SELECT symbols_fts.symbol_key, s.name, s.qualified_name, s.signature, s.javadoc FROM symbols_fts "
                         + "JOIN symbols s ON s.symbol_key = symbols_fts.symbol_key "
                         + "WHERE symbols_fts MATCH ? ORDER BY bm25(symbols_fts) LIMIT ?")) {
             ps.setString(1, fq);
             ps.setInt(2, Math.max(1, limit));
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    String jd = rs.getString(2);
-                    String hitTok = jd == null ? null : firstContained(jd, toks);
-                    String snippet = hitTok == null ? null : excerpt(jd, hitTok, 24);
+                    // v0.8.53：命中可能来自 name/qualified_name/signature 的切分，不能只从 javadoc 生成片段（否则 snippet=null）
+                    String snippet = symbolSnippet(rs.getString(2), rs.getString(3), rs.getString(4),
+                            rs.getString(5), toks);
                     out.add(new FtsHit(rs.getString(1), snippet));
                 }
             }
@@ -1022,7 +1024,7 @@ public final class GraphStore {
             params.add(p);
         }
         String firstPat = "%" + escapeLike(toks.get(0)) + "%";
-        String sql = "SELECT symbol_key, name, javadoc FROM symbols WHERE " + where
+        String sql = "SELECT symbol_key, name, qualified_name, signature, javadoc FROM symbols WHERE " + where
                 + " ORDER BY CASE WHEN name LIKE ? ESCAPE '\\' THEN 0 ELSE 1 END, symbol_key LIMIT ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             int idx = 1;
@@ -1033,9 +1035,8 @@ public final class GraphStore {
             ps.setInt(idx, Math.max(1, limit));
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    String jd = rs.getString(3);
-                    String hitTok = jd == null ? null : firstContained(jd, toks);
-                    String snippet = hitTok == null ? null : excerpt(jd, hitTok, 24);
+                    String snippet = symbolSnippet(rs.getString(2), rs.getString(3), rs.getString(4),
+                            rs.getString(5), toks);
                     out.add(new FtsHit(rs.getString(1), snippet));
                 }
             }
@@ -1043,6 +1044,24 @@ public final class GraphStore {
             return List.of();
         }
         return out;
+    }
+
+    /** v0.8.53：符号命中片段——按 Javadoc → 签名 → 限定名 → 名称依次定位命中词，保证非 Javadoc 命中也有可读上下文。 */
+    private static String symbolSnippet(String name, String qualifiedName, String signature,
+                                        String javadoc, List<String> toks) {
+        for (String src : new String[]{javadoc, signature, qualifiedName, name}) {
+            if (src == null || src.isEmpty()) {
+                continue;
+            }
+            String hit = firstContained(src, toks);
+            if (hit != null) {
+                return excerpt(src, hit, 24);
+            }
+        }
+        if (javadoc != null && !javadoc.isEmpty()) {
+            return excerpt(javadoc, "", 24);
+        }
+        return name == null ? "" : name;
     }
 
     /**

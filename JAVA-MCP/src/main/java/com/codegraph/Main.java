@@ -67,12 +67,12 @@ import java.util.Set;
  *   codegraph overview [--db &lt;file&gt;] [--limit N]
  *   codegraph report [--db &lt;file&gt;] [--out &lt;file.md|file.html&gt;] [--check] [--json] [--html] [--max-nodes N] [--limit N]
  *                    [--max-cycles N] [--min-exact-ratio R] [--max-unresolved N] [--max-complexity N]
- *   codegraph watch [--db &lt;file&gt;] [--interval ms] [--max-polls N]
+ *   codegraph watch [--db &lt;file&gt;] [--interval ms] [--max-polls N] [--max-failures N]
  * </pre>
  */
 public final class Main {
 
-    private static final String VERSION = "0.8.52";
+    private static final String VERSION = "0.8.53";
 
     private Main() {
     }
@@ -1275,14 +1275,14 @@ public final class Main {
                   codegraph report [--out file.md|file.html] [--check] [--json] [--html] [--max-nodes N] [--limit N]
                                    [--max-cycles N] [--min-exact-ratio R] [--max-unresolved N] [--max-complexity N]
                                                                        Markdown 报告（含 Mermaid 模块图）；--check 按阈值门禁，不通过返回 1
-                  codegraph watch [--interval ms] [--max-polls N] [--db <file>]
+                  codegraph watch [--interval ms] [--max-polls N] [--max-failures N] [--db <file>]
                   codegraph workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] [--db <file>] [--deep] [--depth 1..5]
                                    | add <repo-path> [dir] [--force] | remove <name|path> [dir] [--all] | exclude <pattern> [dir] | unexclude <pattern> [dir]
                                                                        多仓 workspace 清单（.codegraph/workspace.json）：init 扫描直接子目录中的 Java 仓库
                                                                        （--deep 等价 --depth 3 递归发现嵌套仓库；遇到仓库目录即停止深入）；
                                                                        add/remove 增删（含嵌套路径；add 校验目录像 Java 仓库且不与已有仓库路径重叠，--force 跳过类型校验）；
                                                                        exclude/unexclude 排除冲突文件（glob）；
-                                                                       status 查看索引状态、逐仓计数、跨仓同名（FQN）冲突/隔离与未列入清单的仓库（unlisted；默认扫 2 层，--deep/--depth N 可加深）；有清单时只索引清单内仓库
+                                                                       status 查看索引状态、逐仓计数、跨仓同名（FQN）冲突/隔离与未列入清单的仓库（unlisted；默认扫 3 层，--deep/--depth N 可加深）；有清单时只索引清单内仓库
                   codegraph memory add <title> (--content <text> | --file <md>) [--symbols k1,k2] | list | show <id> | search <query> [--repo <dir>]
                                                                        .codegraph/adr/*.md 决策记录读写与检索（仅写仓库内目录；index 时纳入 documents）
                                                                        轮询仓库改动并自动增量同步（Ctrl-C 退出）

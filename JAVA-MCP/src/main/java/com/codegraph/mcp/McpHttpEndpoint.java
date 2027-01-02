@@ -104,6 +104,10 @@ public final class McpHttpEndpoint {
             return e;
         }
 
+        synchronized long latestId() {
+            return nextId - 1;
+        }
+
         synchronized List<SseEvent> after(String lastEventId) {
             long since;
             try {
@@ -605,16 +609,25 @@ public final class McpHttpEndpoint {
         String lastEventId = ex.getRequestHeaders().getFirst("Last-Event-ID");
         try {
             writeSse(out, ": connected\n\n");
-            // v0.8.52：Last-Event-ID 断线重放——清空旧队列避免与重放重复，重放该 id 之后的历史事件后继续实时流
+            // v0.8.52：Last-Event-ID 断线重放——仅当该 id 属于会话已知历史时清空旧队列并重放缺失事件；
+            // v0.8.53：若客户端传了超前或非法 id，不再清空队列（此前会丢掉尚未消费的实时事件）
             if (sid != null && lastEventId != null && !lastEventId.isBlank()) {
                 EventLog log = sessionLogs.get(sid);
                 BlockingQueue<SseEvent> q = sessionQueues.get(sid);
                 List<SseEvent> replay = List.of();
-                if (log != null) {
+                long since;
+                try {
+                    since = Long.parseLong(lastEventId.trim());
+                } catch (NumberFormatException e) {
+                    since = -1L;
+                }
+                if (log != null && since >= 0) {
                     synchronized (log) {
-                        replay = log.after(lastEventId);
-                        if (q != null) {
-                            q.clear();
+                        if (since <= log.latestId()) {
+                            replay = log.after(lastEventId);
+                            if (q != null) {
+                                q.clear();
+                            }
                         }
                     }
                 }

@@ -133,11 +133,13 @@ public final class MiniJson {
                     if (i + 4 > s.length()) {
                         throw err("\\u 转义不完整");
                     }
-                    try {
-                        sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
-                    } catch (NumberFormatException ex) {
-                        throw err("\\u 转义非法");
+                    // v0.8.53：JSON 要求 Unicode 转义后恰好 4 位十六进制数字；Integer.parseInt 会接受 "+123"/"-12" 等非法写法
+                    for (int k = 0; k < 4; k++) {
+                        if (Character.digit(s.charAt(i + k), 16) < 0) {
+                            throw err("\\u 转义非法（需要 4 位十六进制数字）");
+                        }
                     }
+                    sb.append((char) Integer.parseInt(s.substring(i, i + 4), 16));
                     i += 4;
                 }
                 default -> throw err("未知转义 \\" + e);
