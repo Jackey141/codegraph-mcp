@@ -483,6 +483,73 @@ public final class GraphStore {
         return sorted;
     }
 
+    /**
+     * 指向指定方法名（任意 owner 的同名重载/覆写）的调用边所在源文件路径集合。
+     * v0.8.48：新增方法重载后，此前已解析到旧重载（不在 unresolved_refs 中）的未变调用方需定向重解析才能改绑到更具体的新重载。
+     */
+    public List<String> edgeSourceFilesToMethodNames(Collection<String> methodNames) {
+        if (methodNames == null || methodNames.isEmpty()) {
+            return List.of();
+        }
+        List<String> patterns = new ArrayList<>();
+        for (String name : new java.util.TreeSet<>(methodNames)) {
+            if (name != null && name.matches("[A-Za-z_$][A-Za-z0-9_$]*")) {
+                patterns.add("%#" + escapeLike(name) + "(%");
+            }
+        }
+        return edgeSourceFilesCallsByPatterns(patterns, "同名方法");
+    }
+
+    /**
+     * 指向指定类型构造器（{@code owner#<init>(...)}，兼容 workspace 作用域前缀）的调用边所在源文件路径集合。
+     * v0.8.48：新增构造器重载后，此前已解析到旧构造器的未变 new 调用方需定向重解析才能改绑。
+     */
+    public List<String> edgeSourceFilesToConstructorOwners(Collection<String> ownerKeys) {
+        if (ownerKeys == null || ownerKeys.isEmpty()) {
+            return List.of();
+        }
+        List<String> patterns = new ArrayList<>();
+        for (String owner : new java.util.TreeSet<>(ownerKeys)) {
+            if (owner != null && !owner.isBlank()) {
+                patterns.add("%" + escapeLike(owner) + "#<init>(%");
+            }
+        }
+        return edgeSourceFilesCallsByPatterns(patterns, "构造器");
+    }
+
+    private List<String> edgeSourceFilesCallsByPatterns(List<String> patterns, String label) {
+        if (patterns.isEmpty()) {
+            return List.of();
+        }
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < patterns.size(); i += 500) {
+            List<String> part = patterns.subList(i, Math.min(patterns.size(), i + 500));
+            StringBuilder sql = new StringBuilder("SELECT DISTINCT file_path FROM edges WHERE kind = 'CALLS' AND (");
+            for (int j = 0; j < part.size(); j++) {
+                if (j > 0) {
+                    sql.append(" OR ");
+                }
+                sql.append("dst_key LIKE ? ESCAPE '\\'");
+            }
+            sql.append(')');
+            try (PreparedStatement ps = conn.prepareStatement(sql.toString())) {
+                for (int j = 0; j < part.size(); j++) {
+                    ps.setString(j + 1, part.get(j));
+                }
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        out.add(rs.getString(1));
+                    }
+                }
+            } catch (SQLException e) {
+                throw new IllegalStateException("查询" + label + "调用边来源文件失败: " + e.getMessage(), e);
+            }
+        }
+        List<String> sorted = new ArrayList<>(out);
+        java.util.Collections.sort(sorted);
+        return sorted;
+    }
+
     /** 内容哈希未变但 mtime 变化（touch/复制）时仅更新 files.mtime，使轻量 mtime 新鲜度比较收敛。 */
     public void updateFileMtime(String path, long mtime) {
         try (PreparedStatement ps = conn.prepareStatement("UPDATE files SET mtime = ? WHERE path = ?")) {

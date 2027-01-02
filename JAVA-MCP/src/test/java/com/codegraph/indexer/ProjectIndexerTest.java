@@ -170,6 +170,66 @@ class ProjectIndexerTest {
         }
     }
 
+    /**
+     * v0.8.48：新增重载（方法/构造器）后，此前已解析到旧重载的未变调用方（不在 unresolved_refs 中）需被定向重解析并改绑到更具体的新重载；
+     * 纯新增无重载冲突符号时仍不扩大重解析范围。
+     */
+    @Test
+    void incrementalIndexReBindsResolvedCallsWhenOverloadAdded() throws Exception {
+        Path repo = tmp.resolve("repo-inc-overload");
+        Path srcDir = repo.resolve("src/demo");
+        Files.createDirectories(srcDir);
+        Path bFile = srcDir.resolve("B.java");
+        Files.writeString(bFile, "package demo;\npublic class B { public B(Object o) { } public String foo(Object o) { return \"obj\"; } }\n",
+                StandardCharsets.UTF_8);
+        Path aFile = srcDir.resolve("A.java");
+        Files.writeString(aFile,
+                "package demo;\npublic class A { public String run() { new B(\"x\"); new B(new Object()); return new B(new Object()).foo(\"x\"); } }\n",
+                StandardCharsets.UTF_8);
+        Path db = tmp.resolve("inc-overload.db");
+        ProjectIndexer indexer = new ProjectIndexer();
+        indexer.index(repo, db, false);
+        try (Database d = Database.open(db)) {
+            assertTrue(hasCallEdge(d, "demo.A#run()", "demo.B#foo(Object)"), "初始调用应绑定旧重载 foo(Object)");
+            assertTrue(hasCallEdge(d, "demo.A#run()", "demo.B#<init>(Object)"), "初始 new B(...) 应绑定旧构造器 B(Object)");
+            assertFalse(hasCallEdge(d, "demo.A#run()", "demo.B#foo(String)"), "新增前不存在 foo(String)");
+        }
+
+        // B 新增更具体的重载 foo(String) 与构造器 B(String)；A 内容完全不变
+        Files.writeString(bFile,
+                "package demo;\npublic class B { public B(Object o) { } public B(String s) { } "
+                        + "public String foo(Object o) { return \"obj\"; } public String foo(String s) { return \"str\"; } }\n",
+                StandardCharsets.UTF_8);
+        IndexResult inc = indexer.index(repo, db, false);
+        assertEquals(2, inc.filesIndexed(), "B 变更 + A 改绑定向重解析: " + inc);
+        try (Database d = Database.open(db)) {
+            assertTrue(hasCallEdge(d, "demo.A#run()", "demo.B#foo(String)"), "新增更具体重载后未变调用方应改绑到 foo(String)");
+            assertTrue(hasCallEdge(d, "demo.A#run()", "demo.B#<init>(String)"), "新增构造器重载后 new B(\"x\") 应改绑到 B#<init>(String)");
+            assertFalse(hasCallEdge(d, "demo.A#run()", "demo.B#foo(Object)"), "foo(Object) 不再被调用");
+            assertTrue(hasCallEdge(d, "demo.A#run()", "demo.B#<init>(Object)"),
+                    "new B(new Object()) 仍应绑定 B(Object)");
+        }
+
+        // 对照全量重建：改绑结果与增量一致
+        indexer.index(repo, db, true);
+        try (Database d = Database.open(db)) {
+            assertTrue(hasCallEdge(d, "demo.A#run()", "demo.B#foo(String)"), "全量：foo(String) 被调用");
+            assertTrue(hasCallEdge(d, "demo.A#run()", "demo.B#<init>(String)"), "全量：B(<init>String) 被调用");
+            assertFalse(hasCallEdge(d, "demo.A#run()", "demo.B#foo(Object)"), "全量：foo(Object) 不被调用");
+        }
+    }
+
+    private static boolean hasCallEdge(Database d, String srcKey, String dstKey) throws Exception {
+        try (java.sql.PreparedStatement ps = d.connection().prepareStatement(
+                "SELECT COUNT(*) FROM edges WHERE src_key = ? AND dst_key = ? AND kind = 'CALLS'")) {
+            ps.setString(1, srcKey);
+            ps.setString(2, dstKey);
+            try (java.sql.ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getLong(1) > 0;
+            }
+        }
+    }
+
     @Test
     void incrementalIndexSkipsUnchangedThenHandlesModifyAndDelete() throws Exception {
         Path repo = tmp.resolve("repo");

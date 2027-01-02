@@ -11,6 +11,7 @@ import com.codegraph.model.EdgeKind;
 import com.codegraph.model.EdgeTier;
 import com.codegraph.model.IndexResult;
 import com.codegraph.model.Symbol;
+import com.codegraph.model.SymbolKind;
 import com.codegraph.model.UnresolvedRef;
 import com.codegraph.util.Git;
 import com.codegraph.util.Json;
@@ -334,13 +335,26 @@ public final class ProjectIndexer {
                     }
                 }
                 Set<String> addedNames = new HashSet<>();
+                Set<String> addedMethodNames = new HashSet<>();
+                Set<String> addedCtorOwners = new HashSet<>();
                 for (ParsedFile pf : parsed) {
                     Set<String> oldKeys = oldKeysByRel.getOrDefault(pf.path(), Set.of());
                     for (Symbol s : pf.symbols()) {
+                        if (oldKeys.contains(SymbolScoper.stripScope(s.key()))) {
+                            continue;
+                        }
                         String simple = s.name();
-                        if (!oldKeys.contains(SymbolScoper.stripScope(s.key()))
-                                && simple != null && simple.matches("[A-Za-z_$][A-Za-z0-9_$]*")) {
+                        if (simple != null && simple.matches("[A-Za-z_$][A-Za-z0-9_$]*")) {
                             addedNames.add(simple);
+                            if (s.kind() == SymbolKind.METHOD) {
+                                addedMethodNames.add(simple);
+                            }
+                        }
+                        if (s.kind() == SymbolKind.CONSTRUCTOR) {
+                            String owner = s.parentKey() != null ? s.parentKey() : s.ownerTypeKey();
+                            if (owner != null && !owner.isBlank()) {
+                                addedCtorOwners.add(owner);
+                            }
                         }
                     }
                 }
@@ -365,6 +379,13 @@ public final class ProjectIndexer {
                 Set<String> depRels = new java.util.TreeSet<>();
                 if (!addedNames.isEmpty()) {
                     depRels.addAll(store.unresolvedFilePathsForNames(addedNames));
+                }
+                if (!addedMethodNames.isEmpty()) {
+                    // v0.8.48：新增重载可能让此前已解析到旧重载的调用改绑（旧边存在、不在 unresolved_refs，仅查未解析无法命中）
+                    depRels.addAll(store.edgeSourceFilesToMethodNames(addedMethodNames));
+                }
+                if (!addedCtorOwners.isEmpty()) {
+                    depRels.addAll(store.edgeSourceFilesToConstructorOwners(addedCtorOwners));
                 }
                 if (!removedDbKeys.isEmpty()) {
                     depRels.addAll(store.edgeSourceFilesToTargets(removedDbKeys));
