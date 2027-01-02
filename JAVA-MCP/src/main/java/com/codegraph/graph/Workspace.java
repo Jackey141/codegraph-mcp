@@ -65,7 +65,10 @@ public final class Workspace {
         return root != null && Files.isRegularFile(manifestPath(root));
     }
 
-    /** 读取清单；不存在或格式错误返回空。 */
+    /**
+     * 读取清单；文件不存在返回空。清单存在但无法解析（非法 JSON / 缺 repos 数组 / 编码损坏）时抛
+     * {@link IllegalArgumentException}（v0.8.52）：此前返回空导致索引静默退化为全目录索引、绕过仓库范围与 exclude。
+     */
     public static Optional<Manifest> read(Path root) {
         if (root == null) {
             return Optional.empty();
@@ -74,13 +77,18 @@ public final class Workspace {
         if (!Files.isRegularFile(file)) {
             return Optional.empty();
         }
+        Object parsed;
         try {
-            // v0.8.35：清单统一编码回退（UTF-8→GBK）并剥离 BOM——此前固定 UTF-8 且不剥 BOM，
-            // 手工编辑的 GBK/BOM 清单解析失败被静默当成"无清单"（仓库范围与 exclude 全部失效）
-            Object parsed = MiniJson.parse(com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(file)));
-            if (!(parsed instanceof Map<?, ?> m) || !(m.get("repos") instanceof List<?> list)) {
-                return Optional.empty();
-            }
+            // v0.8.35：清单统一编码回退（UTF-8→GBK）并剥离 BOM
+            parsed = MiniJson.parse(com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(file)));
+        } catch (Exception e) {
+            throw new IllegalArgumentException("workspace 清单格式非法，无法解析: " + file
+                    + "（需为合法 JSON 且包含 repos 数组）: " + e.getMessage(), e);
+        }
+        if (!(parsed instanceof Map<?, ?> m) || !(m.get("repos") instanceof List<?> list)) {
+            throw new IllegalArgumentException("workspace 清单格式非法，无法解析: " + file + "（需为合法 JSON 且包含 repos 数组）");
+        }
+        try {
             List<Repo> repos = new ArrayList<>();
             for (Object o : list) {
                 if (o instanceof Map<?, ?> rm) {
@@ -104,7 +112,105 @@ public final class Workspace {
             }
             return Optional.of(new Manifest(List.copyOf(repos), List.copyOf(excludes)));
         } catch (Exception e) {
-            return Optional.empty();
+            throw new IllegalArgumentException("workspace 清单格式非法，无法解析: " + file + "（需为合法 JSON 且包含 repos 数组）", e);
+        }
+    }
+
+    /**
+     * v0.8.52：从损坏的清单文本中尽量恢复 exclude 数组（workspace init --force 覆盖损坏清单时保留旧排除规则）。
+     * 按 {@code "exclude"} 后的方括号配对截取数组；能按 JSON 解析则整体解析，否则逐个匹配字符串字面量；
+     * 恢复出的模式逐条校验 glob，非法项跳过；无 exclude 或文本不可读时返回空列表。
+     */
+    public static List<String> recoverExcludes(Path root) {
+        if (root == null) {
+            return List.of();
+        }
+        Path file = manifestPath(root);
+        if (!Files.isRegularFile(file)) {
+            return List.of();
+        }
+        try {
+            String text = com.codegraph.util.Text.stripBom(com.codegraph.util.Text.read(file));
+            int key = text.indexOf("\"exclude\"");
+            if (key < 0) {
+                return List.of();
+            }
+            int open = text.indexOf('[', key + 9);
+            if (open < 0) {
+                return List.of();
+            }
+            int depth = 0;
+            int end = -1;
+            boolean inStr = false;
+            boolean esc = false;
+            for (int i = open; i < text.length(); i++) {
+                char c = text.charAt(i);
+                if (inStr) {
+                    if (esc) {
+                        esc = false;
+                    } else if (c == '\\') {
+                        esc = true;
+                    } else if (c == '"') {
+                        inStr = false;
+                    }
+                    continue;
+                }
+                if (c == '"') {
+                    inStr = true;
+                } else if (c == '[') {
+                    depth++;
+                } else if (c == ']') {
+                    depth--;
+                    if (depth == 0) {
+                        end = i;
+                        break;
+                    }
+                }
+            }
+            if (end < 0) {
+                return List.of();
+            }
+            String arr = text.substring(open, end + 1);
+            List<String> raw = new ArrayList<>();
+            try {
+                Object parsed = MiniJson.parse(arr);
+                if (parsed instanceof List<?> list) {
+                    for (Object o : list) {
+                        if (o != null) {
+                            raw.add(String.valueOf(o));
+                        }
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // 数组整体 JSON 非法（如尾随逗号/截断）：逐个提取字符串字面量
+                java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(arr.substring(1, arr.length() - 1));
+                while (m.find()) {
+                    try {
+                        Object parsed = MiniJson.parse("\"" + m.group(1) + "\"");
+                        if (parsed instanceof String s) {
+                            raw.add(s);
+                        }
+                    } catch (RuntimeException ignored2) {
+                        raw.add(m.group(1));
+                    }
+                }
+            }
+            LinkedHashSet<String> out = new LinkedHashSet<>();
+            for (String s : raw) {
+                String p = normPath(s);
+                if (p.isEmpty() || out.contains(p)) {
+                    continue;
+                }
+                try {
+                    validateExcludePattern(p);
+                    out.add(p);
+                } catch (IllegalArgumentException ignored) {
+                    // 损坏清单里的非法模式不恢复
+                }
+            }
+            return List.copyOf(out);
+        } catch (Exception e) {
+            return List.of();
         }
     }
 

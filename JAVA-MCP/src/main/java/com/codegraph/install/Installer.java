@@ -369,19 +369,43 @@ public final class Installer {
         boolean hasMcp = args.contains("mcp");
         boolean hasDbFlag = args.contains("--db");
         boolean codegraphJar = false;
-        for (int i = 0; i + 1 < args.size(); i++) {
-            if ("-jar".equals(args.get(i))) {
-                String jarArg = args.get(i + 1).toLowerCase(java.util.Locale.ROOT).replace('\\', '/');
-                String fileName = jarArg.substring(jarArg.lastIndexOf('/') + 1);
-                if (fileName.startsWith("codegraph-mcp") && fileName.endsWith(".jar")) {
-                    codegraphJar = true;
+        boolean codegraphDb = false;
+        boolean codegraphArg = false;
+        for (int i = 0; i < args.size(); i++) {
+            String a = args.get(i) == null ? "" : args.get(i).toLowerCase(java.util.Locale.ROOT).replace('\\', '/');
+            if (a.contains("codegraph-mcp") || a.contains("codegraph-mcp.jar")) {
+                codegraphArg = true;
+            }
+            if (i + 1 < args.size()) {
+                if ("-jar".equals(args.get(i))) {
+                    String jarArg = args.get(i + 1).toLowerCase(java.util.Locale.ROOT).replace('\\', '/');
+                    String fileName = jarArg.substring(jarArg.lastIndexOf('/') + 1);
+                    if (fileName.contains("codegraph") && fileName.endsWith(".jar")) {
+                        codegraphJar = true;
+                    }
+                }
+                if ("--db".equals(args.get(i))) {
+                    String dbArg = args.get(i + 1).toLowerCase(java.util.Locale.ROOT).replace('\\', '/');
+                    // 只认 codegraph 的标准库布局 .codegraph/graph.db，避免误伤第三方同名工具自己的 *.db 参数
+                    if (dbArg.contains("/.codegraph/graph.db") || dbArg.startsWith(".codegraph/graph.db")) {
+                        codegraphDb = true;
+                    }
                 }
             }
         }
         String cmdLower = command.toLowerCase(java.util.Locale.ROOT).replace('\\', '/');
+        if (cmdLower.contains("codegraph")) {
+            codegraphArg = true;
+        }
         String cmdBase = cmdLower.substring(cmdLower.lastIndexOf('/') + 1);
-        boolean launcherCmd = ("start.cmd".equals(cmdBase) || "start.sh".equals(cmdBase)) && hasMcp;
-        return launcherCmd || (hasMcp && codegraphJar) || (args.contains("-jar") && hasMcp && hasDbFlag);
+        boolean launcherCmd = ("start.cmd".equals(cmdBase) || "start.sh".equals(cmdBase)) && (hasMcp || hasDbFlag || codegraphArg);
+        // v0.8.52：放宽手工改写后的归属识别——只要保留 codegraph jar / .codegraph/graph.db / codegraph 启动路径/命令之一，
+        // 即使去掉了 mcp 子命令或 -jar 写法也仍判定为自有条目；纯第三方命令（node/python 等）仍拒绝。
+        return launcherCmd
+                || (hasMcp && (codegraphJar || codegraphDb || codegraphArg))
+                || (codegraphJar && (hasMcp || hasDbFlag))
+                || (codegraphDb && (hasMcp || hasDbFlag))
+                || (args.contains("-jar") && hasMcp && hasDbFlag);
     }
 
     // ------------------------------------------------------------------ 规则围栏
@@ -619,9 +643,18 @@ public final class Installer {
         return null;
     }
 
-    /** 检测 PATH 中的 java 是否为 21+（只解析 ASCII 版本号，输出编码不影响）。 */
+    /** 检测 PATH 中的 java 是否为 21+（只解析 ASCII 版本号，输出编码不影响）。超时可用系统属性 codegraph.javaProbeTimeoutMs 调整（毫秒，最小 100）。 */
     static boolean isJavaVersionAtLeast21(String cmd) {
-        return isVersionAtLeast21(List.of(cmd, "-version"), 5000L);
+        long timeoutMs = 5000L;
+        String cfg = System.getProperty("codegraph.javaProbeTimeoutMs");
+        if (cfg != null && !cfg.isBlank()) {
+            try {
+                timeoutMs = Math.max(100L, Long.parseLong(cfg.trim()));
+            } catch (NumberFormatException ignored) {
+                timeoutMs = 5000L;
+            }
+        }
+        return isVersionAtLeast21(List.of(cmd, "-version"), timeoutMs);
     }
 
     /**
@@ -645,7 +678,7 @@ public final class Installer {
             reader.setDaemon(true);
             reader.start();
             if (!p.waitFor(Math.max(1L, timeoutMs), TimeUnit.MILLISECONDS)) {
-                p.destroyForcibly();
+                com.codegraph.util.Git.killTree(p);
                 p.waitFor(2, TimeUnit.SECONDS);
                 return false;
             }
@@ -664,15 +697,11 @@ public final class Installer {
             }
             return false;
         } catch (InterruptedException e) {
-            if (p != null) {
-                p.destroyForcibly();
-            }
+            com.codegraph.util.Git.killTree(p);
             Thread.currentThread().interrupt();
             return false;
         } catch (Exception ignored) {
-            if (p != null) {
-                p.destroyForcibly();
-            }
+            com.codegraph.util.Git.killTree(p);
             return false;
         }
     }

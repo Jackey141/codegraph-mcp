@@ -40,6 +40,13 @@ public final class LombokSupport {
     public static final DataKey<Boolean> SYNTHETIC = new DataKey<>() {
     };
 
+    /**
+     * v0.8.52：JDT 源文本桩注入采集器（仅 {@link #injectSyntheticStubs(String)} 调用期间非空）。
+     * 键为类声明（与 JDT 解析的源文本中同一 AST 节点），值为该类上生成的成员源码片段。
+     */
+    private static final ThreadLocal<Map<ClassOrInterfaceDeclaration, List<String>>> STUB_COLLECTOR =
+            new ThreadLocal<>();
+
     private static final Set<String> LOG_ANNOTATIONS = Set.of("Slf4j", "Log", "Log4j2", "CommonsLog");
 
     private static final JavaParser SNIPPET_PARSER = new JavaParser(
@@ -70,6 +77,96 @@ public final class LombokSupport {
             }
         }
         return false;
+    }
+
+    /**
+     * v0.8.52：把 Lombok 合成成员以「同一行内源码桩」形式注入 JDT 解析用的源文本，使 JDT 也能解析到
+     * getter/setter/构造器/builder 等合成成员（JDT 不执行注解处理）。注入不新增换行，原始行号保持不变；
+     * 仅在文本含 lombok 且确有合成成员时改写，否则原样返回。
+     */
+    public static String injectSyntheticStubs(String source) {
+        if (source == null || source.isEmpty() || !source.contains("lombok")) {
+            return source;
+        }
+        com.github.javaparser.ast.CompilationUnit cu;
+        try {
+            ParseResult<com.github.javaparser.ast.CompilationUnit> pr = new JavaParser(
+                    new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21)).parse(source);
+            if (pr.getResult().isEmpty()) {
+                return source;
+            }
+            cu = pr.getResult().get();
+        } catch (RuntimeException e) {
+            return source;
+        }
+        if (!lombokInvolved(cu)) {
+            return source;
+        }
+        // apply 之前记录各类的结束位置（closing brace），并建立行首偏移表
+        int[] lineStarts = new int[Math.max(2, source.length() + 1)];
+        int lineCount = 1;
+        lineStarts[0] = 0;
+        for (int i = 0; i < source.length(); i++) {
+            if (source.charAt(i) == '\n') {
+                if (lineCount < lineStarts.length) {
+                    lineStarts[lineCount++] = i + 1;
+                }
+            }
+        }
+        final int totalLines = lineCount;
+        Map<ClassOrInterfaceDeclaration, Integer> braceOffsets = new java.util.IdentityHashMap<>();
+        for (com.github.javaparser.ast.body.TypeDeclaration<?> td : cu.findAll(com.github.javaparser.ast.body.TypeDeclaration.class)) {
+            if (!(td instanceof ClassOrInterfaceDeclaration cid) || cid.isInterface()) {
+                continue;
+            }
+            td.getEnd().ifPresent(pos -> {
+                if (pos.line >= 1 && pos.line <= totalLines) {
+                    int off = lineStarts[pos.line - 1] + Math.max(0, pos.column - 1);
+                    if (off >= source.length()) {
+                        off = source.length() - 1;
+                    }
+                    while (off > 0 && source.charAt(off) != '}') {
+                        off--;
+                    }
+                    if (off >= 0 && source.charAt(off) == '}') {
+                        braceOffsets.put(cid, off);
+                    }
+                }
+            });
+        }
+        Map<ClassOrInterfaceDeclaration, List<String>> collected = new java.util.IdentityHashMap<>();
+        STUB_COLLECTOR.set(collected);
+        boolean changed;
+        try {
+            changed = apply(cu);
+        } finally {
+            STUB_COLLECTOR.remove();
+        }
+        if (!changed || collected.isEmpty()) {
+            return source;
+        }
+        List<int[]> offs = new ArrayList<>();
+        List<String> texts = new ArrayList<>();
+        for (Map.Entry<ClassOrInterfaceDeclaration, List<String>> e : collected.entrySet()) {
+            Integer off = braceOffsets.get(e.getKey());
+            if (off == null || off < 0 || off > source.length()) {
+                continue;
+            }
+            String stubs = String.join(" ", e.getValue()).replaceAll("\\s+", " ").trim();
+            if (!stubs.isEmpty()) {
+                offs.add(new int[]{off, texts.size()});
+                texts.add(stubs);
+            }
+        }
+        if (offs.isEmpty()) {
+            return source;
+        }
+        offs.sort((a, b) -> Integer.compare(b[0], a[0]));
+        StringBuilder sb = new StringBuilder(source);
+        for (int[] pair : offs) {
+            sb.insert(pair[0], " " + texts.get(pair[1]) + " ");
+        }
+        return sb.toString();
     }
 
     /** 对整棵语法树应用 Lombok 合成；返回是否有改动。 */
@@ -338,6 +435,10 @@ public final class LombokSupport {
             BodyDeclaration<?> bd = pr.getResult().get();
             bd.walk(n -> n.setData(SYNTHETIC, true));
             cid.addMember(bd);
+            Map<ClassOrInterfaceDeclaration, List<String>> collector = STUB_COLLECTOR.get();
+            if (collector != null) {
+                collector.computeIfAbsent(cid, k -> new ArrayList<>()).add(snippet);
+            }
             return true;
         } catch (RuntimeException e) {
             return false;

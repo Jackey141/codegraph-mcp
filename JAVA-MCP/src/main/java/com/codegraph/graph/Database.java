@@ -81,23 +81,19 @@ public final class Database implements AutoCloseable {
             st.executeUpdate("INSERT INTO meta(key, value) VALUES('schema_version', '" + Schema.SCHEMA_VERSION + "') "
                     + "ON CONFLICT(key) DO UPDATE SET value=excluded.value");
         }
-        // v5：旧库首次打开时把 symbols 回填进 symbols_fts（之后每次 index 结束时也会刷新）
+        // v0.8.52：FTS 索引布局升级（汉字逐字/驼峰切分）。旧库首次打开或布局标记缺失时全量重建两张 FTS 表，
+        // 之后每次 index 结束也会按新布局刷新。meta.fts_layout 记录布局版本（不改 Schema 表结构，仍为 v5）。
+        String layout = null;
         try (Statement st = conn.createStatement()) {
-            long fts = 0;
-            long syms = 0;
-            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM symbols_fts")) {
+            try (ResultSet rs = st.executeQuery("SELECT value FROM meta WHERE key = '" + FtsText.META_LAYOUT + "'")) {
                 if (rs.next()) {
-                    fts = rs.getLong(1);
+                    layout = rs.getString(1);
                 }
             }
-            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM symbols")) {
-                if (rs.next()) {
-                    syms = rs.getLong(1);
-                }
-            }
-            if (fts == 0 && syms > 0) {
-                st.executeUpdate("INSERT INTO symbols_fts(symbol_key, name, qualified_name, signature, javadoc) "
-                        + "SELECT symbol_key, name, qualified_name, COALESCE(signature, ''), COALESCE(javadoc, '') FROM symbols");
+            if (!FtsText.LAYOUT.equals(layout)) {
+                FtsText.rebuildAll(conn);
+                st.executeUpdate("INSERT INTO meta(key, value) VALUES('" + FtsText.META_LAYOUT + "', '" + FtsText.LAYOUT + "') "
+                        + "ON CONFLICT(key) DO UPDATE SET value=excluded.value");
             }
         }
         if (altered) {

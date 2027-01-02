@@ -230,36 +230,22 @@ public final class ProjectIndexer {
                 }
             }
             if (inputs != null && mode == ResolverMode.JDT) {
-                // M-10 完整接管（v0.8.0）：无 Lombok 仓库不创建 Symbol Solver——继承/调用/类型引用（REFERENCES_TYPE）
-                // 均由 JDT 绑定事实给出，分发边由结构级兜底（或精确覆写）生成；
-                // 使用 Lombok 的仓库保留 Solver：JDT 没有注解处理，看不到 builder/getter 等合成成员
+                // v0.8.52：Lombok 仓库也由 JDT 完整接管——JdtResolver 解析前把 Lombok 合成成员（getter/setter/构造器/builder）
+                // 以同行内源码桩注入源文本，JDT 绑定即可解析到它们；不再为 Lombok 仓库启用 Symbol Solver。
                 boolean lombok = LombokSupport.usesLombok(root, files);
                 try {
-                    precise = JdtResolver.create(root, inputs.sourceRoots(), inputs.classpathEntries(), !lombok);
+                    precise = JdtResolver.create(root, inputs.sourceRoots(), inputs.classpathEntries(), true, lombok);
                     effectiveMode = ResolverMode.JDT;
-                    jdtTakeover = !lombok;
-                    log.info("JDT 绑定解析已启用（sourceRoots={}, classpath={}, lombok={}, solver={}）",
-                            inputs.sourceRoots().size(), inputs.classpathEntries().size(), lombok,
-                            lombok ? "enabled" : "skipped");
+                    jdtTakeover = true;
+                    log.info("JDT 绑定解析已启用（sourceRoots={}, classpath={}, lombokStubs={}, solver=skipped）",
+                            inputs.sourceRoots().size(), inputs.classpathEntries().size(), lombok);
                 } catch (Throwable t) {
                     log.warn("JDT 初始化失败，回退 auto 解析: {}", t.toString());
                     effectiveMode = ResolverMode.AUTO;
                     precise = null;
                     preciseInfo.put("fallback", "jdt-unavailable: " + t);
                 }
-                if (lombok) {
-                    try {
-                        solver = SolverContext.fromInputs(inputs);
-                        log.info("Symbol Solver 已启用（{}；JDT+Lombok）", solver.summary());
-                    } catch (Throwable t) {
-                        log.warn("Symbol Solver 初始化失败，回退 fast 解析: {}", t.toString());
-                        if (effectiveMode == ResolverMode.JDT) {
-                            effectiveMode = ResolverMode.FAST;
-                            precise = null;
-                            preciseInfo.put("fallback", "jdt-unavailable: solver context missing");
-                        }
-                    }
-                } else if (precise == null) {
+                if (precise == null) {
                     // JDT 不可用 → 回退 auto 需要 Solver；Solver 也不可用则回退 fast
                     try {
                         solver = SolverContext.fromInputs(inputs);
@@ -284,9 +270,8 @@ public final class ProjectIndexer {
             }
             if (solver != null || precise != null) {
                 boolean jdtActive = precise != null && effectiveMode == ResolverMode.JDT;
-                // JDT 生效且仓库不用 Lombok 时跳过逐调用点的 Solver 解析（JDT 绑定事实覆盖调用关系，省一半耗时）；
-                // 用 Lombok 的仓库保留 Solver 兜底：JDT 没有注解处理，看不到 builder/getter 等合成成员。
-                // jdtActive 为真时，jdtTakeover=false 即上面已判定的 Lombok 仓库，直接复用，避免再全仓扫描一遍源码
+                // JDT 生效时跳过逐调用点的 Solver 解析（JDT 绑定事实覆盖调用关系，含 v0.8.52 Lombok 合成成员）；
+                // 仅在 JDT 不可用回退时走 Solver。
                 boolean resolveCallsWithSolver = solver != null && (!jdtActive || !jdtTakeover);
                 analyzer = new JavaFileAnalyzer(solver, resolveCallsWithSolver);
             }
@@ -551,7 +536,9 @@ public final class ProjectIndexer {
                                 typeEdges.add(new Edge(tf.ownerFqn(), tgt.key(), ek, tf.line(), 1.0, pf.path(),
                                         EdgeTier.EXACT, Edge.RESOLVER_JDT));
                             } else {
-                                fileExternals.add(new GraphStore.ExternalRef(tf.ownerFqn(), pr.fqn(), ek.name(), pf.path(), tf.line()));
+                                // v0.8.52：classpath 缺依赖时 JDT 只解析出简单名，用同文件显式 import 补全外部父类型 FQN
+                                fileExternals.add(new GraphStore.ExternalRef(tf.ownerFqn(),
+                                        resolveExternalFqn(pr.fqn(), pf), ek.name(), pf.path(), tf.line()));
                             }
                         }
                     }
@@ -565,7 +552,7 @@ public final class ProjectIndexer {
                             continue;
                         }
                         if (index.resolveType(tr.targetSimpleName(), pf.packageName(), pf.imports()).isEmpty()) {
-                            String fqn = tr.targetSimpleName();
+                            String fqn = resolveExternalFqn(tr.targetSimpleName(), pf);
                             if (fqn != null && !fqn.isBlank()) {
                                 fileExternals.add(new GraphStore.ExternalRef(tr.ownerKey(), fqn, tr.kind().name(), pf.path(), tr.line()));
                             }
@@ -768,6 +755,29 @@ public final class ProjectIndexer {
      * v0.8.0：把 JDT 覆写事实映射为 DISPATCHES_TO 边（EXACT/jdt）。两端符号必须都在图谱内；
      * line 取实现方法声明的起始行（与结构级兜底边一致，便于唯一索引去重）。
      */
+    /**
+     * v0.8.52：外部父类型 FQN 补全。JDT 在 classpath 缺依赖 jar（或降级 TypeRef）时只给简单名
+     * （如 {@code JpaRepository}）；同文件若有 {@code import org.springframework...JpaRepository;} 则补成全限定名，
+     * 让 external_types 与框架识别拿到完整 FQN；无显式 import（通配/同包/无 import）时保留原名。
+     */
+    static String resolveExternalFqn(String raw, ParsedFile pf) {
+        if (raw == null) {
+            return null;
+        }
+        String s = raw.trim();
+        if (s.isEmpty() || s.contains(".")) {
+            return s;
+        }
+        if (pf != null && pf.imports() != null) {
+            for (String imp : pf.imports()) {
+                if (imp != null && imp.endsWith("." + s)) {
+                    return imp;
+                }
+            }
+        }
+        return s;
+    }
+
     private static List<Edge> jdtDispatchEdges(List<JdtResolver.OverrideFact> facts, String file, SymbolIndex index) {
         if (facts == null || facts.isEmpty()) {
             return List.of();

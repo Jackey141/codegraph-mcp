@@ -260,8 +260,9 @@ class JdtTypeBindingTest {
     }
 
     @Test
-    void lombokRepoKeepsSolverUnderJdt() throws Exception {
-        // 使用 Lombok 的仓库：JDT 无注解处理，保留 Solver 兜底（合成成员 getter/setter 调用可解析）
+    void lombokRepoIsTakenOverByJdtViaSyntheticStubs() throws Exception {
+        // v0.8.52：Lombok 仓库也由 JDT 完整接管（解析源注入同行合成成员桩），不再保留 Solver；
+        // 合成 getter/setter/builder 调用仍解析为 EXACT/jdt
         Path repo = tmp.resolve("jdt-lombok");
         write(repo, "src/demo/User.java", "package demo;\nimport lombok.Data;\n@Data\npublic class User {\n    private String name;\n}\n");
         write(repo, "src/demo/Main.java", """
@@ -277,12 +278,16 @@ class JdtTypeBindingTest {
         Path db = tmp.resolve("lombok.db");
         var r = new ProjectIndexer().index(repo, db, true, ResolverMode.JDT, List.of(), null);
         assertEquals("jdt", r.resolverMode(), r.toString());
-        assertEquals("enabled", r.preciseInfo().get("solver"), "Lombok 仓库应保留 Solver: " + r.preciseInfo());
+        assertEquals("skipped", r.preciseInfo().get("solver"), "Lombok 仓库 JDT 完整接管后不应再启用 Solver: " + r.preciseInfo());
         try (Database d = Database.open(db)) {
             GraphStore store = new GraphStore(d);
             List<Edge> calls = store.edgesByKind(EdgeKind.CALLS);
             String hit = find(calls, EdgeKind.CALLS, "demo.Main#main(String[])", "demo.User#setName(String)");
-            assertTrue(hit != null && hit.startsWith("EXACT/"), "Lombok 合成 setter 调用应为 EXACT: " + calls);
+            assertTrue(hit != null && hit.startsWith("EXACT/") && hit.endsWith("/jdt"),
+                    "Lombok 合成 setter 调用应由 JDT 解析为 EXACT/jdt: " + calls);
+            String getHit = find(calls, EdgeKind.CALLS, "demo.Main#main(String[])", "demo.User#getName()");
+            assertTrue(getHit != null && getHit.startsWith("EXACT/") && getHit.endsWith("/jdt"),
+                    "Lombok 合成 getter 调用应由 JDT 解析为 EXACT/jdt: " + calls);
         }
     }
 }

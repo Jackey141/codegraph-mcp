@@ -18,11 +18,30 @@ public final class Watcher {
 
     private final Path dbPath;
     private final long intervalMs;
+    private final int maxConsecutiveFailures;
     private volatile boolean stopped;
+    private volatile boolean abortedByFailures;
+    private volatile int consecutiveFailures;
 
     public Watcher(Path dbPath, long intervalMs) {
+        this(dbPath, intervalMs, 0);
+    }
+
+    /** v0.8.52：maxConsecutiveFailures > 0 时，连续确定性失败达到该次数后自动停止（默认 0 = 不限制，需手工中断）。 */
+    public Watcher(Path dbPath, long intervalMs, int maxConsecutiveFailures) {
         this.dbPath = dbPath.toAbsolutePath().normalize();
         this.intervalMs = Math.max(20L, intervalMs);
+        this.maxConsecutiveFailures = Math.max(0, maxConsecutiveFailures);
+    }
+
+    /** 是否因连续失败达到 --max-failures 上限而提前停止。 */
+    public boolean abortedByFailures() {
+        return abortedByFailures;
+    }
+
+    /** 停止时已累计的连续失败次数（成功或 up-to-date 会清零）。 */
+    public int consecutiveFailures() {
+        return consecutiveFailures;
     }
 
     /** 单次轮询：执行一次强制 catch-up（无改动时 synced=false, reason=up-to-date）。 */
@@ -55,8 +74,19 @@ public final class Watcher {
             Map<String, Object> r = pollOnce();
             // v0.8.40：同步成功与确定性失败（repo-missing / sync-failed* / poll-failed*）都回调，
             // 此前 watch 对仓库被删/同步失败完全静默，轮询循环看起来像挂死；up-to-date / no-index 仍静默
-            if (onSync != null && reportable(r)) {
+            boolean failure = !Boolean.TRUE.equals(r.get("synced")) && reportable(r);
+            if (reportable(r) && onSync != null) {
                 onSync.accept(r);
+            }
+            // v0.8.52：连续失败计数；达到 maxConsecutiveFailures 后自动停止（0=不限）
+            if (failure) {
+                consecutiveFailures++;
+                if (maxConsecutiveFailures > 0 && consecutiveFailures >= maxConsecutiveFailures) {
+                    abortedByFailures = true;
+                    break;
+                }
+            } else {
+                consecutiveFailures = 0;
             }
             if (maxPolls > 0 && polls >= maxPolls) {
                 break;

@@ -58,7 +58,8 @@ public final class McpHttpEndpoint {
     private static final Set<String> SUPPORTED_PROTOCOLS = Set.of("2025-06-18", "2025-03-26", "2024-11-05");
     private static final String LATEST_PROTOCOL = "2025-06-18";
     private static final String SKILL_URI = "codegraph://skill";
-    private static final int MAX_SSE_STREAMS = 64;
+    private static final int DEFAULT_MAX_SSE_STREAMS = 64;
+    private static final int MAX_SSE_EVENT_HISTORY = 256;
     private static final long DEFAULT_SSE_KEEPALIVE_MS = 15_000L;
 
     private final Path dbPath;
@@ -67,6 +68,7 @@ public final class McpHttpEndpoint {
     private final int port;
     private final String token;
     private final String dbDisplay;
+    private final int maxSseStreams;
 
     private Database db;
     private GraphQueryService service;
@@ -75,13 +77,49 @@ public final class McpHttpEndpoint {
     private AnalysisService analysis;
     private final Object queryLock = new Object();
     private final Map<String, Session> sessions = new ConcurrentHashMap<>();
-    /** 各会话的服务端推送消息队列（JSON-RPC 字符串），由 GET SSE 流消费。 */
-    private final Map<String, BlockingQueue<String>> sessionQueues = new ConcurrentHashMap<>();
+    /** 各会话的服务端推送消息队列（SSE 事件，带单调递增 id 供 Last-Event-ID 重放），由 GET SSE 流消费。 */
+    private final Map<String, BlockingQueue<SseEvent>> sessionQueues = new ConcurrentHashMap<>();
+    /** 各会话最近 SSE 事件历史（最多 {@link #MAX_SSE_EVENT_HISTORY} 条），用于 Last-Event-ID 断线重放。 */
+    private final Map<String, EventLog> sessionLogs = new ConcurrentHashMap<>();
     private final Map<String, SseConnection> sseConnections = new ConcurrentHashMap<>();
     private volatile boolean running = true;
     private volatile long sseKeepAliveMs = DEFAULT_SSE_KEEPALIVE_MS;
     private HttpServer server;
     private ExecutorService executor;
+
+    private record SseEvent(long id, String data) {
+    }
+
+    /** 会话级 SSE 事件日志：追加时分配会话内递增 id，仅保留最近若干条供 Last-Event-ID 重放。 */
+    private static final class EventLog {
+        private final java.util.ArrayDeque<SseEvent> events = new java.util.ArrayDeque<>();
+        private long nextId = 1;
+
+        synchronized SseEvent append(String data) {
+            SseEvent e = new SseEvent(nextId++, data);
+            events.addLast(e);
+            while (events.size() > MAX_SSE_EVENT_HISTORY) {
+                events.removeFirst();
+            }
+            return e;
+        }
+
+        synchronized List<SseEvent> after(String lastEventId) {
+            long since;
+            try {
+                since = Long.parseLong(lastEventId.trim());
+            } catch (RuntimeException e) {
+                return List.of();
+            }
+            List<SseEvent> out = new ArrayList<>();
+            for (SseEvent e : events) {
+                if (e.id() > since) {
+                    out.add(e);
+                }
+            }
+            return out;
+        }
+    }
 
     private static final class SseConnection {
         final String sessionId;
@@ -103,6 +141,20 @@ public final class McpHttpEndpoint {
         this.port = port;
         this.path = path == null || path.isBlank() ? "/mcp" : (path.startsWith("/") ? path : "/" + path);
         this.token = token == null || token.isBlank() ? null : token;
+        // v0.8.52：SSE 并发上限可配置（系统属性 codegraph.sse.maxStreams 或环境变量 CODEGRAPH_SSE_MAX_STREAMS，1..4096）
+        int maxStreams = DEFAULT_MAX_SSE_STREAMS;
+        String cfg = System.getProperty("codegraph.sse.maxStreams");
+        if (cfg == null || cfg.isBlank()) {
+            cfg = System.getenv("CODEGRAPH_SSE_MAX_STREAMS");
+        }
+        if (cfg != null && !cfg.isBlank()) {
+            try {
+                maxStreams = Math.max(1, Math.min(4096, Integer.parseInt(cfg.trim())));
+            } catch (NumberFormatException ignored) {
+                maxStreams = DEFAULT_MAX_SSE_STREAMS;
+            }
+        }
+        this.maxSseStreams = maxStreams;
     }
 
     /** 打开图谱库并构造服务（幂等；{@link #start()} 会自动调用）。 */
@@ -290,6 +342,7 @@ public final class McpHttpEndpoint {
                 pruneSessions(now);
                 sessions.put(newId, new Session(newId, chosen, now, now));
                 sessionQueues.put(newId, new ArrayBlockingQueue<>(256));
+                sessionLogs.put(newId, new EventLog());
                 ex.getResponseHeaders().set("Mcp-Session-Id", newId);
                 ex.getResponseHeaders().set("MCP-Protocol-Version", chosen);
                 initialized = true;
@@ -532,8 +585,9 @@ public final class McpHttpEndpoint {
         } else {
             sid = null; // 无会话头的独立 SSE 监听流（接收 keepalive 与后续扩展的全局推送）
         }
-        if (sseConnections.size() >= MAX_SSE_STREAMS) {
-            sendJson(ex, 503, Json.obj("error", "SSE 并发连接数已达上限（" + MAX_SSE_STREAMS + "），请稍后重试"));
+        if (sseConnections.size() >= maxSseStreams) {
+            sendJson(ex, 503, Json.obj("error", "SSE 并发连接数已达上限（" + maxSseStreams
+                    + "），请稍后重试（可用系统属性 codegraph.sse.maxStreams 或环境变量 CODEGRAPH_SSE_MAX_STREAMS 调整）"));
             return;
         }
 
@@ -548,8 +602,26 @@ public final class McpHttpEndpoint {
         conn.out = out;
         String connId = UUID.randomUUID().toString();
         sseConnections.put(connId, conn);
+        String lastEventId = ex.getRequestHeaders().getFirst("Last-Event-ID");
         try {
             writeSse(out, ": connected\n\n");
+            // v0.8.52：Last-Event-ID 断线重放——清空旧队列避免与重放重复，重放该 id 之后的历史事件后继续实时流
+            if (sid != null && lastEventId != null && !lastEventId.isBlank()) {
+                EventLog log = sessionLogs.get(sid);
+                BlockingQueue<SseEvent> q = sessionQueues.get(sid);
+                List<SseEvent> replay = List.of();
+                if (log != null) {
+                    synchronized (log) {
+                        replay = log.after(lastEventId);
+                        if (q != null) {
+                            q.clear();
+                        }
+                    }
+                }
+                for (SseEvent ev : replay) {
+                    writeSse(out, sseFrame(ev));
+                }
+            }
             long lastWriteAt = System.currentTimeMillis();
             while (running && !conn.closed) {
                 // 会话被 DELETE 或过期淘汰时自动关闭对应 SSE 流
@@ -559,11 +631,11 @@ public final class McpHttpEndpoint {
                 long now = System.currentTimeMillis();
                 long remainHeartbeat = Math.max(0L, sseKeepAliveMs - (now - lastWriteAt));
                 long waitMs = Math.min(Math.max(remainHeartbeat, 10L), 500L);
-                String msg = null;
-                BlockingQueue<String> q = sid == null ? null : sessionQueues.get(sid);
+                SseEvent ev = null;
+                BlockingQueue<SseEvent> q = sid == null ? null : sessionQueues.get(sid);
                 if (q != null) {
                     try {
-                        msg = q.poll(waitMs, TimeUnit.MILLISECONDS);
+                        ev = q.poll(waitMs, TimeUnit.MILLISECONDS);
                     } catch (InterruptedException ie) {
                         Thread.currentThread().interrupt();
                         break;
@@ -576,10 +648,8 @@ public final class McpHttpEndpoint {
                         break;
                     }
                 }
-                if (msg != null) {
-                    // JSON 由 Json.compact 生成，内部换行已转义；仍防御性去掉裸 CR/LF 保证 SSE 单行 data 帧
-                    String clean = msg.replace("\r", "").replace("\n", "");
-                    writeSse(out, "event: message\ndata: " + clean + "\n\n");
+                if (ev != null) {
+                    writeSse(out, sseFrame(ev));
                     lastWriteAt = System.currentTimeMillis();
                 } else if (System.currentTimeMillis() - lastWriteAt >= sseKeepAliveMs) {
                     writeSse(out, ": keepalive\n\n");
@@ -604,13 +674,27 @@ public final class McpHttpEndpoint {
         out.flush();
     }
 
+    /** 把单条 SSE 事件序列化为帧：带 id 供客户端断线后通过 Last-Event-ID 续传。JSON 由 Json.compact 生成，内部换行已转义；仍防御性去掉裸 CR/LF。 */
+    private static String sseFrame(SseEvent ev) {
+        String clean = ev.data().replace("\r", "").replace("\n", "");
+        return "id: " + ev.id() + "\nevent: message\ndata: " + clean + "\n\n";
+    }
+
     /** 向指定会话的 SSE 推送队列投递 JSON-RPC 消息（测试或后续服务端通知使用）；返回 false 表示会话不存在或队列满。 */
     boolean enqueueSessionMessage(String sessionId, Map<String, Object> message) {
         if (sessionId == null || message == null || !sessions.containsKey(sessionId)) {
             return false;
         }
-        BlockingQueue<String> q = sessionQueues.get(sessionId);
-        return q != null && q.offer(Json.compact(message));
+        BlockingQueue<SseEvent> q = sessionQueues.get(sessionId);
+        EventLog log = sessionLogs.get(sessionId);
+        if (q == null || log == null) {
+            return false;
+        }
+        String data = Json.compact(message);
+        synchronized (log) {
+            SseEvent ev = log.append(data);
+            return q.offer(ev);
+        }
     }
 
     /** 测试辅助：调整 SSE 心跳间隔（最小 50ms）。 */
@@ -630,6 +714,7 @@ public final class McpHttpEndpoint {
             return;
         }
         sessionQueues.remove(sid);
+        sessionLogs.remove(sid);
         // 该会话上的 SSE 循环会在下一轮（≤500ms）检测到会话已移除并结束流
         send(ex, 204, "text/plain; charset=utf-8", new byte[0]);
     }
@@ -819,6 +904,7 @@ public final class McpHttpEndpoint {
         long ttl = 24L * 3600 * 1000;
         sessions.entrySet().removeIf(e -> now - e.getValue().lastSeen() > ttl);
         sessionQueues.keySet().removeIf(id -> !sessions.containsKey(id));
+        sessionLogs.keySet().removeIf(id -> !sessions.containsKey(id));
     }
 
     private byte[] readBody(HttpExchange ex) throws IOException {

@@ -6,7 +6,7 @@
 
   <groupId>com.codegraph</groupId>
   <artifactId>codegraph-mcp</artifactId>
-  <version>0.8.51</version>
+  <version>0.8.52</version>
   <packaging>jar</packaging>
 
   <name>codegraph-mcp</name>

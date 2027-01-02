@@ -102,8 +102,8 @@ public final class JdtResolver implements PreciseResolver {
 
     private final Path repoRoot;
     private final List<Path> sourceRoots;
-    private final String[] envClasspath;
-    private final String[] envSourcepath;
+    private String[] envClasspath;
+    private String[] envSourcepath;
     private final Map<String, String> compilerOptions;
     /** relPath（/ 分隔）→（行号 → 该行事实）；空 Map 表示该文件已处理但无事实。 */
     private final Map<String, Map<Integer, List<Fact>>> cache = new HashMap<>();
@@ -119,6 +119,8 @@ public final class JdtResolver implements PreciseResolver {
     private final int classpathCount;
     /** 是否额外收集类型引用 / 覆写事实（v0.8.0 完整接管需要；JDT+Lombok 保留 Solver 时不需要，省去一次绑定遍历）。 */
     private final boolean extraFacts;
+    /** v0.8.52：Lombok 仓库——解析前向源文本注入同一行内的合成成员桩，让 JDT 绑定能看到 Lombok 生成方法。 */
+    private final boolean lombokStubs;
     private int parsedFiles;
     private int totalFacts;
     private int totalTypeFacts;
@@ -127,9 +129,10 @@ public final class JdtResolver implements PreciseResolver {
     private boolean batchAttempted;
 
     private JdtResolver(Path repoRoot, List<Path> sourceRoots, String[] envClasspath, String[] envSourcepath,
-                        Map<String, String> compilerOptions, boolean extraFacts) {
+                        Map<String, String> compilerOptions, boolean extraFacts, boolean lombokStubs) {
         this.repoRoot = repoRoot;
         this.extraFacts = extraFacts;
+        this.lombokStubs = lombokStubs;
         this.sourceRoots = List.copyOf(sourceRoots);
         this.sourceRootCount = sourceRoots.size();
         this.envClasspath = envClasspath;
@@ -148,6 +151,15 @@ public final class JdtResolver implements PreciseResolver {
      */
     public static JdtResolver create(Path repoRoot, List<Path> sourceRoots, List<String> classpathEntries,
                                      boolean extraFacts) {
+        return create(repoRoot, sourceRoots, classpathEntries, extraFacts, false);
+    }
+
+    /**
+     * @param lombokStubs v0.8.52：Lombok 仓库为 true——解析前按同一行内桩注入合成成员，使 JDT 完整接管
+     *                    getter/setter/构造器/builder 调用与类型引用（不再依赖 Symbol Solver）
+     */
+    public static JdtResolver create(Path repoRoot, List<Path> sourceRoots, List<String> classpathEntries,
+                                     boolean extraFacts, boolean lombokStubs) {
         Path root = repoRoot.toAbsolutePath().normalize();
         List<Path> roots = new ArrayList<>(sourceRoots == null ? List.of() : sourceRoots);
         if (roots.isEmpty()) {
@@ -168,7 +180,7 @@ public final class JdtResolver implements PreciseResolver {
 
         Map<String, String> options = JavaCore.getOptions();
         JavaCore.setComplianceOptions(JavaCore.VERSION_21, options);
-        return new JdtResolver(root, roots, cp.toArray(String[]::new), sp, options, extraFacts);
+        return new JdtResolver(root, roots, cp.toArray(String[]::new), sp, options, extraFacts, lombokStubs);
     }
 
     /**
@@ -247,27 +259,48 @@ public final class JdtResolver implements PreciseResolver {
             return;
         }
         batchAttempted = true;
+        String[] savedClasspath = envClasspath;
+        String[] savedSourcepath = envSourcepath;
+        Path mirrorDir = null;
         try {
             String[] paths = new String[todo.size()];
             String[] encodings = new String[todo.size()];
             String[] units = new String[todo.size()];
             Map<String, String> keyByAbs = new HashMap<>();
+            Map<String, Path> mirrorByKey = new HashMap<>();
+            if (lombokStubs) {
+                // v0.8.52：Lombok 仓库——在临时镜像目录写一份注入合成成员桩（同行，行号不变）的源码树，
+                // 并把 sourcepath/classpath 的源码根指向镜像，使 JDT 跨文件绑定也能看到 Lombok 合成成员。
+                try {
+                    mirrorDir = buildLombokMirror(todo, absByKey, mirrorByKey);
+                } catch (IOException e) {
+                    // 镜像准备工作失败：退回原始源文件（单文件路径仍会注入桩）
+                    mirrorDir = null;
+                    mirrorByKey.clear();
+                }
+            }
             for (int i = 0; i < todo.size(); i++) {
                 String key = todo.get(i);
                 Path abs = absByKey.get(key);
-                paths[i] = abs.toString();
+                Path srcFile = lombokStubs && mirrorByKey.containsKey(key) ? mirrorByKey.get(key) : abs;
+                paths[i] = srcFile.toString();
                 // v0.8.33：与 JavaFileAnalyzer/Text.read 同口径按文件探测 UTF-8→GBK，
-                // 避免 GBK 源码在 JDT 批量 createASTs 中按 UTF-8 解码产生乱码/绑定失败
-                try {
-                    encodings[i] = com.codegraph.util.Text.encodingOf(Files.readAllBytes(abs));
-                } catch (IOException e) {
+                // 避免 GBK 源码在 JDT 批量 createASTs 中按 UTF-8 解码产生乱码/绑定失败；
+                // v0.8.52：Lombok 镜像统一为 UTF-8
+                if (lombokStubs && mirrorByKey.containsKey(key)) {
                     encodings[i] = "UTF-8";
+                } else {
+                    try {
+                        encodings[i] = com.codegraph.util.Text.encodingOf(Files.readAllBytes(abs));
+                    } catch (IOException e) {
+                        encodings[i] = "UTF-8";
+                    }
                 }
                 units[i] = unitName(abs);
-                keyByAbs.put(abs.toString(), key);
+                keyByAbs.put(srcFile.toString(), key);
             }
             ASTParser parser = newParser();
-            parser.createASTs(paths, encodings, units, new FileASTRequestor() {
+            FileASTRequestor requestor = new FileASTRequestor() {
                 @Override
                 public void acceptAST(String sourceFilePath, CompilationUnit ast) {
                     String key = keyByAbs.get(sourceFilePath);
@@ -306,9 +339,114 @@ public final class JdtResolver implements PreciseResolver {
                     refCache.put(key, rfs);
                     overrideCache.put(key, ofs);
                 }
-            }, null);
+            };
+            parser.createASTs(paths, encodings, units, requestor, null);
         } catch (RuntimeException | LinkageError e) {
             // 批处理失败：未命中缓存的文件留给 factsFor 逐文件解析（那里会吞掉异常并返回空事实）
+        } finally {
+            envClasspath = savedClasspath;
+            envSourcepath = savedSourcepath;
+            if (mirrorDir != null) {
+                deleteTree(mirrorDir);
+            }
+        }
+    }
+
+    /**
+     * v0.8.52：为 Lombok 仓库生成临时源码镜像——每个源码根下所有 .java 按同一相对路径写入临时目录，
+     * 文本经 {@link LombokSupport#injectSyntheticStubs(String)} 注入同行合成成员桩；同时把 JDT 的
+     * sourcepath/classpath 源码根指向镜像（原源码根替换为镜像根，jar 等其它 classpath 项保留）。
+     */
+    private Path buildLombokMirror(List<String> todo, Map<String, Path> absByKey,
+                                   Map<String, Path> mirrorByKey) throws IOException {
+        Path mirrorDir = Files.createTempDirectory("codegraph-jdt-lombok-");
+        List<Path> roots = sourceRoots.isEmpty() ? List.of(repoRoot) : sourceRoots;
+        Map<String, String> rootMap = new HashMap<>();
+        List<String> mirrorRoots = new ArrayList<>();
+        int idx = 0;
+        for (Path r : roots) {
+            Path absRoot = r.toAbsolutePath().normalize();
+            Path mirrorRoot = mirrorDir.resolve("r" + (idx++)).toAbsolutePath().normalize();
+            rootMap.put(absRoot.toString(), mirrorRoot.toString());
+            mirrorRoots.add(mirrorRoot.toString());
+            if (!Files.isDirectory(absRoot)) {
+                continue;
+            }
+            try (java.util.stream.Stream<Path> walk = Files.walk(absRoot)) {
+                for (Path f : walk.filter(Files::isRegularFile)
+                        .filter(p -> p.getFileName().toString().endsWith(".java")).toList()) {
+                    String text = "";
+                    try {
+                        text = com.codegraph.util.Text.read(f);
+                    } catch (IOException | RuntimeException ignored) {
+                        // 读取失败写空源，避免整批失败
+                    }
+                    String injected = LombokSupport.injectSyntheticStubs(text);
+                    Path target = mirrorRoot.resolve(absRoot.relativize(f).toString());
+                    if (target.getParent() != null) {
+                        Files.createDirectories(target.getParent());
+                    }
+                    Files.writeString(target, injected, java.nio.charset.StandardCharsets.UTF_8);
+                }
+            }
+        }
+        // 把原始 sourceRoots 映射为镜像（优先最长匹配）
+        for (String key : todo) {
+            Path abs = absByKey.get(key).toAbsolutePath().normalize();
+            Path bestRoot = null;
+            for (Path r : roots) {
+                Path absRoot = r.toAbsolutePath().normalize();
+                if (abs.startsWith(absRoot) && (bestRoot == null || absRoot.getNameCount() > bestRoot.getNameCount())) {
+                    bestRoot = absRoot;
+                }
+            }
+            if (bestRoot != null) {
+                String mirrorRoot = rootMap.get(bestRoot.toString());
+                if (mirrorRoot != null) {
+                    Path target = Path.of(mirrorRoot).resolve(bestRoot.relativize(abs).toString());
+                    if (Files.isRegularFile(target)) {
+                        mirrorByKey.put(key, target);
+                    }
+                }
+            }
+        }
+        // 替换 JDT 环境：sourcepath = 镜像根；classpath 中原源码根项替换为镜像根
+        envSourcepath = mirrorRoots.toArray(String[]::new);
+        List<String> cp = new ArrayList<>();
+        for (String entry : savedClasspathForSwap()) {
+            String norm = entry;
+            try {
+                norm = Path.of(entry).toAbsolutePath().normalize().toString();
+            } catch (RuntimeException ignored) {
+                // keep raw
+            }
+            cp.add(rootMap.getOrDefault(norm, entry));
+        }
+        for (String mr : mirrorRoots) {
+            if (!cp.contains(mr)) {
+                cp.add(mr);
+            }
+        }
+        envClasspath = cp.toArray(String[]::new);
+        return mirrorDir;
+    }
+
+    private String[] savedClasspathForSwap() {
+        // envClasspath 在进入 buildLombokMirror 前尚未替换（持原始值）
+        return envClasspath == null ? new String[0] : envClasspath;
+    }
+
+    private static void deleteTree(Path dir) {
+        try (java.util.stream.Stream<Path> walk = Files.walk(dir)) {
+            walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> {
+                try {
+                    Files.deleteIfExists(p);
+                } catch (IOException ignored) {
+                    // 临时目录清理失败不影响主流程
+                }
+            });
+        } catch (IOException | RuntimeException ignored) {
+            // ignore
         }
     }
 
@@ -410,6 +548,9 @@ public final class JdtResolver implements PreciseResolver {
                 String source = com.codegraph.util.Text.read(file);
                 if (!source.isEmpty() && source.charAt(0) == '\uFEFF') {
                     source = source.substring(1);
+                }
+                if (lombokStubs) {
+                    source = LombokSupport.injectSyntheticStubs(source);
                 }
                 ASTParser parser = newParser();
                 parser.setUnitName(unitName(file.toAbsolutePath().normalize()));

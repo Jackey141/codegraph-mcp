@@ -116,6 +116,28 @@ class WatcherTest {
         }
     }
 
+    /** v0.8.52：--max-failures 连续确定性失败达到上限后自动停止，避免后台 watch 无限刷失败事件。 */
+    @Test
+    void runStopsAfterMaxConsecutiveFailures() throws Exception {
+        Path repo = tmp.resolve("watch-abort");
+        write(repo, "src/demo/D.java", "package demo;\npublic class D { public void go() { } }\n");
+        Path db = tmp.resolve("watch-abort.db");
+        new ProjectIndexer().index(repo, db, false);
+        try (java.util.stream.Stream<Path> s = Files.walk(repo)) {
+            s.sorted(java.util.Comparator.reverseOrder()).forEach(pp -> {
+                try { Files.deleteIfExists(pp); } catch (IOException ignored) { }
+            });
+        }
+        Watcher watcher = new Watcher(db, 20, 2);
+        List<Map<String, Object>> events = new ArrayList<>();
+        int polls = watcher.run(10, events::add);
+        assertEquals(2, polls, "连续 2 次失败后应自动停止（无需等到 max-polls）");
+        assertTrue(watcher.abortedByFailures());
+        assertEquals(2, watcher.consecutiveFailures());
+        assertEquals(2, events.size(), events.toString());
+        assertEquals("repo-missing", events.get(0).get("reason"));
+    }
+
     private static void write(Path root, String rel, String content) throws IOException {
         Path f = root.resolve(rel);
         Files.createDirectories(f.getParent());

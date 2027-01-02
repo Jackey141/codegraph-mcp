@@ -953,54 +953,40 @@ public final class GraphStore {
     public record ExternalRef(String childKey, String parentFqn, String edgeKind, String filePath, int line) {
     }
 
-    /** 从 symbols 表全量重建 FTS5 索引（索引结束或 deleteFile 后调用，幂等）。 */
+    /** 从 symbols 表全量重建 FTS5 索引（索引结束或 deleteFile 后调用，幂等；v0.8.52 按汉字/驼峰切分布局）。 */
     public void rebuildSymbolFts() {
-        try (Statement st = conn.createStatement()) {
-            st.executeUpdate("DELETE FROM symbols_fts");
-            st.executeUpdate("INSERT INTO symbols_fts(symbol_key, name, qualified_name, signature, javadoc) "
-                    + "SELECT symbol_key, name, qualified_name, COALESCE(signature, ''), COALESCE(javadoc, '') FROM symbols");
+        try {
+            FtsText.rebuildSymbols(conn);
         } catch (SQLException e) {
             throw new IllegalStateException("重建 FTS 索引失败: " + e.getMessage(), e);
         }
     }
 
-    /** 把自然语言/标识符查询转成保守的 FTS5 表达式（ASCII 标识符前缀 + 中文短语，AND 组合）；空则返回 null。 */
+    /** 把自然语言/标识符查询转成保守的 FTS5 表达式（与索引端同一套汉字/驼峰切分）；空则返回 null。 */
     static String ftsQuery(String query) {
-        if (query == null || query.isBlank()) {
-            return null;
-        }
-        java.util.regex.Matcher m = java.util.regex.Pattern
-                .compile("[A-Za-z_$][A-Za-z0-9_$]*|[0-9]+|[\\p{IsHan}]+").matcher(query);
-        java.util.LinkedHashSet<String> parts = new java.util.LinkedHashSet<>();
-        while (m.find()) {
-            String t = m.group();
-            if (t.matches("[A-Za-z_$][A-Za-z0-9_$]*") || t.matches("[0-9]+")) {
-                parts.add(t + "*");
-            } else {
-                parts.add("\"" + t.replace("\"", "\"\"") + "\"");
-            }
-            if (parts.size() >= 8) {
-                break;
-            }
-        }
-        return parts.isEmpty() ? null : String.join(" AND ", parts);
+        return FtsText.query(query);
     }
 
-    /** FTS5 符号检索：按 bm25 排序返回 symbol_key 与匹配片段（javadoc 片段）。 */
+    /** FTS5 符号检索：按 bm25 排序返回 symbol_key 与基于原文（非切分文本）的 Javadoc 片段。 */
     public List<FtsHit> searchSymbolFts(String query, int limit) {
         String fq = ftsQuery(query);
         if (fq == null) {
             return List.of();
         }
+        List<String> toks = likeTokens(query);
         List<FtsHit> out = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT symbol_key, snippet(symbols_fts, 4, '[', ']', '…', 12) FROM symbols_fts "
+                "SELECT symbols_fts.symbol_key, s.javadoc FROM symbols_fts "
+                        + "JOIN symbols s ON s.symbol_key = symbols_fts.symbol_key "
                         + "WHERE symbols_fts MATCH ? ORDER BY bm25(symbols_fts) LIMIT ?")) {
             ps.setString(1, fq);
             ps.setInt(2, Math.max(1, limit));
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
-                    out.add(new FtsHit(rs.getString(1), rs.getString(2)));
+                    String jd = rs.getString(2);
+                    String hitTok = jd == null ? null : firstContained(jd, toks);
+                    String snippet = hitTok == null ? null : excerpt(jd, hitTok, 24);
+                    out.add(new FtsHit(rs.getString(1), snippet));
                 }
             }
         } catch (SQLException e) {
@@ -1008,7 +994,7 @@ public final class GraphStore {
             out.clear();
         }
         if (out.isEmpty() && query != null && !query.isBlank()) {
-            // FTS 无命中时的子串兜底：unicode61 不拆汉字与驼峰（「支付」匹配不到「支付订单」、「tax」匹配不到「applyTax」）→ LIKE 兜底
+            // FTS 无命中时的子串兜底（如 "pplyTax" 这类非边界子串）：按原文做 AND LIKE 匹配
             return likeSymbolHits(query.trim(), limit);
         }
         return out;
@@ -1178,8 +1164,8 @@ public final class GraphStore {
                     pd.setString(7, (String) d[6]);
                     pd.addBatch();
                     pf.setString(1, (String) d[0]);
-                    pf.setString(2, (String) d[2]);
-                    pf.setString(3, (String) d[6]);
+                    pf.setString(2, FtsText.index((String) d[2]));
+                    pf.setString(3, FtsText.index((String) d[6]));
                     pf.addBatch();
                 }
                 pd.executeBatch();
@@ -1202,17 +1188,17 @@ public final class GraphStore {
         }
     }
 
-    /** 文档 FTS 检索（title/content 匹配），返回文档元数据 + 片段；中文子串无 FTS 命中时用 LIKE 兜底。 */
+    /** 文档 FTS 检索（title/content 匹配），返回文档元数据 + 基于原文的片段；无 FTS 命中时用 LIKE 兜底。 */
     public List<Map<String, Object>> searchDocuments(String query, int limit) {
         String fq = ftsQuery(query);
         List<Map<String, Object>> out = new ArrayList<>();
         if (fq == null) {
             return out;
         }
+        List<String> toks = likeTokens(query);
         try (PreparedStatement ps = conn.prepareStatement(
-                "SELECT d.doc_key, d.kind, d.title, d.file_path, d.line, d.symbol_key, "
-                        + "snippet(documents_fts, 2, '[', ']', '…', 16) FROM documents_fts "
-                        + "JOIN documents d ON d.doc_key = documents_fts.doc_key "
+                "SELECT d.doc_key, d.kind, d.title, d.file_path, d.line, d.symbol_key, d.content "
+                        + "FROM documents_fts JOIN documents d ON d.doc_key = documents_fts.doc_key "
                         + "WHERE documents_fts MATCH ? ORDER BY bm25(documents_fts) LIMIT ?")) {
             ps.setString(1, fq);
             ps.setInt(2, Math.max(1, limit));
@@ -1221,11 +1207,18 @@ public final class GraphStore {
                     Map<String, Object> m = new LinkedHashMap<>();
                     m.put("docKey", rs.getString(1));
                     m.put("kind", rs.getString(2));
-                    m.put("title", rs.getString(3));
+                    String title = rs.getString(3);
+                    String content = rs.getString(7);
+                    m.put("title", title);
                     m.put("file", rs.getString(4));
                     m.put("line", rs.getInt(5));
                     m.put("symbolKey", rs.getString(6));
-                    m.put("snippet", rs.getString(7));
+                    String titleTok = title == null ? null : firstContained(title, toks);
+                    String src = titleTok != null ? title : content;
+                    String tok = titleTok != null ? titleTok : (content == null ? null : firstContained(content, toks));
+                    String snippet = tok != null ? excerpt(src, tok, 32)
+                            : (src == null ? "" : excerpt(src, toks.isEmpty() ? "" : toks.get(0), 32));
+                    m.put("snippet", snippet);
                     out.add(m);
                 }
             }

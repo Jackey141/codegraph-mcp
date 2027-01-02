@@ -37,11 +37,12 @@ class McpHttpEndpointTest {
     private static McpHttpEndpoint endpoint;
     private static String base;
     private static String sessionId;
+    private static Path dbFile;
 
     @BeforeAll
     static void setUp() throws Exception {
         Path tmp = Files.createTempDirectory("cg-mcp-http-test");
-        Path dbFile = tmp.resolve("graph.db");
+        dbFile = tmp.resolve("graph.db");
         new ProjectIndexer().index(FIXTURE, dbFile, false);
         endpoint = new McpHttpEndpoint(dbFile, "127.0.0.1", 0, "/mcp", TOKEN);
         endpoint.start();
@@ -222,6 +223,87 @@ class McpHttpEndpointTest {
             }
         } finally {
             endpoint.setSseKeepAliveMillis(15_000L);
+        }
+    }
+
+    /** v0.8.52：SSE 帧带递增 id；带 Last-Event-ID 重连时只重放缺失事件且不与队列重复，后续实时事件继续按新 id 推送。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void getMcpSseReplaysEventsAfterLastEventId() throws Exception {
+        HttpResponse<String> init = post("{\"jsonrpc\":\"2.0\",\"id\":9301,\"method\":\"initialize\",\"params\":{}}", null, TOKEN);
+        assertEquals(200, init.statusCode());
+        String sid = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+        assertTrue(endpoint.enqueueSessionMessage(sid, Json.obj("jsonrpc", "2.0", "method", "notifications/message",
+                "params", Json.obj("level", "info", "data", "msg-1"))));
+        assertTrue(endpoint.enqueueSessionMessage(sid, Json.obj("jsonrpc", "2.0", "method", "notifications/message",
+                "params", Json.obj("level", "info", "data", "msg-2"))));
+
+        endpoint.setSseKeepAliveMillis(500L);
+        try {
+            HttpRequest req = HttpRequest.newBuilder(URI.create(base))
+                    .header("Accept", "text/event-stream")
+                    .header("Authorization", "Bearer " + TOKEN)
+                    .header("Mcp-Session-Id", sid)
+                    .header("Last-Event-ID", "1")
+                    .GET().build();
+            HttpResponse<InputStream> resp = CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            assertEquals(200, resp.statusCode());
+            InputStream in = resp.body();
+            BlockingQueue<String> lines = startLineReader(in);
+            readUntil(lines, 3000, ": connected");
+            String idLine = readUntil(lines, 3000, "id: ");
+            assertEquals("id: 2", idLine, "Last-Event-ID=1 应只重放 id 2，不重复 id 1: " + idLine);
+            String dataLine = readUntil(lines, 2000, "data: ");
+            Map<String, Object> replayed = map(MiniJson.parse(dataLine.substring(6).trim()));
+            assertEquals("msg-2", map(replayed.get("params")).get("data"), replayed.toString());
+
+            // 重连后的实时事件继续按会话内递增 id 推送
+            assertTrue(endpoint.enqueueSessionMessage(sid, Json.obj("jsonrpc", "2.0", "method", "notifications/message",
+                    "params", Json.obj("level", "info", "data", "msg-3"))));
+            assertEquals("id: 3", readUntil(lines, 3000, "id: "));
+            Map<String, Object> live = map(MiniJson.parse(readUntil(lines, 2000, "data: ").substring(6).trim()));
+            assertEquals("msg-3", map(live.get("params")).get("data"), live.toString());
+
+            HttpRequest del = HttpRequest.newBuilder(URI.create(base)).header("Authorization", "Bearer " + TOKEN)
+                    .header("Mcp-Session-Id", sid).DELETE().build();
+            assertEquals(204, CLIENT.send(del, HttpResponse.BodyHandlers.ofString()).statusCode());
+            readUntil(lines, 3000, "__EOF__");
+            try {
+                in.close();
+            } catch (Exception ignored) {
+            }
+        } finally {
+            endpoint.setSseKeepAliveMillis(15_000L);
+        }
+    }
+
+    /** v0.8.52：SSE 并发上限可由系统属性配置，超限返回 503。 */
+    @Test
+    void getMcpSseMaxStreamsIsConfigurable() throws Exception {
+        System.setProperty("codegraph.sse.maxStreams", "1");
+        McpHttpEndpoint ep = new McpHttpEndpoint(dbFile, "127.0.0.1", 0, "/mcp", TOKEN);
+        ep.start();
+        try {
+            String b = "http://127.0.0.1:" + ep.boundPort() + "/mcp";
+            HttpRequest first = HttpRequest.newBuilder(URI.create(b)).header("Accept", "text/event-stream")
+                    .header("Authorization", "Bearer " + TOKEN).GET().build();
+            HttpResponse<InputStream> r1 = CLIENT.send(first, HttpResponse.BodyHandlers.ofInputStream());
+            assertEquals(200, r1.statusCode());
+            BlockingQueue<String> lines = startLineReader(r1.body());
+            readUntil(lines, 3000, ": connected");
+            HttpRequest second = HttpRequest.newBuilder(URI.create(b)).header("Accept", "text/event-stream")
+                    .header("Authorization", "Bearer " + TOKEN).GET().build();
+            HttpResponse<String> r2 = CLIENT.send(second, HttpResponse.BodyHandlers.ofString());
+            assertEquals(503, r2.statusCode(), r2.body());
+            assertTrue(r2.body().contains("codegraph.sse.maxStreams"), r2.body());
+            try {
+                r1.body().close();
+            } catch (Exception ignored) {
+            }
+        } finally {
+            ep.stop();
+            System.clearProperty("codegraph.sse.maxStreams");
         }
     }
 

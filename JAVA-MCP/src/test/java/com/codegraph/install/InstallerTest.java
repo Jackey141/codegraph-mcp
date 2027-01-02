@@ -421,6 +421,34 @@ class InstallerTest {
         assertTrue(java.nio.file.Files.readString(configFile, StandardCharsets.UTF_8).contains("bad-value"));
     }
 
+    /** v0.8.52：手工改写的自有条目（去掉 mcp/-jar，仅保留 .codegraph/graph.db 或 codegraph 命令路径）仍可归属卸载；第三方同名仍受保护。 */
+    @Test
+    void uninstallRecognizesEditedOwnEntryWithResidualMarkers() throws Exception {
+        String ownDbCfg = "{\"mcpServers\":{\"codegraph\":{\"command\":\"java\",\"args\":[\"-cp\",\"/opt/custom\",\"demo.Main\",\"--db\",\"/work/proj/.codegraph/graph.db\"]}}}";
+        Files.writeString(configFile, ownDbCfg, StandardCharsets.UTF_8);
+        Installer.Options o = options();
+        o.uninstall = true;
+        Map<String, Object> res = new Installer().install(o);
+        assertEquals("removed", res.get("action"), res.toString());
+        assertFalse(Files.exists(configFile), "仅剩该条目时卸载后配置文件应被删除");
+
+        String ownCmdCfg = "{\"mcpServers\":{\"codegraph\":{\"command\":\"/opt/codegraph/start.sh\",\"args\":[\"mcp\"]}}}";
+        Files.writeString(configFile, ownCmdCfg, StandardCharsets.UTF_8);
+        Installer.Options o2 = options();
+        o2.uninstall = true;
+        Map<String, Object> res2 = new Installer().install(o2);
+        assertEquals("removed", res2.get("action"), res2.toString());
+        assertFalse(Files.exists(configFile));
+
+        String foreignDb = "{\"mcpServers\":{\"codegraph\":{\"command\":\"node\",\"args\":[\"srv.js\",\"--db\",\"codegraph.db\"]}}}";
+        Files.writeString(configFile, foreignDb, StandardCharsets.UTF_8);
+        Installer.Options o3 = options();
+        o3.uninstall = true;
+        Map<String, Object> foreign = new Installer().install(o3);
+        assertEquals("skipped-foreign", foreign.get("action"), foreign.toString());
+        assertEquals(foreignDb, Files.readString(configFile, StandardCharsets.UTF_8));
+    }
+
     /** v0.8.47：归属判定覆盖项目/cursor/vscode 配置与 launcher/custom-jar 模式，正常安装后 --uninstall 都能干净卸载。 */
     @Test
     void uninstallRecognizesAllOwnEntryFormsAndRemovesThem() throws Exception {

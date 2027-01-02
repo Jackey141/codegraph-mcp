@@ -77,12 +77,12 @@ public final class CommandSpec {
         m.put("report", new Spec("report [--db <file>] [--out file.md|file.html] [--html] [--max-nodes N] [--check] [--json] [--limit N] [--max-cycles N] [--min-exact-ratio R] [--max-unresolved N] [--max-complexity N]",
                 Set.of("out", "limit", "max-cycles", "min-exact-ratio", "max-unresolved", "max-complexity", "max-nodes"),
                 Set.of("check", "json", "html")));
-        m.put("watch", new Spec("watch [--db <file>] [--interval ms] [--max-polls N]",
-                Set.of("interval", "max-polls"), Set.of()));
+        m.put("watch", new Spec("watch [--db <file>] [--interval ms] [--max-polls N] [--max-failures N]",
+                Set.of("interval", "max-polls", "max-failures"), Set.of()));
         m.put("memory", new Spec("memory add <title> (--content <text> | --file <md>) [--symbols k1,k2] | list | show <id> | search <query> [--repo <dir>] [--db <file>]",
                 Set.of("content", "file", "symbols", "repo"), Set.of()));
-        m.put("workspace", new Spec("workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] [--deep] [--depth 1..5] | add <repo-path> [dir] [--force] | remove <name|path> [dir] | exclude <pattern> [dir] | unexclude <pattern> [dir]",
-                Set.of("depth"), Set.of("force", "deep")));
+        m.put("workspace", new Spec("workspace init [dir] [--force] [--deep] [--depth 1..5] | list [dir] | status [dir] [--deep] [--depth 1..5] | add <repo-path> [dir] [--force] | remove <name|path> [dir] [--all] | exclude <pattern> [dir] | unexclude <pattern> [dir]",
+                Set.of("depth"), Set.of("force", "deep", "all")));
         return m;
     }
 
@@ -147,6 +147,7 @@ public final class CommandSpec {
         checkedInt(a, "interval", 50, 3600000);
         // v0.8.31：Main.watch 默认 0 且 Watcher.run(0) 表示不限轮询次数，此前下界 1 导致 --max-polls 0 被拒
         checkedInt(a, "max-polls", 0, 100000);
+        checkedInt(a, "max-failures", 0, 100000);
         checkedInt(a, "min-size", 2, 100);
         checkedInt(a, "max-cycles", 0, 100);
         checkedInt(a, "max-unresolved", 0, 100000);
@@ -210,7 +211,10 @@ public final class CommandSpec {
                 } else if (sub.equals("add")) {
                     subOpts = Set.of();
                     subFlags = Set.of("force");
-                } else if (Set.of("remove", "exclude", "unexclude").contains(sub)) {
+                } else if (sub.equals("remove")) {
+                    subOpts = Set.of();
+                    subFlags = Set.of("all");
+                } else if (Set.of("exclude", "unexclude").contains(sub)) {
                     subOpts = Set.of();
                     subFlags = Set.of();
                 }

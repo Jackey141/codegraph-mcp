@@ -92,8 +92,9 @@ public final class FreshnessManager {
         try {
             existing = store.loadFiles();
             // 与索引器同一范围规则：清单存在时只统计清单内仓库、并跳过 excluded 文件
+            // v0.8.52：坏清单（Workspace.read 抛错）不再被 catch 吞成「无变化」，向上传递由调用方显式报 sync-failed
             files = Workspace.filterScoped(root, SourceScanner.scan(root), Workspace.read(root).orElse(null));
-        } catch (IOException | RuntimeException e) {
+        } catch (IOException e) {
             return empty;
         }
         List<String> added = new ArrayList<>();
@@ -130,7 +131,12 @@ public final class FreshnessManager {
     }
 
     public boolean isStale() {
-        return !pendingChanges().isEmpty();
+        try {
+            return !pendingChanges().isEmpty();
+        } catch (IllegalArgumentException e) {
+            // v0.8.52：清单损坏无法判断新鲜度时按 stale 处理（避免伪装成 up-to-date）
+            return true;
+        }
     }
 
     /**
@@ -162,7 +168,13 @@ public final class FreshnessManager {
         if (!Files.isDirectory(root)) {
             return remember(outcome("repo-missing"));
         }
-        Pending pending = pendingChanges();
+        Pending pending;
+        try {
+            pending = pendingChanges();
+        } catch (IllegalArgumentException e) {
+            // v0.8.52：清单损坏时显式报告 sync-failed（不再静默 up-to-date）
+            return remember(outcome("sync-failed: " + e.getMessage()));
+        }
         if (pending.isEmpty()) {
             return remember(outcome("up-to-date"));
         }
@@ -244,8 +256,16 @@ public final class FreshnessManager {
         } catch (RuntimeException ignored) {
             repoOk = false;
         }
-        Pending p = repoOk ? pendingChanges() : new Pending(List.of(), List.of(), List.of());
-        out.put("stale", !p.isEmpty());
+        Pending p;
+        String wsError = null;
+        try {
+            p = repoOk ? pendingChanges() : new Pending(List.of(), List.of(), List.of());
+        } catch (IllegalArgumentException e) {
+            p = new Pending(List.of(), List.of(), List.of());
+            wsError = e.getMessage();
+            out.put("workspaceError", wsError);
+        }
+        out.put("stale", wsError != null || !p.isEmpty());
         List<Object> sample = new ArrayList<>();
         addSample(sample, p.added(), "added");
         addSample(sample, p.modified(), "modified");

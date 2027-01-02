@@ -492,13 +492,18 @@ class WorkspaceTest {
         write(ws, "liba/src/main/java/com/acme/lib/Greeter.java",
                 "package com.acme.lib;\npublic class Greeter {\n    public String greet(String n) { return \"hi \" + n; }\n}\n");
         assertEquals("created", json(runMain("workspace", "init", ws.toString())).get("action"));
-        // 3 层嵌套（group/sub/appb）不在 status 默认 2 层扫描范围
+        // v0.8.52：status 默认扫描深度由 2 提升到 3，3 层嵌套（group/sub/appb）默认即可发现
         write(ws, "group/sub/appb/src/main/java/com/acme/app/Main.java",
                 "package com.acme.app;\npublic class Main {\n    public static void main(String[] a) { }\n}\n");
         Map<String, Object> status = json(runMain("workspace", "status", ws.toString()));
-        assertFalse(String.valueOf(status.get("unlisted")).contains("appb"), "默认 2 层不应发现 3 层仓库: " + status);
-        Map<String, Object> deep = json(runMain("workspace", "status", ws.toString(), "--deep"));
-        assertTrue(String.valueOf(deep.get("unlisted")).contains("appb"), "status --deep 应发现更深嵌套仓库: " + deep);
+        assertTrue(String.valueOf(status.get("unlisted")).contains("appb"), "默认 3 层应发现 3 层仓库: " + status);
+        // 4 层嵌套（deep/a/b/appb2）仍超出默认 3 层，需 --depth 4/5 或 --deep（=3）配合 --depth
+        write(ws, "deep/a/b/appb2/src/main/java/com/acme/deep/D.java",
+                "package com.acme.deep;\npublic class D { }\n");
+        Map<String, Object> status3 = json(runMain("workspace", "status", ws.toString()));
+        assertFalse(String.valueOf(status3.get("unlisted")).contains("appb2"), "默认 3 层不应发现 4 层仓库: " + status3);
+        Map<String, Object> deep = json(runMain("workspace", "status", ws.toString(), "--depth", "4"));
+        assertTrue(String.valueOf(deep.get("unlisted")).contains("appb2"), "status --depth 4 应发现 4 层仓库: " + deep);
         Exception bad = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> runMain("workspace", "status", ws.toString(), "--depth", "9"));
         assertTrue(bad.getMessage().contains("--depth"), bad.getMessage());
@@ -663,11 +668,49 @@ class WorkspaceTest {
         assertTrue(String.valueOf(status.get("manifestError")).contains("格式非法"), status.toString());
         assertFalse(String.valueOf(status.get("hint")).contains("未找到"), status.toString());
 
-        // --force 显式覆盖：重建清单后恢复正常
+        // --force 显式覆盖：重建清单后恢复正常，并恢复损坏清单中可解析的 exclude（v0.8.52）
         Map<String, Object> forced = json(runMain("workspace", "init", ws.toString(), "--force"));
         assertEquals("updated", forced.get("action"), forced.toString());
         assertEquals(2, ((List<?>) forced.get("repos")).size(), forced.toString());
+        assertTrue(((List<?>) forced.get("excludes")).contains("**/legacy"), "覆盖损坏清单应保留可恢复的旧 exclude: " + forced);
+        assertEquals(Boolean.TRUE, forced.get("excludesRecovered"), forced.toString());
         assertTrue(Workspace.read(ws).isPresent(), "覆盖后清单应可解析");
+    }
+
+    @Test
+    void corruptManifestThrowsAndBlocksIndexWithExplicitSyncFailure() throws Exception {
+        // v0.8.52：Workspace.read 对坏清单不再返回 empty（此前索引静默按全目录、sync 静默 up-to-date）
+        Path ws = tmp.resolve("ws-corrupt-index");
+        write(ws, "a/src/main/java/x/A.java", "package x;\npublic class A { }\n");
+        Path mf = ws.resolve(".codegraph").resolve("workspace.json");
+        Files.createDirectories(mf.getParent());
+        String corrupt = "{\"version\":1,\"repos\":[{\"name\":\"a\",\"path\":\"a\"}],\"exclude\":[\"**/legacy\",\"bad[p\"],}";
+        Files.writeString(mf, corrupt, StandardCharsets.UTF_8);
+        Path db = tmp.resolve("corrupt-ws.db");
+
+        IllegalArgumentException readErr = assertThrows(IllegalArgumentException.class, () -> Workspace.read(ws));
+        assertTrue(readErr.getMessage().contains("格式非法"), readErr.getMessage());
+        // 索引不再静默忽略坏清单（此前用全目录索引）
+        assertThrows(IllegalArgumentException.class,
+                () -> Main.run(new String[]{"index", ws.toString(), "--db", db.toString(), "--resolver", "fast"}));
+
+        // 先修复清单建立图谱，再破坏清单：sync 应显式 sync-failed，status 暴露 workspaceError，兼容 exclude 恢复跳过非法模式
+        assertEquals("updated", json(runMain("workspace", "init", ws.toString(), "--force")).get("action"));
+        assertTrue(Workspace.read(ws).orElseThrow().excludes().contains("**/legacy"));
+        assertFalse(Workspace.read(ws).orElseThrow().excludes().contains("bad[p"), "非法 glob 不恢复");
+        runMain("index", ws.toString(), "--db", db.toString(), "--resolver", "fast");
+        Files.writeString(mf, corrupt, StandardCharsets.UTF_8);
+        try (Database d = Database.open(db)) {
+            GraphStore store = new GraphStore(d);
+            FreshnessManager fm = new FreshnessManager(store, db);
+            Map<String, Object> res = fm.catchUp(true);
+            assertTrue(String.valueOf(res.get("reason")).startsWith("sync-failed"), res.toString());
+            assertTrue(String.valueOf(res.get("reason")).contains("格式非法"), res.toString());
+            assertTrue(fm.isStale(), "坏清单应视为 stale");
+            Map<String, Object> st = fm.status();
+            assertEquals(Boolean.TRUE, st.get("stale"), st.toString());
+            assertTrue(String.valueOf(st.get("workspaceError")).contains("格式非法"), st.toString());
+        }
     }
 
     @Test
@@ -718,5 +761,12 @@ class WorkspaceTest {
         assertTrue(ex.getMessage().contains("多个") && ex.getMessage().contains("路径"), ex.getMessage());
         assertEquals("removed", json(runMain("workspace", "remove", "other/liba", ws.toString())).get("action"));
         assertEquals(1, Workspace.read(ws).orElseThrow().repos().size());
+
+        // v0.8.52：显式 --all 才允许按 name 一次删除多个同名条目
+        Workspace.write(ws, List.of(new Workspace.Repo("liba", "group/liba"), new Workspace.Repo("liba", "other/liba")), List.of());
+        Map<String, Object> all = json(runMain("workspace", "remove", "liba", ws.toString(), "--all"));
+        assertEquals("removed", all.get("action"), all.toString());
+        assertEquals(2, ((Number) all.get("removedCount")).intValue(), all.toString());
+        assertEquals(0, Workspace.read(ws).orElseThrow().repos().size());
     }
 }

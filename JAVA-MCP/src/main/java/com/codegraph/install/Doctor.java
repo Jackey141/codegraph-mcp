@@ -23,7 +23,7 @@ import java.util.Map;
  */
 public final class Doctor {
 
-    public static final String VERSION = "0.8.51";
+    public static final String VERSION = "0.8.52";
 
     public Map<String, Object> check(Path repoOption, Path dbPath) {
         List<Map<String, Object>> checks = new ArrayList<>();
@@ -170,8 +170,13 @@ public final class Doctor {
             add(checks, "coverageData", covLevel, covMsg,
                     Json.obj("rows", covRows.size(), "labels", new ArrayList<>(labels), "dangling", dangling));
 
-            // 多仓 workspace 清单与跨仓同名（FQN）冲突（v0.7.2）
-            Workspace.Manifest wsManifest = Workspace.read(repo).orElse(null);
+            // 多仓 workspace 清单与跨仓同名（FQN）冲突（v0.7.2）；v0.8.52：坏清单 read 抛错改为显式 warn
+            Workspace.Manifest wsManifest = null;
+            try {
+                wsManifest = Workspace.read(repo).orElse(null);
+            } catch (IllegalArgumentException ignored) {
+                wsManifest = null;
+            }
             boolean wsIndexed = store.getMeta(Workspace.META_MANIFEST).isPresent();
             int wsConflicts = 0;
             try {
@@ -203,9 +208,9 @@ public final class Doctor {
                             + "），无相同 FQN 冲突", wd);
                 }
             } else if (Workspace.manifestExists(repo)) {
-                // v0.8.37：清单文件存在但无法解析（非法 JSON / 缺 repos 数组）此前完全静默，索引会忽略仓库范围与 exclude
+                // v0.8.37：清单文件存在但无法解析（非法 JSON / 缺 repos 数组）此前完全静默；v0.8.52 起索引会失败终止
                 add(checks, "workspace", "warn", "发现 " + Workspace.MANIFEST_REL + " 但无法解析（需为合法 JSON 且包含 repos 数组）；"
-                        + "索引会忽略仓库范围与 exclude，请修复该文件或重新执行 codegraph workspace init",
+                        + "索引会失败终止，请修复该文件或重新执行 codegraph workspace init",
                         Json.obj("manifest", Workspace.MANIFEST_REL));
             } else if (wsIndexed) {
                 add(checks, "workspace", "warn", "图谱按 workspace 清单建立，但 " + Installer.display(repo) + " 下找不到 "

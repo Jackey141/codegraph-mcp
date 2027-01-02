@@ -115,6 +115,46 @@ class SearchAndDocsTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void ftsIndexSegmentsChineseAndCamelCaseAndMigratesOldLayout() throws Exception {
+        // v0.8.52：索引端按汉字逐字/驼峰边界切分，FTS 直接命中中文子串与驼峰子词（不再只靠 LIKE 兜底）；
+        // 旧布局库（meta.fts_layout 缺失）重新打开时自动重建为新布局。
+        Path repo = writeDemoRepo();
+        Path dbFile = index(repo);
+        try (Database d = Database.open(dbFile)) {
+            GraphStore store = new GraphStore(d);
+            List<GraphStore.FtsHit> cn = store.searchSymbolFts("支付", 5);
+            assertTrue(cn.stream().anyMatch(h -> h.symbolKey().contains("Pricing")
+                    && h.snippet() != null && h.snippet().contains("[支付]")), "FTS 应直接命中中文并给出原文片段: " + cn);
+            // 直接验证 FTS 表内容已切分（而非 LIKE 兜底）
+            try (var st = d.connection().createStatement();
+                 var rs = st.executeQuery("SELECT COUNT(*) FROM symbols_fts WHERE symbols_fts MATCH '\"apply Tax\"*'")) {
+                assertTrue(rs.next() && rs.getInt(1) >= 1, "symbols_fts 应按驼峰切分出 apply/Tax token");
+            }
+            List<GraphStore.FtsHit> camel = store.searchSymbolFts("tax", 5);
+            assertTrue(camel.stream().anyMatch(h -> h.symbolKey().contains("applyTax")), "驼峰子词 tax 应命中原符号: " + camel);
+            // 文档 FTS 表同样切分（中文）
+            try (var st = d.connection().createStatement();
+                 var rs = st.executeQuery("SELECT COUNT(*) FROM documents_fts WHERE documents_fts MATCH '\"支 付\"'")) {
+                assertTrue(rs.next() && rs.getInt(1) >= 1, "documents_fts 应能按汉字逐字匹配");
+            }
+            // 模拟旧布局：清空布局标记并把未切分原文写回 FTS
+            try (var st = d.connection().createStatement()) {
+                st.executeUpdate("DELETE FROM meta WHERE key = 'fts_layout'");
+                st.executeUpdate("DELETE FROM symbols_fts");
+                st.executeUpdate("INSERT INTO symbols_fts(symbol_key, name, qualified_name, signature, javadoc) "
+                        + "SELECT symbol_key, name, qualified_name, COALESCE(signature, ''), COALESCE(javadoc, '') FROM symbols");
+            }
+        }
+        try (Database d2 = Database.open(dbFile)) {
+            try (var st = d2.connection().createStatement();
+                 var rs = st.executeQuery("SELECT COUNT(*) FROM symbols_fts WHERE symbols_fts MATCH '\"支 付\"'")) {
+                assertTrue(rs.next() && rs.getInt(1) >= 1, "重新打开旧布局库应自动重建为切分后的 FTS 索引");
+            }
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void chineseMultiTermQueriesRequireAllTerms() throws Exception {
         // 回归：中文多词查询（空格分隔）走 FTS 的 AND 语义；LIKE 兜底需逐词 AND，不能拿整串当子串匹配
         Path repo = writeDemoRepo();
@@ -233,6 +273,9 @@ class SearchAndDocsTest {
             Map<String, Object> ext = (Map<String, Object>) svc.stats().get("externalParents");
             assertTrue(((Number) ext.get("count")).intValue() >= 1, ext.toString());
             assertTrue(String.valueOf(ext.get("byParent")).contains("JpaRepository"), ext.toString());
+            // v0.8.52：classpath 缺 Spring jar 时外部父类型用同文件 import 补全 FQN
+            assertTrue(String.valueOf(ext.get("byParent")).contains("org.springframework.data.jpa.repository.JpaRepository"),
+                    "外部父类型应补全为 import 的全限定名: " + ext);
 
             Map<String, Object> ov = new AnalysisService(store, dbFile.toString()).overview(10);
             assertTrue(ov.containsKey("documents"), "overview 应含 documents");

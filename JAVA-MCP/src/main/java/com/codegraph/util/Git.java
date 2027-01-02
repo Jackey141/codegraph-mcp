@@ -52,7 +52,7 @@ public final class Git {
             reader.start();
             boolean finished = p.waitFor(Math.max(1L, timeoutMs), TimeUnit.MILLISECONDS);
             if (!finished) {
-                p.destroyForcibly();
+                killTree(p);
                 p.waitFor(2, TimeUnit.SECONDS);
                 return new Result(-1, "git 超时");
             }
@@ -63,12 +63,32 @@ public final class Git {
         } catch (IOException e) {
             return new Result(-1, "无法执行 git: " + e.getMessage());
         } catch (InterruptedException e) {
-            if (p != null) {
-                p.destroyForcibly();
-            }
+            killTree(p);
             Thread.currentThread().interrupt();
             return new Result(-1, "git 被中断");
         }
+    }
+
+    /**
+     * v0.8.52：超时/中断时先结束所有后代进程再结束主进程（Windows 上 git 启动的 credential helper / sh 等
+     * 孙进程此前只杀直接子进程会残留并持有管道/文件句柄）。
+     */
+    public static void killTree(Process p) {
+        if (p == null) {
+            return;
+        }
+        try {
+            p.toHandle().descendants().forEach(h -> {
+                try {
+                    h.destroyForcibly();
+                } catch (RuntimeException ignored) {
+                    // 进程已退出
+                }
+            });
+        } catch (RuntimeException ignored) {
+            // 获取后代失败时仍继续杀主进程
+        }
+        p.destroyForcibly();
     }
 
     private static void drain(Process proc, ByteArrayOutputStream buf) {
