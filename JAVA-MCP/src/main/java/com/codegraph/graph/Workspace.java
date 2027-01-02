@@ -178,7 +178,11 @@ public final class Workspace {
         }
     }
 
-    /** 直接构建标记（pom/build.gradle/src/main/java）或浅层（≤2）有 .java；避免把嵌套分组目录误当仓库。 */
+    /**
+     * 直接构建标记（pom/build.gradle/src/main/java）或浅层（≤2）有 .java；避免把嵌套分组目录误当仓库。
+     * v0.8.51：新增「直接 src/ 目录下任意深度存在 .java」——覆盖无构建标记、无 src/main/java、且浅层 ≤2 层
+     * 没有 .java 的简单项目布局（如 src/com/example/Foo.java）；只含子仓库的分组目录没有自己的 src/，仍不误判。
+     */
     public static boolean isRepoDir(Path dir) {
         for (String marker : List.of("pom.xml", "build.gradle", "build.gradle.kts")) {
             if (Files.isRegularFile(dir.resolve(marker))) {
@@ -188,21 +192,36 @@ public final class Workspace {
         if (Files.isDirectory(dir.resolve("src").resolve("main").resolve("java"))) {
             return true;
         }
+        // v0.8.51：直接 src/ 下（任意深度）存在 .java
+        Path srcDir = dir.resolve("src");
+        if (Files.isDirectory(srcDir) && hasJavaUnder(srcDir)) {
+            return true;
+        }
         try (Stream<Path> walk = Files.walk(dir, 2)) {
-            return walk.anyMatch(p -> {
-                if (!Files.isRegularFile(p) || !p.getFileName().toString().endsWith(".java")) {
-                    return false;
-                }
-                for (Path part : dir.relativize(p)) {
-                    if (SKIP_DIRS.contains(part.toString())) {
-                        return false;
-                    }
-                }
-                return true;
-            });
+            return walk.anyMatch(p -> isJavaFileUnder(dir, p));
         } catch (IOException | RuntimeException e) {
             return false;
         }
+    }
+
+    private static boolean hasJavaUnder(Path root) {
+        try (Stream<Path> walk = Files.walk(root)) {
+            return walk.anyMatch(p -> isJavaFileUnder(root, p));
+        } catch (IOException | RuntimeException e) {
+            return false;
+        }
+    }
+
+    private static boolean isJavaFileUnder(Path root, Path p) {
+        if (!Files.isRegularFile(p) || !p.getFileName().toString().endsWith(".java")) {
+            return false;
+        }
+        for (Path part : root.relativize(p)) {
+            if (SKIP_DIRS.contains(part.toString())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 规范化相对路径：反斜杠转 /、去掉 ./ 与前导 /、折叠尾部 /（保留通配符原样）。 */

@@ -426,6 +426,34 @@ class WorkspaceTest {
         assertTrue(String.valueOf(forced.get("repos")).contains("notes"), forced.toString());
     }
 
+    /** v0.8.51：无构建标记且浅层 ≤2 层无 .java、但直接 src/ 下深层有 .java 的布局也应识别为仓库；分组目录不误判。 */
+    @Test
+    void isRepoDirRecognizesDeepSrcLayoutWithoutBuildMarkers() throws Exception {
+        Path ws = tmp.resolve("ws-src-layout");
+        // 简单 Java 项目：无 pom/gradle、无 src/main/java，.java 位于 src/com/example/Foo.java（距仓库 4 层）
+        write(ws, "simple/src/com/example/Foo.java", "package com.example;\npublic class Foo { }\n");
+        // 分组目录：仅包含子仓库（子仓库自身有 src/main/java），分组目录本身无源码
+        write(ws, "group/appb/src/main/java/demo/App.java", "package demo;\npublic class App { }\n");
+        // 非 Java 目录
+        write(ws, "notes/readme.txt", "hello");
+
+        assertTrue(Workspace.isRepoDir(ws.resolve("simple")), "src/com/example/Foo.java 应被识别为仓库");
+        assertFalse(Workspace.isRepoDir(ws.resolve("group")), "仅含子仓库的分组目录不应被误判为仓库");
+        assertTrue(Workspace.isRepoDir(ws.resolve("group").resolve("appb")), "标准 src/main/java 仓库仍识别");
+        assertFalse(Workspace.isRepoDir(ws.resolve("notes")), "无 Java 源码目录不是仓库");
+
+        // 端到端：workspace init 能发现 simple（浅层 ≤2 无 .java 且无标记时此前会漏掉），分组目录不写入清单
+        Map<String, Object> init = json(runMain("workspace", "init", ws.toString()));
+        String reposText = String.valueOf(init.get("repos"));
+        assertTrue(reposText.contains("simple"), "init 应发现 simple 仓库: " + reposText);
+        assertFalse(reposText.contains("group"), "分组目录不应写入清单: " + reposText);
+
+        // status 的未列入仓库建议同样能发现新的深层 src 布局仓库
+        write(ws, "simple2/src/com/example/Bar.java", "package com.example;\npublic class Bar { }\n");
+        Map<String, Object> st = json(runMain("workspace", "status", ws.toString()));
+        assertTrue(String.valueOf(st).contains("simple2"), "status.unlisted 应提示 simple2: " + st);
+    }
+
     @Test
     void statusReportsUnlistedReposAndSuggestsAdd() throws Exception {
         Path ws = tmp.resolve("ws-unlisted");
