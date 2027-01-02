@@ -678,27 +678,42 @@ public final class Installer {
     }
 
     private static Path resolveDb(Path repo, String dbOption) {
-        if (dbOption != null && !dbOption.isBlank()) {
-            Path p = Paths.get(dbOption).toAbsolutePath().normalize();
-            // v0.8.38：--db 显式指向目录等非普通文件时直接报错（不存在仍允许，dbExists=false + hint 提示先索引）
-            if (Files.exists(p) && !Files.isRegularFile(p)) {
-                throw new IllegalArgumentException("--db 需要指向图谱库文件（SQLite graph.db），实际为目录或特殊文件: "
-                        + display(p) + "；请传 .codegraph/graph.db 的实际路径，或省略 --db 用 <repo>/.codegraph/graph.db");
-            }
-            return p;
+        Path p = (dbOption != null && !dbOption.isBlank())
+                ? Paths.get(dbOption).toAbsolutePath().normalize()
+                : repo.resolve(".codegraph").resolve("graph.db").toAbsolutePath().normalize();
+        // v0.8.38：--db 显式指向目录等非普通文件时直接报错（不存在仍允许，dbExists=false + hint 提示先索引）
+        if (Files.exists(p) && !Files.isRegularFile(p)) {
+            throw new IllegalArgumentException("--db 需要指向图谱库文件（SQLite graph.db），实际为目录或特殊文件: "
+                    + display(p) + "；请传 .codegraph/graph.db 的实际路径，或省略 --db 用 <repo>/.codegraph/graph.db");
         }
-        return repo.resolve(".codegraph").resolve("graph.db").toAbsolutePath().normalize();
+        // v0.8.49：不存在的 db 文件允许（首次索引/mcp 启动时创建），但其最近已存在的祖先必须是目录，
+        // 否则文件无法创建（如 --db 指向某个普通文件之下）——此前会静默写入坏路径
+        Path ancestor = p.getParent();
+        while (ancestor != null && !Files.exists(ancestor)) {
+            ancestor = ancestor.getParent();
+        }
+        if (ancestor != null && !Files.isDirectory(ancestor)) {
+            throw new IllegalArgumentException("--db 的上级路径不是目录: " + display(ancestor)
+                    + "（无法在其下创建图谱库文件 " + display(p) + "；请检查 --db 路径）");
+        }
+        return p;
     }
 
     /** --java 优先；否则当前 JVM 可执行文件；都拿不到时退回 "java"。
-     *  v0.8.38：显式 --java 为路径写法（含 / 或 \ 且非裸命令名）但文件不存在时报错，
-     *  避免把坏 command 静默写进配置；裸命令名（如 java）按 PATH 查找，不校验。 */
+     *  v0.8.38：显式 --java 为路径写法（含 / 或 \ 且非裸命令名）但文件不存在时报错。
+     *  v0.8.49：显式 --java 为裸命令名（如 java）时按 PATH 查找（Windows 兼容 PATHEXT），找不到时报错，
+     *  避免把客户端必然无法启动的命令写进配置。 */
     static String resolveJava(String javaOption) {
         if (javaOption != null && !javaOption.isBlank()) {
             String trimmed = javaOption.trim();
-            if ((trimmed.contains("/") || trimmed.contains("\\")) && !Files.isRegularFile(Paths.get(trimmed))) {
-                throw new IllegalArgumentException("--java 指定的可执行文件不存在或不是普通文件: "
-                        + trimmed + "（请传 java 可执行文件的实际路径；裸命令名如 java 将按 PATH 查找，不校验）");
+            if (trimmed.contains("/") || trimmed.contains("\\")) {
+                if (!Files.isRegularFile(Paths.get(trimmed))) {
+                    throw new IllegalArgumentException("--java 指定的可执行文件不存在或不是普通文件: "
+                            + trimmed + "（请传 java 可执行文件的实际路径；裸命令名如 java 将按 PATH 查找）");
+                }
+            } else if (!Files.isRegularFile(Paths.get(trimmed)) && findOnPath(trimmed).isEmpty()) {
+                throw new IllegalArgumentException("--java 指定的命令在 PATH 中未找到: " + trimmed
+                        + "（请传 java 可执行文件的实际路径，或把 JDK 21+ 的 bin 目录加入 PATH 后重试）");
             }
             return normalizeCommand(trimmed);
         }
@@ -709,9 +724,61 @@ public final class Installer {
         return "java";
     }
 
+    /** 在 PATH 中查找裸命令（v0.8.49）：Windows 按 PATHEXT 补扩展名，POSIX 要求可执行位；找不到返回 empty。 */
+    static Optional<Path> findOnPath(String command) {
+        if (command == null || command.isBlank()) {
+            return Optional.empty();
+        }
+        String pathEnv = System.getenv("PATH");
+        if (pathEnv == null || pathEnv.isBlank()) {
+            return Optional.empty();
+        }
+        boolean windows = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win");
+        List<String> names = new ArrayList<>();
+        if (windows) {
+            names.add(command);
+            String exts = System.getenv("PATHEXT");
+            if (exts == null || exts.isBlank()) {
+                exts = ".EXE;.CMD;.BAT;.COM";
+            }
+            for (String ext : exts.split(";")) {
+                String e = ext.trim();
+                if (!e.isEmpty()) {
+                    names.add(command + (e.startsWith(".") ? e : "." + e));
+                }
+            }
+        } else {
+            names.add(command);
+        }
+        for (String dir : pathEnv.split(Pattern.quote(java.io.File.pathSeparator))) {
+            if (dir.isBlank()) {
+                continue;
+            }
+            Path base;
+            try {
+                base = Paths.get(dir);
+            } catch (Exception ignored) {
+                continue;
+            }
+            for (String n : names) {
+                try {
+                    Path cand = base.resolve(n);
+                    if (Files.isRegularFile(cand) && (windows || Files.isExecutable(cand))) {
+                        return Optional.of(cand.toAbsolutePath().normalize());
+                    }
+                } catch (Exception ignored) {
+                    // 含非法字符的 PATH 项跳过
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
     /** --jar 优先；否则从自身 code source 推断（以 fat jar 运行时就是该 jar）；再退回常见构建路径。
      *  v0.8.38：显式 --jar 会原样写进客户端配置的 java -jar 命令，指向不存在的文件或非 .jar 文件时
-     *  直接报错（此前静默写入，MCP client 启动必失败）。省略 --jar 的自动推断不校验（doctor 给 warn）。 */
+     *  直接报错（此前静默写入，MCP client 启动必失败）。
+     *  v0.8.49：省略 --jar 的自动推断改为 fail fast（{@link #locateJar}）——此前全部候选都不存在时仍返回
+     *  {@code <cwd>/codegraph-mcp.jar} 占位路径并写入配置，安装当时无任何报错、客户端启动必失败。 */
     static Path resolveJar(String jarOption) {
         if (jarOption != null && !jarOption.isBlank()) {
             Path p = Paths.get(jarOption).toAbsolutePath().normalize();
@@ -724,11 +791,12 @@ public final class Installer {
             }
             return p;
         }
+        Path codeSourceJar = null;
         try {
             Path loc = Paths.get(Installer.class.getProtectionDomain().getCodeSource().getLocation().toURI())
                     .toAbsolutePath().normalize();
-            if (Files.isRegularFile(loc) && loc.getFileName().toString().endsWith(".jar")) {
-                return loc;
+            if (isJarFile(loc)) {
+                codeSourceJar = loc;
             }
         } catch (Exception ignored) {
             // 开发模式（classes 目录）时继续走候选路径
@@ -738,12 +806,32 @@ public final class Installer {
                 cwd.resolve("JAVA-MCP").resolve("target").resolve("codegraph-mcp.jar"),
                 cwd.resolve("target").resolve("codegraph-mcp.jar"),
                 cwd.resolve("..").resolve("target").resolve("codegraph-mcp.jar").normalize());
-        for (Path c : candidates) {
-            if (Files.isRegularFile(c)) {
-                return c.toAbsolutePath().normalize();
+        return locateJar(codeSourceJar, candidates, cwd);
+    }
+
+    /**
+     * v0.8.49：自动推断 fat jar 路径——以 fat jar 运行时采用 code source；否则取第一个存在的候选构建产物；
+     * 全部拿不到时抛中文错误并提示 --jar，不再返回不存在的占位路径。
+     */
+    static Path locateJar(Path codeSourceJar, List<Path> candidates, Path cwdForHint) {
+        if (isJarFile(codeSourceJar)) {
+            return codeSourceJar.toAbsolutePath().normalize();
+        }
+        if (candidates != null) {
+            for (Path c : candidates) {
+                if (isJarFile(c)) {
+                    return c.toAbsolutePath().normalize();
+                }
             }
         }
-        return cwd.resolve("codegraph-mcp.jar");
+        throw new IllegalArgumentException("无法自动推断 codegraph-mcp 的 fat jar 路径（未找到 codegraph-mcp.jar 构建产物）；"
+                + "请先执行 scripts/build.sh package（或 scripts/build.cmd package），或显式用 --jar <jar 路径> 指定"
+                + (cwdForHint == null ? "" : "（当前目录: " + display(cwdForHint) + "）"));
+    }
+
+    private static boolean isJarFile(Path p) {
+        return p != null && Files.isRegularFile(p)
+                && p.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".jar");
     }
 
     private static String normalizeCommand(String raw) {

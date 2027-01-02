@@ -331,7 +331,7 @@ class InstallerTest {
         assertFalse(Files.exists(configFile), "报错时不应写入任何配置");
     }
 
-    /** v0.8.38：显式 --java 为路径写法但文件不存在时报错；裸命令名（java）按 PATH 查找不校验。 */
+    /** v0.8.38：显式 --java 为路径写法但文件不存在时报错；v0.8.49：裸命令名按 PATH 查找，找不到时报错。 */
     @Test
     void installRejectsPathLikeMissingJavaButAllowsBareCommand() throws Exception {
         Installer.Options o = options();
@@ -340,12 +340,42 @@ class InstallerTest {
         assertTrue(e.getMessage().contains("--java") && e.getMessage().contains("不存在"), e.getMessage());
         assertFalse(Files.exists(configFile), "报错时不应写入任何配置");
 
-        o.javaExe = "java";
+        // v0.8.49：裸命令名不在 PATH 中 fail fast，不再把必然启动失败的 command 写进配置
+        o.javaExe = "codegraph-no-such-cmd-xyz";
+        IllegalArgumentException badBare = assertThrows(IllegalArgumentException.class, () -> new Installer().install(o));
+        assertTrue(badBare.getMessage().contains("--java") && badBare.getMessage().contains("PATH"), badBare.getMessage());
+        assertFalse(Files.exists(configFile), "报错时不应写入任何配置");
+
+        // 裸命令名在 PATH 中：照常写入裸命令（保持可移植；用各平台必然存在的命令验证）
+        String onPath = System.getProperty("os.name", "").toLowerCase(java.util.Locale.ROOT).contains("win") ? "cmd" : "sh";
+        o.javaExe = onPath;
         Map<String, Object> res = new Installer().install(o);
         assertEquals(Boolean.TRUE, res.get("ok"), res.toString());
         assertTrue(Files.isRegularFile(configFile));
         Map<String, Object> root = map(MiniJson.parse(Files.readString(configFile, StandardCharsets.UTF_8)));
-        assertEquals("java", map(map(root.get("mcpServers")).get("codegraph")).get("command"));
+        assertEquals(onPath, map(map(root.get("mcpServers")).get("codegraph")).get("command"));
+    }
+
+    /** v0.8.49：省略 --jar 自动推断 fat jar 失败时 fail fast（此前返回不存在的占位路径写入配置）。 */
+    @Test
+    void autoDetectedJarFailsFastWhenUnavailable() throws Exception {
+        Path realJar = Path.of(fakeJar);
+        // 以 fat jar 运行：直接采用 code source（即使候选路径不存在）
+        assertEquals(realJar.toAbsolutePath().normalize(),
+                Installer.locateJar(realJar, List.of(tmp.resolve("missing.jar")), tmp));
+        // 开发模式（code source 为目录/classes）：使用存在的候选构建产物
+        Path classesDir = Files.createDirectories(tmp.resolve("classes"));
+        assertEquals(realJar.toAbsolutePath().normalize(),
+                Installer.locateJar(classesDir, List.of(tmp.resolve("missing.jar"), realJar), tmp));
+        // 全部推断失败：报错并提示 --jar，而不是返回不存在的占位路径
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> Installer.locateJar(classesDir, List.of(tmp.resolve("missing.jar")), tmp));
+        assertTrue(e.getMessage().contains("--jar"), e.getMessage());
+        // code source 不是 .jar（如 classes 目录/文本文件）且候选缺失：同样报错
+        Path notJar = tmp.resolve("not-a-jar.txt");
+        Files.writeString(notJar, "x", StandardCharsets.UTF_8);
+        assertThrows(IllegalArgumentException.class, () -> Installer.locateJar(notJar, List.of(), tmp));
+        assertThrows(IllegalArgumentException.class, () -> Installer.locateJar(classesDir, List.of(), null));
     }
 
     /** v0.8.47：卸载归属保护——第三方同名 codegraph 或非标准 codegraph 条目默认不删除，显式 --force 才强制移除。 */
@@ -472,6 +502,13 @@ class InstallerTest {
         assertEquals(Boolean.FALSE, res.get("dbExists"));
         assertTrue(Files.exists(configFile));
         assertTrue(String.valueOf(res.get("hint")).contains("codegraph index"), String.valueOf(res.get("hint")));
+
+        // v0.8.49：--db 不存在且其上级是普通文件（无法创建图谱库）时报错
+        Path blocker = tmp.resolve("db-blocker.txt");
+        Files.writeString(blocker, "x", StandardCharsets.UTF_8);
+        o.db = blocker.resolve("graph.db").toString();
+        IllegalArgumentException notDir = assertThrows(IllegalArgumentException.class, () -> new Installer().install(o));
+        assertTrue(notDir.getMessage().contains("--db") && notDir.getMessage().contains("目录"), notDir.getMessage());
     }
 
     @Test

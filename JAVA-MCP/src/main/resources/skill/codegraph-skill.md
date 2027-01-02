@@ -124,6 +124,7 @@
 - **v0.8.27 change 空文件列表修复**：`change --files ","`/`" , , "`（仅逗号分隔符）与 HTTP `/api/change-context?files=`/`?files=,` 报「不能为空或仅包含分隔符」（HTTP 400），不再静默退回 git 工作区模式。
 - **v0.8.28 serve 空 CORS 来源修复**：`serve --cors=`/`--cors ""` 显式空值报「参数 --cors 不能为空」（退出码 2），不再被 `HttpServerRunner` 当成 `*`（允许任意来源）；省略 `--cors` 仍默认 `*`。
 - **v0.8.29 解析失败/恢复自动全量重建**：增量索引检测到「之前正常解析的文件变为语法错误」或「之前 `parse_ok=0` 的文件恢复解析」时自动触发一次全量重建，确保未变文件重新解析：坏文件旧符号/旧边被清理并记录未解析引用，修复后调用方指向恢复符号的边能重建（此前只做单文件清理/恢复，未变调用方的边永久丢失）。
+- **v0.8.49 install 推断参数校验补全**：省略 `--jar` 自动推断 fat jar 失败时 fail fast（不再写入不存在的占位路径，提示 `scripts/build.sh package`/`--jar`）；显式 `--java` 裸命令名按 PATH 查找（Windows PATHEXT，POSIX 可执行位），找不到报错；`--db` 不存在仍允许但最近已存在祖先必须是目录；
 - **v0.8.48 新增重载调用改绑的增量修复**：增量 `index`/`sync` 在变更文件新增方法/构造器重载后，按同名方法调用边（`CALLS` 边 `dst_key LIKE '%#<方法名>(%'`）与构造器所属类型的构造器调用边（`%<owner>#<init>(%`）找到未变调用方文件定向重解析，使此前已解析到旧重载的调用改绑到更具体的新重载（增量与全量一致，纯方法体改动不触发）；
 - **v0.8.47 uninstall 第三方同名配置归属保护**：`install --uninstall` 只删除识别为 codegraph-mcp 自有形态的 `codegraph` 条目（`codegraph-mcp*.jar`+`mcp`、`start.cmd/sh` 启动器、`mcp --db` 参数形态）；第三方同名或非标准条目默认跳过（`ok=false, action=skipped-foreign`，CLI 退出码 1，不改文件），`--force` 才强制移除。
 - **v0.8.46 符号删除/改名后增量漏记未解析引用修复**：增量 `index`/`sync` 对删除/改名/移除的符号同时定向重解析「旧入边来源文件」与相关未解析文件，坏调用如实进入 `unresolved_refs`（增量 `graph.coverage.unresolvedRefs` 与全量一致）；纯方法体修改仍只重解析本文件。
@@ -143,7 +144,7 @@
 - **v0.8.31 change 空 ref 与 HTTP 空布尔参数修复**：CLI `change --base=`/`--head=` 与 HTTP `/api/change-context?base=`/`?head=` 显式空值报「不能为空」；HTTP 显式空布尔查询参数（`source/compact/shadow/check/markdown`）400；`watch --max-polls 0` 允许不限轮询次数（范围 0..100000）。
 - **v0.8.30 mcp 空 token 修复**：`mcp --http --token=` / `--token ""` 显式空值报「参数 --token 不能为空」（退出码 2），不再静默回退 `CODEGRAPH_MCP_TOKEN`（环境有 token 时仍强制鉴权）；省略 `--token` 仍读取环境变量。
 
-## 边界与限制（v0.8.48：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.49：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。
@@ -175,6 +176,7 @@
 - 解析失败/恢复重建边界（v0.8.29）：正常→语法错误、`parse_ok=0`→恢复解析都会触发一次全量重建（文件数较多时耗时接近 `--full`）；仍按哈希跳过未变化坏文件；新增文件/删除文件仍为增量路径（未变文件的未解析引用不会因新增文件自动重解析）；
 - 卸载归属边界（v0.8.47）：非自有形态同名 `codegraph` 条目卸载需 `--force`；手工改得失去 `-jar`/`mcp` 特征的自有条目也会被当作非归属；
 - MCP SSE 边界（v0.8.44）：`POST /mcp` 保持 JSON 响应（工具输出不在 POST 内做 SSE 分块）；`GET` SSE 空闲期输出心跳注释，推送消费会话通知队列；并发 SSE 上限 64；
+- install 推断参数边界（v0.8.49）：省略 `--jar` 自动推断失败直接报错；裸命令名 `--java` 须在 PATH 中找到（路径写法不校验版本）；`--db` 上级已有路径必须是目录；
 - 增量重载改绑边界（v0.8.48）：新增方法/构造器重载会按同名方法（任意 owner）与构造器所属类型匹配调用边源文件并定向重解析（v0.8.43 的需全量重建边界已消除）；按 simple name 匹配，常见方法名新增重载可能多解析部分同名调用方文件；
 - CLI 位置参数边界（v0.8.42）：多余位置参数报错，含空格的值必须加引号；子动词专属参数不可跨子动词混用；
 - workspace 大小写边界（v0.8.41）：大小写不敏感匹配只在 Windows（os.name 探测）生效，Linux 上仅大小写不同的目录仍视为两个仓库；
