@@ -391,9 +391,68 @@ public final class McpHttpEndpoint {
             sendJson(ex, 400, out);
             return;
         }
-        Object out = isBatch ? responses : responses.get(0);
-        byte[] bytes = Json.compact(out).getBytes(StandardCharsets.UTF_8);
-        send(ex, 200, "application/json; charset=utf-8", bytes);
+        if (prefersPostSse(ex)) {
+            // v0.8.54：客户端显式优先 text/event-stream 时，POST /mcp 以分块 SSE 流逐条返回 JSON-RPC 响应
+            sendPostSse(ex, responses);
+        } else {
+            Object out = isBatch ? responses : responses.get(0);
+            byte[] bytes = Json.compact(out).getBytes(StandardCharsets.UTF_8);
+            send(ex, 200, "application/json; charset=utf-8", bytes);
+        }
+    }
+
+    /**
+     * v0.8.54：POST /mcp 响应模式协商（MCP Streamable HTTP 允许服务端在 application/json 与 text/event-stream 之间选择）。
+     * 仅当客户端显式优先 {@code text/event-stream}（其 q 值大于 {@code application/json}，或只声明 SSE）时切到 SSE；
+     * 默认仍返回一次性 JSON，保证同时声明两种类型且等权（如 {@code Accept: application/json, text/event-stream}）的现有客户端不变。
+     */
+    private static boolean prefersPostSse(HttpExchange ex) {
+        String accept = ex.getRequestHeaders().getFirst("Accept");
+        if (accept == null || accept.isBlank()) {
+            return false;
+        }
+        double sse = -1.0;
+        double json = -1.0;
+        for (String part : accept.split(",")) {
+            String p = part.trim().toLowerCase(java.util.Locale.ROOT);
+            int semi = p.indexOf(';');
+            String media = semi >= 0 ? p.substring(0, semi).trim() : p;
+            double q = 1.0;
+            if (semi >= 0) {
+                for (String param : p.substring(semi + 1).split(";")) {
+                    String[] kv = param.trim().split("=", 2);
+                    if (kv.length == 2 && "q".equals(kv[0].trim())) {
+                        try {
+                            q = Double.parseDouble(kv[1].trim());
+                        } catch (NumberFormatException ignored) {
+                            q = 0.0;
+                        }
+                    }
+                }
+            }
+            if ("text/event-stream".equals(media)) {
+                sse = Math.max(sse, q);
+            } else if ("application/json".equals(media)) {
+                json = Math.max(json, q);
+            }
+        }
+        return sse > 0.0 && (json < 0.0 || sse > json);
+    }
+
+    /** v0.8.54：POST /mcp 的 SSE 流式响应——每条 JSON-RPC 响应一个带递增 id 的 event: message 帧，末尾 : done 结束。 */
+    private void sendPostSse(HttpExchange ex, List<Object> responses) throws IOException {
+        ex.getResponseHeaders().set("Content-Type", "text/event-stream; charset=utf-8");
+        ex.getResponseHeaders().set("Cache-Control", "no-cache, no-transform");
+        ex.getResponseHeaders().set("X-Accel-Buffering", "no");
+        ex.sendResponseHeaders(200, 0);
+        try (OutputStream out = ex.getResponseBody()) {
+            long id = 1;
+            for (Object r : responses) {
+                String data = Json.compact(r).replace("\r", "").replace("\n", "");
+                writeSse(out, "id: " + (id++) + "\nevent: message\ndata: " + data + "\n\n");
+            }
+            writeSse(out, ": done\n\n");
+        }
     }
 
     @SuppressWarnings("unchecked")

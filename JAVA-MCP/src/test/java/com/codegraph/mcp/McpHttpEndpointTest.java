@@ -553,4 +553,70 @@ class McpHttpEndpointTest {
                 sid, TOKEN);
         assertEquals(Boolean.FALSE, map(parse(okStatic.body()).get("result")).get("isError"), okStatic.body());
     }
+
+    /** v0.8.54：POST /mcp 在客户端显式优先 text/event-stream 时返回分块 SSE 流（含 id/event/data/: done）。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void postInitializeReturnsSseStreamWhenAcceptPrefersEventStream() throws Exception {
+        HttpRequest req = HttpRequest.newBuilder(URI.create(base))
+                .header("Accept", "text/event-stream, application/json;q=0.5")
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + TOKEN)
+                .POST(HttpRequest.BodyPublishers.ofString(
+                        "{\"jsonrpc\":\"2.0\",\"id\":9401,\"method\":\"initialize\",\"params\":{}}", StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<InputStream> resp = CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());
+        assertEquals(200, resp.statusCode());
+        assertTrue(resp.headers().firstValue("Content-Type").orElse("").contains("text/event-stream"),
+                String.valueOf(resp.headers().map()));
+        assertTrue(resp.headers().firstValue("Mcp-Session-Id").isPresent(), "SSE 模式也需返回会话 id");
+        BlockingQueue<String> lines = startLineReader(resp.body());
+        assertEquals("id: 1", readUntil(lines, 3000, "id: "));
+        assertEquals("event: message", readUntil(lines, 2000, "event: message"));
+        Map<String, Object> msg = map(MiniJson.parse(readUntil(lines, 2000, "data: ").substring(6).trim()));
+        assertEquals("9401", String.valueOf(msg.get("id")));
+        assertTrue(map(msg.get("result")).containsKey("serverInfo"), msg.toString());
+        readUntil(lines, 3000, ": done");
+        readUntil(lines, 3000, "__EOF__");
+    }
+
+    /** v0.8.54：批量 POST 的 SSE 模式逐条推送响应帧；并列等权 Accept 仍保持一次性 JSON。 */
+    @Test
+    @SuppressWarnings("unchecked")
+    void postBatchSseStreamsSeparateFramesAndEqualAcceptKeepsJson() throws Exception {
+        HttpResponse<String> init = post("{\"jsonrpc\":\"2.0\",\"id\":9410,\"method\":\"initialize\",\"params\":{}}", null, TOKEN);
+        assertEquals(200, init.statusCode());
+        String sid = init.headers().firstValue("Mcp-Session-Id").orElseThrow();
+
+        String batch = "[{\"jsonrpc\":\"2.0\",\"id\":9411,\"method\":\"ping\"},"
+                + "{\"jsonrpc\":\"2.0\",\"id\":9412,\"method\":\"tools/list\"}]";
+        HttpRequest sseReq = HttpRequest.newBuilder(URI.create(base))
+                .header("Accept", "application/json;q=0, text/event-stream")
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + TOKEN)
+                .header("Mcp-Session-Id", sid)
+                .POST(HttpRequest.BodyPublishers.ofString(batch, StandardCharsets.UTF_8))
+                .build();
+        HttpResponse<InputStream> resp = CLIENT.send(sseReq, HttpResponse.BodyHandlers.ofInputStream());
+        assertEquals(200, resp.statusCode());
+        assertTrue(resp.headers().firstValue("Content-Type").orElse("").contains("text/event-stream"));
+        BlockingQueue<String> lines = startLineReader(resp.body());
+        assertEquals("id: 1", readUntil(lines, 3000, "id: "));
+        assertEquals("event: message", readUntil(lines, 2000, "event: message"));
+        Map<String, Object> first = map(MiniJson.parse(readUntil(lines, 2000, "data: ").substring(6).trim()));
+        assertEquals("9411", String.valueOf(first.get("id")), first.toString());
+        assertEquals("id: 2", readUntil(lines, 2000, "id: "));
+        assertEquals("event: message", readUntil(lines, 2000, "event: message"));
+        Map<String, Object> second = map(MiniJson.parse(readUntil(lines, 2000, "data: ").substring(6).trim()));
+        assertEquals("9412", String.valueOf(second.get("id")), second.toString());
+        assertTrue(map(second.get("result")).containsKey("tools"), second.toString());
+        readUntil(lines, 3000, ": done");
+        readUntil(lines, 3000, "__EOF__");
+
+        // 并列等权 Accept（现有 MCP 客户端常见写法）仍返回一次性 JSON 数组
+        HttpResponse<String> jsonResp = post(batch, sid, TOKEN);
+        assertEquals(200, jsonResp.statusCode());
+        assertTrue(jsonResp.headers().firstValue("Content-Type").orElse("").contains("application/json"));
+        assertTrue(jsonResp.body().startsWith("["), jsonResp.body());
+    }
 }

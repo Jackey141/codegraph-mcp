@@ -87,7 +87,7 @@
 
 ## 传输、报告与生态（v0.7.0）
 
-- MCP 传输：默认 stdio；`codegraph mcp --http [--host 127.0.0.1] [--port 8765] [--path /mcp] [--token T]` 提供 **Streamable HTTP**（POST /mcp，单条/批量 JSON-RPC；initialize 返回 `Mcp-Session-Id`，后续请求须携带；通知 202；DELETE 结束会话；GET /mcp 支持 SSE（`Accept` 含 `text/event-stream` 时返回 200 事件流：初始注释 + 默认 15s 心跳 + 会话推送帧，DELETE 会话自动关流；显式只接受 JSON 的 Accept 返回 405；POST 响应保持 JSON）；Bearer 鉴权；工具与资源语义同 stdio）。
+- MCP 传输：默认 stdio；`codegraph mcp --http [--host 127.0.0.1] [--port 8765] [--path /mcp] [--token T]` 提供 **Streamable HTTP**（POST /mcp，单条/批量 JSON-RPC；initialize 返回 `Mcp-Session-Id`，后续请求须携带；通知 202；DELETE 结束会话；GET /mcp 支持 SSE（`Accept` 含 `text/event-stream` 时返回 200 事件流：初始注释 + 默认 15s 心跳 + 会话推送帧，DELETE 会话自动关流；显式只接受 JSON 的 Accept 返回 405；POST /mcp 自 v0.8.54 起按 Accept 协商，显式优先 SSE 时分块返回响应帧，默认/等权仍一次性 JSON）；Bearer 鉴权；工具与资源语义同 stdio）。
 - 交互依赖图：`codegraph report --html [--out file.html] [--max-nodes N] [--check]` 生成单文件 HTML（类型级依赖图、缩放/平移/搜索/边过滤/节点详情/门禁徽标）；HTTP `GET /api/report?format=html`。
 - CI 门禁：`codegraph install --ci` 写入 `.github/workflows/codegraph.yml`（index → report → `report --check --max-cycles --min-exact-ratio --max-unresolved --max-complexity` → 上传产物）；已有工作流默认不覆盖（`--force`）。
 - jlink 运行时：`scripts/runtime.sh|.cmd` 生成 `dist/codegraph-mcp-<ver>-jre.zip`（包内 `runtime/`；Start 脚本优先用它，无需外部 JDK）。
@@ -124,6 +124,7 @@
 - **v0.8.27 change 空文件列表修复**：`change --files ","`/`" , , "`（仅逗号分隔符）与 HTTP `/api/change-context?files=`/`?files=,` 报「不能为空或仅包含分隔符」（HTTP 400），不再静默退回 git 工作区模式。
 - **v0.8.28 serve 空 CORS 来源修复**：`serve --cors=`/`--cors ""` 显式空值报「参数 --cors 不能为空」（退出码 2），不再被 `HttpServerRunner` 当成 `*`（允许任意来源）；省略 `--cors` 仍默认 `*`。
 - **v0.8.29 解析失败/恢复自动全量重建**：增量索引检测到「之前正常解析的文件变为语法错误」或「之前 `parse_ok=0` 的文件恢复解析」时自动触发一次全量重建，确保未变文件重新解析：坏文件旧符号/旧边被清理并记录未解析引用，修复后调用方指向恢复符号的边能重建（此前只做单文件清理/恢复，未变调用方的边永久丢失）。
+- **v0.8.54 POST /mcp SSE 流式响应模式**：`Accept` 显式优先 `text/event-stream` 时分块返回 `id:`/`event: message`/`data:` 帧与 `: done`，默认/等权 Accept 保持一次性 JSON；
 - **v0.8.53 注释对齐与边界修复**：`watch` 用法补 `--max-failures N`、`status.unlisted` 默认 3 层与 Javadoc 对齐；FTS 片段回退到符号名/签名；`clearAll` 保留 `fts_layout`；SSE `Last-Event-ID` 超前不清队列；uninstall 保护第三方脚本运行时；exclude 大小写判等；`MiniJson` Unicode 转义严格化；
 - **v0.8.52 剩余 17 项清单收口**：FTS5 索引按汉字逐字/驼峰边界切分（`meta.fts_layout`，旧库自动重建）；外部父类型由 import 补全 FQN；Lombok 仓库 JDT 完整接管（同行合成桩，`solver=skipped`）；坏清单 `Workspace.read` 抛错（索引/同步失败终止、`init --force` 恢复旧 exclude）；`workspace status` 默认 3 层、`remove --all`；SSE 支持 `Last-Event-ID` 重放与 `codegraph.sse.maxStreams`；`watch --max-failures`；`Git.run`/java 探测清理后代进程；
 - **v0.8.51 workspace 深层 src 布局仓库识别**：`Workspace.isRepoDir` 新增「直接 `src/` 下任意深度有 `.java`」判据（覆盖无构建标记、非 `src/main/java` 层级的简单项目，如 `src/com/example/Foo.java`）；仅含子仓库的分组目录不误判；`workspace init/status/add` 与 `doctor` 自动受益；
@@ -148,7 +149,7 @@
 - **v0.8.31 change 空 ref 与 HTTP 空布尔参数修复**：CLI `change --base=`/`--head=` 与 HTTP `/api/change-context?base=`/`?head=` 显式空值报「不能为空」；HTTP 显式空布尔查询参数（`source/compact/shadow/check/markdown`）400；`watch --max-polls 0` 允许不限轮询次数（范围 0..100000）。
 - **v0.8.30 mcp 空 token 修复**：`mcp --http --token=` / `--token ""` 显式空值报「参数 --token 不能为空」（退出码 2），不再静默回退 `CODEGRAPH_MCP_TOKEN`（环境有 token 时仍强制鉴权）；省略 `--token` 仍读取环境变量。
 
-## 边界与限制（v0.8.53：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
+## 边界与限制（v0.8.54：JDT 完整接管（可选 Symbol Solver）+ JDT/SCIP 精确模式 + 分发边 + Lombok + 框架/构建模型 + 图分析 + 覆盖率选测 + FTS5/文档节点/ADR/外部父类型 + Streamable HTTP/多仓 workspace（冲突符号命名空间隔离、嵌套发现与清单校验）/worktree/CI）
 
 - 默认 `resolver=auto`：源码根 + 仓库内 `lib/libs/local-lib` + `target/classes` + pom/gradle 依赖（本地仓库，含传递依赖，深度 ≤ 8；上限 1024 poms / 400 jars / 1500 coords）可做声明级解析；**没有 classpath 时**外部库类型仍会解析失败并回退启发式层，相关调用多为 `METHOD_NOT_FOUND` / `SOLVER_UNRESOLVED`——这不是「没有调用」，可参阅 `graph.coverage`。
 - 解析失败或解析到外部类型时不会产生边：对外部库方法只跟踪到「调用点存在」，不生成跨出仓库的节点；复杂链式泛型（`stream().map(...).collect(...)`）、Lambda 形参推断、匿名类/反射/框架回调（注解驱动、SPI）仍可能缺边。
@@ -179,7 +180,7 @@
 - serve CORS 来源边界（v0.8.28）：`--cors` 显式空/纯空白报「参数 --cors 不能为空」（退出码 2），不再落入 `*`；省略 `--cors` 或环境变量为空时仍默认 `*`；
 - 解析失败/恢复重建边界（v0.8.29）：正常→语法错误、`parse_ok=0`→恢复解析都会触发一次全量重建（文件数较多时耗时接近 `--full`）；仍按哈希跳过未变化坏文件；新增文件/删除文件仍为增量路径（未变文件的未解析引用不会因新增文件自动重解析）；
 - 卸载归属边界（v0.8.47）：非自有形态同名 `codegraph` 条目卸载需 `--force`；手工改得失去 `-jar`/`mcp` 特征的自有条目也会被当作非归属；
-- MCP SSE 边界（v0.8.44）：`POST /mcp` 保持 JSON 响应（工具输出不在 POST 内做 SSE 分块）；`GET` SSE 空闲期输出心跳注释，推送消费会话通知队列；并发 SSE 上限 64；
+- MCP SSE 边界（v0.8.44；v0.8.54 起 POST 按 Accept 协商支持 SSE 分块流，见下）：`POST /mcp` 默认/等权 Accept 保持 JSON 响应；`GET` SSE 空闲期输出心跳注释，推送消费会话通知队列；并发 SSE 上限 64；
 - v0.8.52 边界：Lombok 桩仅覆盖 getter/setter/构造器/builder/log（无 `@EqualsAndHashCode`/`@ToString`）；SSE 事件历史每会话 256 条、不跨重启，POST 仍 JSON；`watch --max-failures` 默认 0；`workspace remove` 同名默认需路径（`--all` 批量）；坏清单阻断索引/同步；`status.unlisted` 默认 3 层；M-14 待 `ZHIPUAI_API_KEY`；
 - workspace 仓库识别边界（v0.8.51）：直接 `src/` 下深层有 `.java` 可识别；无构建标记、无直接 `src/` 且浅层 ≤2 层无 `.java` 的目录仍识别不到（不误判分组目录）；
 - change 被拒路径边界（v0.8.50）：只有 `--files` 模式会输出 `rejectedFiles`/`rejectedFileDetails`；同一输入去重保留首次，`reason` 为英文枚举、`detail` 为中文说明；
