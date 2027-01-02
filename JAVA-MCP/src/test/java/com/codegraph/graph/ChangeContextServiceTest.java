@@ -285,6 +285,36 @@ class ChangeContextServiceTest {
         assertFalse(clean.containsKey("rejectedFiles"), clean.toString());
     }
 
+    /** v0.8.50：rejectedFiles 保留字符串列表兼容旧消费方，新增 rejectedFileDetails 给出每项拒绝原因与说明。 */
+    @Test
+    void rejectedFilesCarryReasonDetails() {
+        String repoRootInput = repo.toAbsolutePath().normalize().toString();
+        String invalid = "bad" + (char) 0 + "name/A.java";
+        Map<String, Object> r = ccs.changeContext("", "",
+                List.of("../outside/A.java", "/abs/outside/B.java", repoRootInput, invalid,
+                        "src/main/java/com/acme/shop/service/OrderService.java"), 0, false, false);
+        assertEquals(List.of("../outside/A.java", "/abs/outside/B.java", repoRootInput, invalid),
+                r.get("rejectedFiles"), r.toString());
+        List<Map<String, Object>> details = list(r.get("rejectedFileDetails"));
+        assertEquals(4, details.size(), r.toString());
+        Map<String, String> reasons = new java.util.LinkedHashMap<>();
+        for (Map<String, Object> d : details) {
+            reasons.put(String.valueOf(d.get("input")), String.valueOf(d.get("reason")));
+            assertNotNull(d.get("detail"), d.toString());
+            assertFalse(String.valueOf(d.get("detail")).isBlank(), d.toString());
+        }
+        assertEquals("path-traversal", reasons.get("../outside/A.java"));
+        assertEquals("outside-repo", reasons.get("/abs/outside/B.java"));
+        assertEquals("repo-root", reasons.get(repoRootInput));
+        assertEquals("invalid-path", reasons.get(invalid));
+        assertFalse(list(r.get("changedFiles")).isEmpty(), "合法路径仍应分析: " + r);
+        // 全部合法时不出现 rejectedFiles / rejectedFileDetails
+        Map<String, Object> clean = ccs.changeContext("", "",
+                List.of("src/main/java/com/acme/shop/service/OrderService.java"), 0, false, false);
+        assertFalse(clean.containsKey("rejectedFiles"), clean.toString());
+        assertFalse(clean.containsKey("rejectedFileDetails"), clean.toString());
+    }
+
     // ------------------------------------------------------------------ helpers
 
     private static void assertArrayEquals(int[] expected, int[] actual) {

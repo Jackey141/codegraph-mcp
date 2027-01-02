@@ -86,6 +86,7 @@ public final class ChangeContextService {
         List<String> changedPaths = new ArrayList<>();
         List<String> ignored = new ArrayList<>();
         List<String> rejected = new ArrayList<>();
+        List<Map<String, Object>> rejectedDetails = new ArrayList<>();
         String mode;
         String baseRef = base == null ? "" : base.trim();
         String headRef = head == null || head.isBlank() ? "HEAD" : head.trim();
@@ -94,11 +95,18 @@ public final class ChangeContextService {
             mode = "files";
             for (String f : files) {
                 String rawInput = f == null ? "" : f.trim();
-                String rel = normalizeRel(repo, f);
+                RelCheck check = normalizeRelDetailed(repo, f);
+                String rel = check.rel();
                 if (rel == null || rel.isEmpty()) {
                     // v0.8.37：--files 里越界/非法路径此前静默丢弃（输出与「确实没有改动」完全一样），改为显式列出
+                    // v0.8.50：rejectedFileDetails 给出每项拒绝原因（path-traversal / outside-repo / repo-root / invalid-path）
                     if (!rawInput.isEmpty() && !rejected.contains(rawInput)) {
                         rejected.add(rawInput);
+                        Map<String, Object> detail = new LinkedHashMap<>();
+                        detail.put("input", rawInput);
+                        detail.put("reason", check.reason() == null ? "invalid-path" : check.reason());
+                        detail.put("detail", rejectedReasonDetail(check.reason(), repo));
+                        rejectedDetails.add(detail);
                     }
                     continue;
                 }
@@ -158,6 +166,7 @@ public final class ChangeContextService {
         }
         if (!rejected.isEmpty()) {
             out.put("rejectedFiles", rejected);
+            out.put("rejectedFileDetails", rejectedDetails);
         }
 
         // 每个文件的新增/修改行区间（仅 git 模式且能拿到 hunk 时）
@@ -575,6 +584,16 @@ public final class ChangeContextService {
                 sb.append(String.join(", ", u.stream().map(x -> "`" + x + "`").toList())).append('\n');
             }
         }
+        // v0.8.50：markdown 报告同样列出被拒路径及原因（仅 --files 存在被拒项时）
+        if (out.get("rejectedFileDetails") instanceof List<?> rj && !rj.isEmpty()) {
+            sb.append("- 被拒文件（").append(rj.size()).append("）:\n");
+            for (Object o : rj) {
+                if (o instanceof Map<?, ?> m) {
+                    sb.append("  - `").append(m.get("input")).append("` — ")
+                            .append(m.get("reason")).append("：").append(m.get("detail")).append('\n');
+                }
+            }
+        }
         sb.append('\n');
 
         List<Map<String, Object>> changedFiles = (List<Map<String, Object>>) out.get("changedFiles");
@@ -681,14 +700,15 @@ public final class ChangeContextService {
     }
 
     /** 把用户给的文件路径归一化为相对仓库根的 '/' 分隔路径。 */
-    static String normalizeRel(Path repo, String raw) {
-        if (raw == null) {
-            return null;
+    /** v0.8.50：normalizeRel 的带原因版本——--files 被拒路径细分原因（rel 非空时 reason 为 null）。 */
+    record RelCheck(String rel, String reason) {
+    }
+
+    static RelCheck normalizeRelDetailed(Path repo, String raw) {
+        if (raw == null || raw.trim().replace("\"", "").isEmpty()) {
+            return new RelCheck(null, "empty-input");
         }
         String s = raw.trim().replace("\"", "");
-        if (s.isEmpty()) {
-            return null;
-        }
         s = s.replace('\\', '/');
         while (s.startsWith("./")) {
             s = s.substring(2);
@@ -701,17 +721,40 @@ public final class ChangeContextService {
                 if (abs.startsWith(root)) {
                     s = root.relativize(abs).toString().replace('\\', '/');
                 } else {
-                    return null;
+                    return new RelCheck(null, "outside-repo");
                 }
             }
         } catch (RuntimeException e) {
-            return null;
+            return new RelCheck(null, "invalid-path");
         }
         // v0.8.21：只拒绝 .. 路径段；此前 contains("..") 会误伤 Foo..bar.java 这类合法文件名
-        if (s.startsWith("/") || hasDotDotSegment(s)) {
-            return null;
+        if (s.startsWith("/")) {
+            return new RelCheck(null, "outside-repo");
         }
-        return s;
+        if (hasDotDotSegment(s)) {
+            return new RelCheck(null, "path-traversal");
+        }
+        if (s.isEmpty()) {
+            return new RelCheck(null, "repo-root");
+        }
+        return new RelCheck(s, null);
+    }
+
+    static String normalizeRel(Path repo, String raw) {
+        return normalizeRelDetailed(repo, raw).rel();
+    }
+
+    /** v0.8.50：被拒路径原因的中文说明（rejectedFileDetails[].detail）。 */
+    static String rejectedReasonDetail(String reason, Path repo) {
+        String root = repo == null ? "" : repo.toAbsolutePath().normalize().toString().replace('\\', '/');
+        return switch (reason == null ? "" : reason) {
+            case "outside-repo" -> "路径越界：必须是仓库内的相对路径，或位于仓库目录内的绝对路径（当前仓库: " + root + "）";
+            case "path-traversal" -> "路径包含 .. 段：不允许通过 .. 跳出仓库目录";
+            case "repo-root" -> "路径指向仓库根目录本身，不是文件";
+            case "empty-input" -> "路径为空";
+            case "invalid-path" -> "路径无法解析（含非法字符或格式错误）";
+            default -> "路径非法";
+        };
     }
 
     private static boolean hasDotDotSegment(String s) {
